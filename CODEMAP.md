@@ -26,8 +26,8 @@ source to edit instead.
 
 ## `bin/` — Published CLI entrypoints — GENERATED, never edit
 
-- **`kandown.js`** · 15919 lines · ⚠️ **GENERATED** by tsup — edit `src/cli/cli.ts` instead
-- **`tui.js`** · 63062 lines · ⚠️ **GENERATED** by tsup — edit `src/cli/tui.tsx` instead
+- **`kandown.js`** · ⚠️ **GENERATED** by tsup — edit `src/cli/cli.ts` instead
+- **`tui.js`** · ⚠️ **GENERATED** by tsup — edit `src/cli/tui.tsx` instead
 
 ## `src/` — Web app root
 
@@ -190,7 +190,6 @@ source to edit instead.
 
 ## `src/components/` — Web UI components
 
-- **`agentIcons.tsx`** · 305 lines — Local, self-contained brand glyphs for the coding agents kandown can assign tasks to, plus the resolver that turns a task's `assignee` string into either a branded agent logo or a human fallback avatar.
 - **`ArchiveView.tsx`** · 89 lines — Lists every archived task (frontmatter `archived: true`, files living under `tasks/archive/` at the project root) as a flat list.
 - **`AttachmentsSection.tsx`** · 240 lines — The section below the subtasks: attached files (`attachments/<name>`, click opens the file in a new tab) and web links (click opens the address).
 - **`Board.tsx`** · 409 lines — Renders the horizontal kanban board, filters tasks per column, wires drag-and-drop state, and forwards content-search matches to cards.
@@ -231,6 +230,7 @@ source to edit instead.
 - **`TaskWorkspace.tsx`** · 967 lines — Replaces the desktop task modal with a split workspace: a grouped task navigator on the left and the existing task editor surface on the right, including the shared markdown-backed subtask editor, while mobile keeps using the original…
 - **`Toaster.tsx`** · 47 lines — Renders transient success, info, and error messages emitted by store actions such as saving, creating, deleting, and permission failures.
 - **`UpdateNotificationBanner.tsx`** · 234 lines — Non-intrusive, floating update notification banner and 1-click installer prompt for the Web UI.
+- **`agentIcons.tsx`** · 305 lines — Local, self-contained brand glyphs for the coding agents kandown can assign tasks to, plus the resolver that turns a task's `assignee` string into either a branded agent logo or a human fallback avatar.
 - **`useTaskAttachments.ts`** · 158 lines — Files and browser links dropped anywhere on the open task are attached (src/lib/attachments.ts).
 
 ## `src/components/agent/`
@@ -314,18 +314,18 @@ source to edit instead.
 - **`ExtensionsPanel.tsx`** · 265 lines — Web UI surface for the extension system: lists installed extensions with their health and contributions, lets the user enable/disable them, and toggles restricted mode (default on).
 - **`GitHubStarsRow.tsx`** · 51 lines — One row in the *About* section: a star + the live GitHub star count, the whole row linking to the repo.
 - **`LanguageDropdown.tsx`** · 141 lines — Searchable flag+name dropdown over ORDERED_LANGUAGES, with arrow-key navigation and Enter-to-select.
-- **`schema.ts`** · 579 lines — Declarative metadata describing every setting (section, type, description, keywords) plus pure functions for reading/writing dotted config paths and building the sidebar search index.
 - **`SearchResults.tsx`** · 50 lines — Shown in the sidebar below the section nav once the user types a query; lists matching settings across all sections regardless of which section is currently active.
 - **`SettingRow.tsx`** · 176 lines — Renders one SettingDef as either a dense toggle row or one of the secondary controls: select dropdown, number stepper, text input, language picker, theme mode switcher, or notification permission button.
 - **`WorkOutputConfigurator.tsx`** · 525 lines — Provides the Workflow, Skills, and Kandown Work tabs backed by the same validated workflow packages and exact compiler output as the CLI.
+- **`schema.ts`** · 579 lines — Declarative metadata describing every setting (section, type, description, keywords) plus pure functions for reading/writing dotted config paths and building the sidebar search index.
 
 ## `src/components/ui/` — Primitive UI components
 
 - **`BlockNoteMarkdownEditor.tsx`** · 405 lines — Replaces Wysimark for the task description body.
-- **`button.tsx`** · 74 lines — The shared button component for the web UI, built on the shadcn pattern: a `cva` recipe defines the variant/size matrix, and `cn` merges the result with any caller-supplied classes so overrides win.
 - **`GradualBlur.tsx`** · 310 lines — Renders a multi-layered gradual backdrop blur overlay with custom curve distributions and responsive dimensions.
-- **`input.tsx`** · 42 lines — A thin, themed wrapper around `<input>` following the shadcn pattern — it forwards its ref and every native prop, and only contributes styling plus a consistent focus ring.
 - **`PlainMarkdownEditor.tsx`** · 78 lines — Shown instead of the BlockNote editor when the setting config.ui.textEditor is 'plain': a plain text field without the menus at the line start, the toolbar on selection or the slash menu.
+- **`button.tsx`** · 74 lines — The shared button component for the web UI, built on the shadcn pattern: a `cva` recipe defines the variant/size matrix, and `cn` merges the result with any caller-supplied classes so overrides win.
+- **`input.tsx`** · 42 lines — A thin, themed wrapper around `<input>` following the shadcn pattern — it forwards its ref and every native prop, and only contributes styling plus a consistent focus ring.
 - **`textarea.tsx`** · 39 lines — The multi-line counterpart to `Input` — same shadcn pattern, same token-driven styling and focus ring, with a minimum height so an empty field still reads as multi-line.
 - **`theme-switcher-1.tsx`** · 156 lines — Three-option light/system/dark theme selector adapted from the provided shadcn-style component for Kandown's Vite/Zustand theme system.
 - **`tooltip-card.tsx`** · 188 lines — Floating animated tooltip component with dynamic mouse cursor tracking, spring motion transitions, auto-positioning, and touch device fallback.
@@ -396,7 +396,7 @@ source to edit instead.
 - **`token-refresh.ts`** · 70 lines — The board page holds the daemon token it was served with.
 - **`types.ts`** · 662 lines — Defines the board, task, config, filter, search, and appearance contracts shared by the Kandown web UI, CLI, TUI, and persistence adapters.
 - **`utils.ts`** · 24 lines — Provides `cn`, the single utility used across every web component to compose conditional class names.
-- **`version.ts`** · 9 lines · ⚠️ **GENERATED** by scripts/inject-version.js — edit `package.json` instead
+- **`version.ts`** · ⚠️ **GENERATED** by scripts/inject-version.js — edit `package.json` instead
 - **`watcher.ts`** · 536 lines — Watches project state through content-hashed File System Access polling or daemon SSE.
 
 ## `src/lib/__tests__/`
@@ -501,7 +501,7 @@ source to edit instead.
 ## `scripts/` — Build & maintenance scripts
 
 - **`build-changelog.js`** · 174 lines — Rebuilds the root `CHANGELOG.md` from the per-version files in `changelogs/`.
-- **`build-codemap.js`** · 403 lines — Walks the source tree, reads the leading JSDoc block of every file, and emits two artefacts committed alongside the code: `CODEMAP.md` (an annotated tree an agent or a human reads to orient themselves) and `CODEMAP.json` (the same data…
+- **`build-codemap.js`** · 429 lines — Walks the source tree, reads the leading JSDoc block of every file, and emits two artefacts committed alongside the code: `CODEMAP.md` (an annotated tree an agent or a human reads to orient themselves) and `CODEMAP.json` (the same data…
 - **`build-extension-brief.js`** · 335 lines — Builds the machine-facing plugin authoring brief from the extension type contract, so the text an AI agent reads can never drift from the code it must compile against.
 - **`check-md-idempotence.js`** · 140 lines — Verifies that every .md task body survives a BlockNote parse → serialize cycle without changing.
 - **`inject-version.js`** · 31 lines — Writes `src/lib/version.ts` with the current package version.
