@@ -6,14 +6,14 @@
  * @functions
  *  → startMcpServer — starts stdio JSON-RPC loop
  *
- * @exports startMcpServer
+ * @exports startMcpServer, handleJsonRpc
  */
 
-import { readBoard, readTask, moveTaskToColumnDetailed, createTaskInBoard, getTasksDir } from './board-reader.js';
+import { readBoard, readTask, moveTaskToColumnDetailed, createTaskInBoard, findTaskPath } from './board-reader.js';
 import { loadConfig } from './config.js';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { atomicWriteFileSync } from './atomic-write.js';
+import { loadExtensionHost, runExtensionCreateGates, runExtensionMoveGates } from './extensions-cli.js';
 import { serializeTaskFile } from '../../lib/serializer.js';
 import { stampUpdated } from '../../lib/task-meta.js';
 
@@ -58,7 +58,52 @@ function sendResponse(id: string | number | null | undefined, resultOrError: any
   process.stdout.write(JSON.stringify(resp) + '\n');
 }
 
-function handleJsonRpc(kandownDir: string, req: JsonRpcRequest): void {
+/**
+ * 📖 Runs an async tool call and sends its answer. Gate checks are async (the
+ * extension host loads plugins), while the rest of this loop is synchronous;
+ * a throw becomes a JSON-RPC error instead of an unanswered request.
+ */
+async function gatedMcpCall(id: string | number | undefined, call: () => Promise<any>): Promise<void> {
+  try {
+    sendResponse(id, await call());
+  } catch (e) {
+    sendResponse(id, { error: { code: -32603, message: `Internal error: ${(e as Error).message}` } });
+  }
+}
+
+/** Creates the task file and applies the optional MCP fields. Returns the new id. */
+function createMcpTask(kandownDir: string, args: any): string {
+  const newId = createTaskInBoard(kandownDir, args.title, args.status);
+  const category = typeof args.category === 'string' ? args.category.trim().toUpperCase() : '';
+  const element = typeof args.element === 'string' ? args.element.trim() : '';
+  if (args.body || args.priority || args.assignee || args.tags || category || element) {
+    const task = readTask(kandownDir, newId);
+    // 📖 Category in capitals (like the web picker), Element as given. The
+    // rank stays as createTaskInBoard set it: always at the bottom.
+    const fm = {
+      ...task.frontmatter,
+      ...(category ? { category } : {}),
+      ...(element ? { element } : {}),
+      ...(args.priority ? { priority: args.priority } : {}),
+      ...(args.assignee ? { assignee: args.assignee } : {}),
+      ...(args.tags ? { tags: args.tags } : {}),
+    };
+    const body = args.body ? (task.body + '\n\n' + args.body).trim() : task.body;
+    // 📖 Task files carry a slug (t7_BUG_login.md), so resolve the real path
+    // instead of writing a second `t7.md` with the same id.
+    const taskPath = findTaskPath(kandownDir, newId);
+    if (!taskPath) throw new Error(`Created ${newId} but cannot find its file`);
+    atomicWriteFileSync(taskPath, serializeTaskFile(stampUpdated(fm), body));
+  }
+  return newId;
+}
+
+/**
+ * 📖 Answers one JSON-RPC request on stdout. Exported for the test suite.
+ * Gated tool calls (create_task, move_task) answer asynchronously; the
+ * returned promise settles once their response has been written.
+ */
+export function handleJsonRpc(kandownDir: string, req: JsonRpcRequest): void | Promise<void> {
   const { id, method, params } = req;
 
   if (method === 'initialize') {
@@ -116,6 +161,8 @@ function handleJsonRpc(kandownDir: string, req: JsonRpcRequest): void {
                 assignee: { type: 'string', description: 'Assignee username' },
                 tags: { type: 'array', items: { type: 'string' }, description: 'Tags' },
                 body: { type: 'string', description: 'Markdown body content' },
+                category: { type: 'string', description: 'Category (stored in capitals, e.g. BUG, FEATURE)' },
+                element: { type: 'string', description: 'Element (second free property, stored as given)' },
               },
               required: ['title'],
             },
@@ -181,37 +228,43 @@ function handleJsonRpc(kandownDir: string, req: JsonRpcRequest): void {
     }
 
     if (name === 'create_task') {
-      const newId = createTaskInBoard(kandownDir, args.title, args.status);
-      if (args.body || args.priority || args.assignee || args.tags) {
-        const task = readTask(kandownDir, newId);
-        const fm = {
-          ...task.frontmatter,
-          ...(args.priority ? { priority: args.priority } : {}),
-          ...(args.assignee ? { assignee: args.assignee } : {}),
-          ...(args.tags ? { tags: args.tags } : {}),
-        };
-        const body = args.body ? (task.body + '\n\n' + args.body).trim() : task.body;
-        const taskPath = join(getTasksDir(kandownDir), `${newId}.md`);
-        atomicWriteFileSync(taskPath, serializeTaskFile(stampUpdated(fm), body));
-      }
-      sendResponse(id, { result: { content: [{ type: 'text', text: `Created task ${newId}` }] } });
-      return;
+      // 📖 Same extension gates as the browser and the CLI, tagged 'mcp' so a
+      // gate can hold agents to different rules than the human at the board.
+      return gatedMcpCall(id, async () => {
+        const host = await loadExtensionHost(kandownDir);
+        const gate = await runExtensionCreateGates(host, String(args.title ?? ''), args.status, 'mcp');
+        if (!gate.allowed) {
+          return { error: { code: -32602, message: `Cannot create task in ${args.status}: ${gate.reason ?? 'blocked by an extension'}` } };
+        }
+        return { result: { content: [{ type: 'text', text: `Created task ${createMcpTask(kandownDir, args)}` }] } };
+      });
     }
 
     if (name === 'move_task') {
-      // 📖 Agents act on the error text, so hand them the real verdict
-      // ("blocked by t2") rather than a guess covering three causes at once.
-      const outcome = moveTaskToColumnDetailed(kandownDir, args.id, args.status);
-      sendResponse(id, outcome.ok
-        ? { result: { content: [{ type: 'text', text: `Moved ${args.id} to ${args.status}` }] } }
-        : { error: { code: -32602, message: outcome.message } },
-      );
-      return;
+      return gatedMcpCall(id, async () => {
+        const host = await loadExtensionHost(kandownDir);
+        let fromStatus: string | undefined;
+        try { fromStatus = readTask(kandownDir, args.id).frontmatter.status as string | undefined; } catch { /* not found: reported below */ }
+        const gate = await runExtensionMoveGates(host, kandownDir, args.id, fromStatus, args.status, 'mcp');
+        if (!gate.allowed) {
+          return { error: { code: -32602, message: `Cannot move ${args.id} to ${args.status}: ${gate.reason ?? 'blocked by an extension'}` } };
+        }
+        // 📖 Agents act on the error text, so hand them the real verdict
+        // ("blocked by t2") rather than a guess covering three causes at once.
+        const outcome = moveTaskToColumnDetailed(kandownDir, args.id, args.status);
+        if (!outcome.ok) return { error: { code: -32602, message: outcome.message } };
+        try {
+          const moved = readTask(kandownDir, args.id);
+          const fm = moved.frontmatter as Record<string, unknown>;
+          host.dispatchSync({ type: 'task:afterMove', task: { id: args.id, frontmatter: fm, plugins: fm.plugins as Record<string, unknown> | undefined }, from: fromStatus, to: args.status, source: 'mcp' });
+        } catch { /* sync handlers never undo a persisted move */ }
+        return { result: { content: [{ type: 'text', text: `Moved ${args.id} to ${args.status}` }] } };
+      });
     }
 
     if (name === 'add_report') {
-      const taskPath = join(getTasksDir(kandownDir), `${args.id}.md`);
-      if (!existsSync(taskPath)) {
+      const taskPath = findTaskPath(kandownDir, args.id);
+      if (!taskPath || !existsSync(taskPath)) {
         sendResponse(id, { error: { code: -32602, message: `Task ${args.id} not found` } });
         return;
       }

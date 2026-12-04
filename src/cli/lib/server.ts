@@ -6,11 +6,13 @@
  */
 
 import { createServer, IncomingMessage, ServerResponse } from 'node:http';
-import { existsSync, readFileSync, copyFileSync, unlinkSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, copyFileSync, unlinkSync, mkdirSync, readdirSync, statSync, createReadStream } from 'node:fs';
 import { basename, join } from 'node:path';
 import { homedir } from 'node:os';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
+import { attachmentFile, cleanupAttachments, contentTypeFor, isRunnableFile, latestDownload, openAttachment, storeAttachment } from './attachments-server';
+import { attachmentPath } from '../../lib/attachments';
 import { getProjectRoot, getTasksDir, findTaskPath, listTaskFilenames, newTaskFilePath, readTask, listTaskIds, writeTaskContent } from './board-reader';
 import { resolveTaskFilename } from '../../lib/task-filename';
 import { parseTaskFile } from '../../lib/parser';
@@ -1392,6 +1394,73 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, ka
     } catch (error) {
       return writeJson(res, 502, { ok: false, error: `Agent hook unreachable: ${error instanceof Error ? error.message : String(error)}` });
     }
+  }
+
+  // 📖 Attachments (src/lib/attachments.ts, attachments-server.ts): upload
+  // into tasks/attachments, serve a file back, delete files no task uses.
+  if (path === '/api/attachments' && method === 'POST') {
+    const name = url.searchParams.get('name') ?? '';
+    if (!name.trim()) return writeJson(res, 400, { ok: false, error: 'name is required' });
+    try {
+      const stored = await storeAttachment(getTasksDir(kandownDir), name, req);
+      return writeJson(res, 200, { ok: true, path: stored });
+    } catch (error) {
+      return writeJson(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  if (path === '/api/attachments/cleanup' && method === 'POST') {
+    let input: { paths?: unknown };
+    try {
+      input = JSON.parse(await readRequestBody(req)) as { paths?: unknown };
+    } catch {
+      return writeJson(res, 400, { ok: false, error: 'Invalid JSON' });
+    }
+    const paths = Array.isArray(input.paths) ? input.paths : [];
+    const deleted = cleanupAttachments(getTasksDir(kandownDir), paths);
+    return writeJson(res, 200, { ok: true, deleted });
+  }
+  if (path === '/api/attachments/from-downloads' && method === 'POST') {
+    const file = latestDownload(process.env.KANDOWN_DOWNLOADS_DIR || undefined);
+    if (!file) return writeJson(res, 404, { ok: false, error: 'No file in Downloads' });
+    try {
+      const stored = await storeAttachment(getTasksDir(kandownDir), basename(file), createReadStream(file));
+      return writeJson(res, 200, { ok: true, path: stored, source: basename(file) });
+    } catch (error) {
+      return writeJson(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  if (path === '/api/attachments/open' && method === 'POST') {
+    let input: { path?: unknown };
+    try {
+      input = JSON.parse(await readRequestBody(req)) as { path?: unknown };
+    } catch {
+      return writeJson(res, 400, { ok: false, error: 'Invalid JSON' });
+    }
+    const file = typeof input.path === 'string' ? attachmentFile(getTasksDir(kandownDir), input.path) : null;
+    if (!file) return writeJson(res, 404, { ok: false, error: 'Attachment not found' });
+    // 📖 KANDOWN_NO_OPEN: tests check the route without starting programs.
+    if (process.env.KANDOWN_NO_OPEN === '1') return writeJson(res, 200, { ok: true, revealed: isRunnableFile(file), skipped: true });
+    return writeJson(res, 200, { ok: true, ...openAttachment(file) });
+  }
+  if (path.startsWith('/api/attachments/') && method === 'GET') {
+    let name: string;
+    try {
+      name = decodeURIComponent(path.slice('/api/attachments/'.length));
+    } catch {
+      return writeText(res, 400, 'Invalid name');
+    }
+    const file = attachmentFile(getTasksDir(kandownDir), attachmentPath(name));
+    if (!file) return writeText(res, 404, 'Attachment not found');
+    res.writeHead(200, {
+      'Content-Type': contentTypeFor(name),
+      'Content-Length': statSync(file).size,
+      'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(name)}`,
+      // 📖 No scripts from attachments (HTML/SVG) with the board's rights.
+      'Content-Security-Policy': 'sandbox',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    createReadStream(file).pipe(res);
+    return;
   }
 
   if (path.startsWith('/api/tasks/')) {

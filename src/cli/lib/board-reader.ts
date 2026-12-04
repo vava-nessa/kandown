@@ -50,6 +50,7 @@ import {
 import { parseTaskTitle } from '../../lib/task-title-category.js';
 import type { ParsedBoard, ParsedTask, TaskFrontmatter } from '../../lib/types.js';
 import { loadConfig } from './config.js';
+import { generateKeyBetween, isValidRank, rankAfterAll } from '../../lib/rank';
 
 /**
  * 📖 Returns the project root directory (one level above .kandown/).
@@ -643,8 +644,14 @@ export function createTaskInBoard(kandownDir: string, rawInput: string, status?:
   // 📖 A brand-new task is "updated" at creation time too, so the Age column
   // reads its real age from second one instead of falling back to the
   // day-precision `created` date.
+  // 📖 New tasks go to the bottom of the global rank (src/lib/rank.ts), across
+  // active and archived tasks, like Jira.
+  const rank = rankAfterAll(ids.map((id) => {
+    try { return readTask(kandownDir, id).frontmatter.rank; } catch { return null; }
+  }));
   const fm: TaskFrontmatter = stampUpdated({
     id: newId,
+    rank,
     title: category ? cleanTitle : title,
     status: targetStatus,
     created: new Date().toISOString().slice(0, 10),
@@ -739,4 +746,30 @@ export function getTemplateContent(kandownDir: string, name: string): string | n
   } catch {
     return null;
   }
+}
+
+/**
+ * 📖 One-time switch to the global rank (src/lib/rank.ts): every task without
+ * a valid rank gets one, in ticket-number order (t0 most important), after
+ * the tasks that already have a rank. Tasks with a rank are left untouched.
+ * Active and archived tasks. Returns the ids that were written.
+ */
+export function assignMissingRanks(kandownDir: string): string[] {
+  const tasks = listTaskIds(kandownDir).flatMap((id) => {
+    try { return [{ id, task: readTask(kandownDir, id) }]; } catch { return []; }
+  });
+  const unranked = tasks
+    .filter(({ task }) => !isValidRank(task.frontmatter.rank))
+    .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+  let last: string | null = rankAfterAll(tasks.map(({ task }) => task.frontmatter.rank));
+  const written: string[] = [];
+  for (const [index, { id, task }] of unranked.entries()) {
+    const path = findTaskPath(kandownDir, id);
+    if (!path) continue;
+    const rank: string = index === 0 ? last : generateKeyBetween(last, null);
+    last = rank;
+    atomicWriteFileSync(path, serializeTaskFile({ ...task.frontmatter, id, rank }, task.body));
+    written.push(id);
+  }
+  return written;
 }

@@ -60,6 +60,59 @@
     "delete": "Aufgabe löschen",
     "confirmDelete": "Erneut klicken zum Löschen"
   },
+  "picker": {
+    "new": "Neu",
+    "remove": "Entfernen"
+  },
+  "attachments": {
+    "addLatestDownload": "Neueste aus Downloads",
+    "addFile": "Anhang",
+    "badLink": "Das ist keine Web-Adresse (z. B. www.beispiel.de).",
+    "title": "Anhänge und Links",
+    "addLink": "Link",
+    "dropHere": "Loslassen zum Anhängen",
+    "linkName": "Name (optional)",
+    "empty": "Noch keine Anhänge.",
+    "remove": "Entfernen"
+  },
+  "colors": {
+    "families": "Farbfamilien",
+    "priority": "Priorität",
+    "autoFamily": "Automatisch (Familie)",
+    "family": {
+      "blue": "Blau",
+      "green": "Grün",
+      "red": "Rot",
+      "orange": "Orange",
+      "violet": "Violett",
+      "teal": "Türkis",
+      "yellow": "Gelb",
+      "pink": "Pink",
+      "gray": "Grau"
+    },
+    "categories": "Kategorien",
+    "elements": "Elemente",
+    "color": "Farbe",
+    "symbol": "Symbol",
+    "auto": "Automatisch",
+    "autoBlue": "Automatisch (Blautöne)",
+    "autoGreen": "Automatisch (Grüntöne)",
+    "noSymbol": "Keins",
+    "none": "Noch keine auf diesem Board."
+  },
+  "categoryFilter": {
+    "configure": "Filter auswählen",
+    "title": "Filter",
+    "clear": "Filter zurücksetzen",
+    "element": "Element",
+    "label": "Kategorie",
+    "priority": "Priorität",
+    "none": "Ohne"
+  },
+  "editor": {
+    "write": "Schreiben",
+    "preview": "Vorschau"
+  },
   "drawer": {
     "close": "Schließen (Esc)",
     "taskTitle": "Aufgabentitel",
@@ -89,6 +142,8 @@
     "addSubtask": "Unteraufgabe hinzufügen",
     "deleteTask": "Löschen",
     "saveClose": "Speichern & Schließen",
+    "ok": "OK",
+    "renameTask": "Ticket umbenennen",
     "cancel": "Abbrechen"
   },
   "commandPalette": {
@@ -215,6 +270,7 @@
   },
   "subtask": {
     "placeholder": "Unteraufgabe...",
+    "rename": "Punkt umbenennen",
     "description": "Beschreibung",
     "descriptionPlaceholder": "Kontext, Links oder Notizen für diesen Schritt hinzufügen...",
     "report": "Bericht",
@@ -319,6 +375,22 @@
     "kickerIdentifiers": "Bezeichner",
     "kickerMetadata": "Metadaten",
     "categoryChips": "Colored category chips",
+    "colors": "Farben",
+    "kickerColors": "Kategorien & Elemente",
+    "colorsDesc": "Farbfamilie je Eigenschaft: ihre Werte bekommen Stufen von hell bis dunkel (A–Z; Priorität: P1 am kräftigsten). Darunter eigene Farbe und Symbol je Wert.",
+    "textView": "Reiner Text: Schreiben und Vorschau",
+    "textViewDesc": "Reiter „Schreiben | Vorschau“; oder geteilt (links schreiben, rechts Vorschau, ab 500 px Feldbreite); oder Vorschau, die per Klick zum Textfeld wird und nach einem Klick daneben wieder Vorschau ist.",
+    "textViewTabs": "Reiter (Schreiben | Vorschau)",
+    "textViewSplit": "Geteilt: links schreiben, rechts Vorschau",
+    "textViewAuto": "Vorschau, Klick zum Schreiben",
+    "taskSidebar": "Linke Seite bei geöffnetem Ticket",
+    "taskSidebarDesc": "Alle Tickets gruppiert (wie bisher) oder nur die Spalte des offenen Tickets als Karten: zum Ändern des Ranks ziehen.",
+    "taskSidebarAll": "Alle Tickets",
+    "taskSidebarColumn": "Spalte des Tickets",
+    "textEditor": "Textfelder im Ticket",
+    "textEditorDesc": "Erweiterte Schrift- und Formatoptionen (Menüs am Zeilenanfang und beim Markieren) oder reiner Text: ein schlichtes Feld, das den Markdown-Text so zeigt, wie er gespeichert ist.",
+    "textEditorExtended": "Erweiterte Schrift- und Formatoptionen",
+    "textEditorPlain": "Reiner Text",
     "categoryChipsDesc": "Give every category a stable hash-derived color and icon. Off keeps the plain monochrome labels.",
     "columnAccents": "Farbakzente für Spalten",
     "columnAccentsDesc": "Zeigt einen kleinen farbigen Punkt neben jedem Spaltentitel",

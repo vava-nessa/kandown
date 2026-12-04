@@ -37,6 +37,7 @@
 
 import { isTaskFilename, resolveTaskFilename, taskIdFromFilename } from './task-filename';
 import { isServerMode } from './filesystem';
+import { refreshDaemonToken, TOKEN_REFRESHED_EVENT } from './token-refresh';
 
 export type ConflictType = 'none' | 'body-only' | 'metadata-only' | 'full';
 
@@ -236,6 +237,23 @@ export class FileWatcher {
     const url = token ? `/api/events?token=${encodeURIComponent(token)}` : '/api/events';
     try {
       this.eventSource = new EventSource(url);
+      // 📖 A daemon restart gives a new token: the stream with the old one is
+      // refused and closes. Fetch the current token and reconnect
+      // (src/lib/token-refresh.ts); a token refreshed elsewhere does the same.
+      const source = this.eventSource;
+      const reconnect = () => {
+        if (this.eventSource !== source) return;
+        source.close();
+        this.eventSource = null;
+        window.removeEventListener(TOKEN_REFRESHED_EVENT, onRefreshed);
+        this.startServerSse();
+      };
+      const onRefreshed = () => { if (window.__KANDOWN_TOKEN__ !== token) reconnect(); };
+      window.addEventListener(TOKEN_REFRESHED_EVENT, onRefreshed);
+      source.onerror = () => {
+        if (source.readyState !== EventSource.CLOSED) return;
+        void refreshDaemonToken().then(() => setTimeout(reconnect, 1000));
+      };
       this.eventSource.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data);

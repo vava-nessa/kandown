@@ -26,10 +26,11 @@ import { useTranslation } from 'react-i18next';
 import { useStore } from '../lib/store';
 import { Card } from './Card';
 import { ListRow } from './ListRow';
-import { CardStack } from './CardStack';
 import { KbdButton } from './KbdButton';
-import { groupTasksByTag, extractGroupKey } from '../lib/grouping';
-import { getColumnIcon, COLUMN_BAR_MAP } from '../lib/columnUtils';
+import { extractGroupKey } from '../lib/grouping';
+import { dragGroup } from '../lib/multi-select';
+import { passesChipFilters } from '../lib/category-filter';
+import { getColumnIcon, COLUMN_BAR_MAP, columnBarColor, columnTitleColor } from '../lib/columnUtils';
 import { terminalStatus } from '../lib/dependencies';
 import { ColumnHeaderActions } from './ColumnHeaderActions';
 import type { BoardTask, SearchMatch, Column as ColumnType, ColumnColor } from '../lib/types';
@@ -98,6 +99,8 @@ export function ListView() {
   const filters = useStore(s => s.filters);
   const openDrawer = useStore(s => s.openDrawer);
   const moveTask = useStore(s => s.moveTask);
+  const moveTaskBlock = useStore(s => s.moveTaskBlock);
+  const clickTaskSelection = useStore(s => s.clickTaskSelection);
   const reorderColumns = useStore(s => s.reorderColumns);
   const searchMatches = useStore(s => s.searchMatches);
   const fields = useStore(s => s.config.fields);
@@ -110,9 +113,6 @@ export function ListView() {
   const bulkDeleteTasks = useStore(s => s.bulkDeleteTasks);
   const addColumn = useStore(s => s.addColumn);
   const density = useStore(s => s.density);
-  const selectedTaskIds = useStore(s => s.selectedTaskIds);
-  const setTaskSelection = useStore(s => s.setTaskSelection);
-  const toggleTaskSelection = useStore(s => s.toggleTaskSelection);
 
   const doneTags = useMemo(() => {
     const tagToTasks = new Map<string, BoardTask[]>();
@@ -156,8 +156,8 @@ export function ListView() {
         if (fields.tags && filters.tag && !(task.tags || []).includes(filters.tag)) return false;
         if (fields.assignee && filters.assignee && task.assignee !== filters.assignee) return false;
         if (fields.ownerType && filters.ownerType && task.ownerType !== filters.ownerType) return false;
-        // 📖 A task passes when its canonical category matches ANY selected one.
-        if (selectedCategoryKeys.size > 0 && !selectedCategoryKeys.has((task.category ?? '').trim().toLowerCase())) return false;
+        // 📖 Filter row (CategoryFilterRow): category and priority chips.
+        if (!passesChipFilters(task, filters.category, filters.priorities, filters.elements)) return false;
         return true;
       });
       return { column: col, filtered };
@@ -168,33 +168,11 @@ export function ListView() {
     return filteredColumns.reduce((sum, { filtered }) => sum + filtered.length, 0);
   }, [filteredColumns]);
 
-  // 📖 Flat, in-display-order list of every visible task id. Used by
-  // shift-range selection: shift-clicking a row extends the selection to
-  // cover every row between the clicked one and the last selected row.
-  const flatVisibleIds = useMemo(
-    () => filteredColumns.flatMap(({ filtered }) => filtered.map(t => t.id)),
-    [filteredColumns],
-  );
-
+  // 📖 Shift+click: range from the last clicked task, inside the same column
+  // section only (src/lib/multi-select.ts); otherwise like Cmd+click.
   const handleShiftSelect = (taskId: string) => {
-    const ids = flatVisibleIds;
-    const selected = selectedTaskIds ?? [];
-    // 📖 Anchor = the most recently selected row that is still visible. If the
-    // user shift-clicks with nothing selected yet, behave like a plain toggle.
-    const lastSelected = [...selected].reverse().find(x => ids.includes(x));
-    if (!lastSelected) {
-      toggleTaskSelection(taskId);
-      return;
-    }
-    const a = ids.indexOf(lastSelected);
-    const b = ids.indexOf(taskId);
-    if (a === -1 || b === -1) {
-      toggleTaskSelection(taskId);
-      return;
-    }
-    const [lo, hi] = a < b ? [a, b] : [b, a];
-    const range = ids.slice(lo, hi + 1);
-    setTaskSelection(Array.from(new Set([...selected, ...range])));
+    const section = filteredColumns.find(({ filtered }) => filtered.some(task => task.id === taskId));
+    clickTaskSelection(taskId, 'range', section ? section.filtered.map(task => task.id) : [taskId]);
   };
 
   const dueSummary = useMemo(() => {
@@ -283,7 +261,11 @@ export function ListView() {
     if (!draggedTask || draggedColIndex !== null) return;
     e.preventDefault();
     e.stopPropagation();
-    if (draggedTask.fromCol !== toCol) {
+    // 📖 A selected task drags the whole selection (src/lib/multi-select.ts);
+    // the list has no drop position, so every task keeps its rank.
+    const group = dragGroup(draggedTask.id, useStore.getState().selectedTaskIds);
+    if (group.length > 1) void moveTaskBlock(group, toCol);
+    else if (draggedTask.fromCol !== toCol) {
       void moveTask(draggedTask.id, draggedTask.fromCol, toCol);
     }
     setDraggedTask(null);
@@ -319,7 +301,6 @@ export function ListView() {
             // 📖 Column styling: very light pastel in light mode and deep dark in dark mode.
             const ColumnIcon = getColumnIcon(column.name);
             const isConfiguredColumn = config.board.columns.some(name => name.toLowerCase() === column.name.toLowerCase());
-            const columnItems = groupTasksByTag(filtered);
 
             const handleColorChange = (color: ColumnColor) => {
               updateConfig(c => ({
@@ -384,6 +365,8 @@ export function ListView() {
               >
                 <SectionDropGuide side="top" active={canShowDropGuide(sectionIndex)} />
                 <section
+                  // 📖 Column color as a bar on top (with the colored title below).
+                  style={{ borderTop: `4px solid ${columnBarColor(colColorKey)}` }}
                   className={`group/section overflow-hidden rounded-lg border border-border
                     transition-[border-color,background-color,opacity] duration-150 ease-out ${
                     isTaskDropTarget
@@ -428,7 +411,12 @@ export function ListView() {
                         />
                       )}
                       <div className="min-w-0">
-                        <h2 className="truncate text-[13px] font-semibold tracking-tight text-fg">{column.name}</h2>
+                        <h2
+                          className="truncate text-[16px] font-semibold tracking-tight text-fg"
+                          style={{ color: columnTitleColor(colColorKey) }}
+                        >
+                          {column.name}
+                        </h2>
                         <p className="text-[11.5px] text-fg-muted">
                           {filtered.length}
                           {isFiltered && <span className="text-fg-faint">/{column.tasks.length}</span>} {t('header.tasks')}
@@ -460,7 +448,7 @@ export function ListView() {
 
                   <div className="bg-bg/40">
                     <AnimatePresence mode="popLayout">
-                      {columnItems.length === 0 ? (
+                      {filtered.length === 0 ? (
                         <div className="flex flex-col items-center justify-center py-6 px-4 text-center">
                           <div className="w-8 h-8 rounded-lg bg-black/[0.04] dark:bg-white/[0.08] flex items-center justify-center mb-2">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="text-fg-muted/50">
@@ -477,37 +465,20 @@ export function ListView() {
                         </div>
                       ) : (
                         <div className="divide-y divide-border/30">
-                          {columnItems.map(item =>
-                            item.type === 'single' ? (
-                              <ListRow
-                                key={item.task.id}
-                                task={item.task}
-                                searchMatches={searchMatches.get(item.task.id) || []}
-                                density={density}
-                                columnName={column.name}
-                                doneTags={doneTags}
-                                onShiftSelect={handleShiftSelect}
-                                onDragStart={(e) => handleTaskDragStart(e, item.task.id, column.name)}
-                                onDragEnd={handleTaskDragEnd}
-                              />
-                            ) : (
-                              <CardStack
-                                key={`stack-${item.groupKey}`}
-                                group={item}
-                                searchMatches={searchMatches}
-                                density={density}
-                                columnName={column.name}
-                                doneTags={doneTags}
-                                viewMode="list"
-                                onCardDragStart={(taskId, fromCol) => handleTaskDragStart({} as React.DragEvent, taskId, fromCol)}
-                                onCardDragEnd={handleTaskDragEnd}
-                                defaultExpanded={
-                                  config.board.stackDefaultState === 'expanded' || !!filters.search || filters.category.length > 0
-                                }
-                                lockedExpanded={filters.category.length > 0}
-                              />
-                            )
-                          )}
+                          {/* 📖 No stacks (user decision): every task is its own row, in rank order. */}
+                          {filtered.map(task => (
+                            <ListRow
+                              key={task.id}
+                              task={task}
+                              searchMatches={searchMatches.get(task.id) || []}
+                              density={density}
+                              columnName={column.name}
+                              doneTags={doneTags}
+                              onShiftSelect={handleShiftSelect}
+                              onDragStart={(e) => handleTaskDragStart(e, task.id, column.name)}
+                              onDragEnd={handleTaskDragEnd}
+                            />
+                          ))}
                         </div>
                       )}
                     </AnimatePresence>

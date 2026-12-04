@@ -21,6 +21,7 @@ import { useEffect, useState } from 'react';
 import { Header } from './components/Header';
 import { SideNav } from './components/SideNav';
 import { Board } from './components/Board';
+import { CategoryFilterRow } from './components/CategoryFilterRow';
 import { ArchiveView } from './components/ArchiveView';
 import { ListView } from './components/ListView';
 import { EmptyState } from './components/EmptyState';
@@ -291,6 +292,9 @@ export function App() {
               {/* 📖 Granular boundary around the board area: if a malformed task
                * crashes the render, the drawer (which may hold unsaved edits)
                * and the header keep working — only the board view falls back. */}
+              {/* 📖 Filter row (category, priority): above the board, the list and an
+               * open task, so the filter can be changed while a task is open. */}
+              {!showArchives && <CategoryFilterRow />}
               <ErrorBoundary fallback={(error, retry) => <BoardErrorFallback error={error} onRetry={retry} compact />}>
                 {drawerTaskId && drawerData ? (
                   <TaskWorkspace />

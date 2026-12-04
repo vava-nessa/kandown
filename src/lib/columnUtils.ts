@@ -220,3 +220,25 @@ export function getColumnColorStyles(colorKey: ColumnColor = 'gray'): ColumnColo
     darkBorder: COLUMN_DARK_BORDER[colorKey] ?? COLUMN_DARK_BORDER.gray,
   };
 }
+
+/**
+ * 📖 Column title and top bar colors (user: "Backlog schwarz, ToDo blau …").
+ * The column color (config.board.columnColors, column menu) colors the title
+ * and a 4px bar on top of the column, in full strength. Black follows the
+ * text color, so it stays readable in dark mode; gray (no color chosen) keeps
+ * the normal title color and a light gray bar.
+ */
+function opaque(rgba: string): string {
+  return rgba.replace(/,\s*[\d.]+\)$/, ',1)');
+}
+
+export function columnTitleColor(key: ColumnColor | undefined): string | undefined {
+  if (!key || key === 'gray' || key === 'black' || key === 'blackTransparent') return undefined;
+  return opaque(COLUMN_BAR_MAP[key] ?? COLUMN_BAR_MAP.gray);
+}
+
+export function columnBarColor(key: ColumnColor | undefined): string {
+  if (key === 'black' || key === 'blackTransparent') return 'hsl(var(--foreground))';
+  if (!key || key === 'gray') return COLUMN_BAR_MAP.gray;
+  return opaque(COLUMN_BAR_MAP[key] ?? COLUMN_BAR_MAP.gray);
+}

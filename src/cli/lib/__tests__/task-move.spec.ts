@@ -12,6 +12,9 @@ import { tmpdir } from 'node:os';
 import { loadExtensionHost } from '../extensions-cli';
 import { createServeServer } from '../server';
 import { moveTaskWithGates } from '../task-move';
+import { blockBeforeId, blockMoveSteps, orderByRank } from '../../../lib/multi-select';
+import { readBoard } from '../board-reader';
+import { isValidRank } from '../../../lib/rank';
 import { parseTaskFile } from '../../../lib/parser';
 import { serializeTaskFile } from '../../../lib/serializer';
 import type { TaskFrontmatter } from '../../../lib/types';
@@ -69,6 +72,10 @@ function writeTask(id: string, frontmatter: Partial<TaskFrontmatter>): void {
   }, `# ${id}\n`));
 }
 
+function columnIds(name: string): string[] {
+  return readBoard(kandownDir).columns.find(column => column.name === name)?.tasks.map(task => task.id) ?? [];
+}
+
 function readFrontmatter(id: string): TaskFrontmatter {
   return parseTaskFile(readFileSync(join(projectDir, 'tasks', `${id}.md`), 'utf8')).frontmatter;
 }
@@ -120,16 +127,40 @@ describe('moveTaskWithGates', () => {
     expect(readFrontmatter('t1').status).toBe('In Progress');
   });
 
-  it('moves a valid task and normalizes both affected column orders', async () => {
+  it('moves a valid task, ranks it between its new neighbours and writes only the moved task', async () => {
+    // 📖 Global rank (src/lib/rank.ts): Jira-style priority by position. The
+    // neighbours keep their files untouched (no renumbering on a move).
     writeTask('t1', { order: 0, plugins: { burndown: { points: 3 } } });
     writeTask('t2', { order: 1 });
     writeTask('t3', { status: 'Done', order: 0, plugins: { burndown: { points: 1 } } });
+    const before2 = readFileSync(join(projectDir, 'tasks', 't2.md'), 'utf8');
+    const before3 = readFileSync(join(projectDir, 'tasks', 't3.md'), 'utf8');
     const result = await moveTaskWithGates(await enabledHost(), kandownDir, 't1', 'Done', 0);
 
     expect(result).toEqual({ ok: true, from: 'In Progress', to: 'Done', failedIds: [] });
-    expect(readFrontmatter('t1')).toMatchObject({ status: 'Done', order: '0' });
-    expect(readFrontmatter('t2')).toMatchObject({ status: 'In Progress', order: '0' });
-    expect(readFrontmatter('t3')).toMatchObject({ status: 'Done', order: '1' });
+    expect(readFrontmatter('t1')).toMatchObject({ status: 'Done' });
+    expect(isValidRank(readFrontmatter('t1').rank)).toBe(true);
+    expect(columnIds('Done')).toEqual(['t1', 't3']);
+    expect(columnIds('In Progress')).toEqual(['t2']);
+    expect(readFileSync(join(projectDir, 'tasks', 't2.md'), 'utf8')).toBe(before2);
+    expect(readFileSync(join(projectDir, 'tasks', 't3.md'), 'utf8')).toBe(before3);
+  });
+
+  it('keeps the rank when a task is dropped into an empty column (priority stays)', async () => {
+    writeTask('t1', { rank: 'a0', plugins: { burndown: { points: 1 } } });
+    writeTask('t2', { rank: 'a1', plugins: { burndown: { points: 1 } } });
+    await moveTaskWithGates(await enabledHost(), kandownDir, 't2', 'Done', 0);
+    expect(readFrontmatter('t2')).toMatchObject({ status: 'Done', rank: 'a1' });
+  });
+
+  it('drops a task between two ranked tasks and keeps their ranks', async () => {
+    writeTask('t1', { status: 'Done', rank: 'a0', plugins: { burndown: { points: 1 } } });
+    writeTask('t2', { status: 'Done', rank: 'a1', plugins: { burndown: { points: 1 } } });
+    writeTask('t3', { plugins: { burndown: { points: 1 } } });
+    await moveTaskWithGates(await enabledHost(), kandownDir, 't3', 'Done', 1);
+    expect(columnIds('Done')).toEqual(['t1', 't3', 't2']);
+    expect(readFrontmatter('t1').rank).toBe('a0');
+    expect(readFrontmatter('t2').rank).toBe('a1');
   });
 
   it('serializes concurrent moves so stale layouts cannot overwrite each other', async () => {
@@ -142,8 +173,8 @@ describe('moveTaskWithGates', () => {
     ]);
     expect(first.ok).toBe(true);
     expect(second.ok).toBe(true);
-    expect(readFrontmatter('t1')).toMatchObject({ status: 'Done', order: '1' });
-    expect(readFrontmatter('t2')).toMatchObject({ status: 'Done', order: '0' });
+    // 📖 Serialized: t1 lands first, then t2 is dropped above it.
+    expect(columnIds('Done')).toEqual(['t2', 't1']);
   });
 
   it('surfaces an extension refusal through the daemon move route', async () => {
@@ -261,3 +292,36 @@ describe('moveTaskWithGates', () => {
     expect(freshHost.get('burndown')?.health).toBe('quarantined');
   });
 });
+
+describe('multi-drag on real task files (src/lib/multi-select.ts)', () => {
+  // 📖 The browser places a block by single moves (moveTaskBlock): the steps
+  // from blockMoveSteps, recomputed on the current board before each move.
+  async function moveBlock(ids: string[], toCol: string, beforeId: string | null): Promise<void> {
+    const host = await loadExtensionHost(kandownDir);
+    for (const id of orderByRank(ids, readBoard(kandownDir).columns)) {
+      const [step] = blockMoveSteps(readBoard(kandownDir).columns, [id], toCol, beforeId);
+      expect((await moveTaskWithGates(host, kandownDir, step.taskId, step.toCol, step.toIndex)).ok).toBe(true);
+    }
+  }
+
+  it('A, C, E dragged behind D land as a block in rank order: B D A C E', async () => {
+    ['A', 'B', 'C', 'D', 'E'].forEach((id, i) => writeTask(id, { status: 'Backlog', rank: `a${i}` }));
+    const ids = ['E', 'A', 'C'];
+    await moveBlock(ids, 'Backlog', blockBeforeId(columnIds('Backlog'), 'E', ids));
+    expect(columnIds('Backlog')).toEqual(['B', 'D', 'A', 'C', 'E']);
+    expect(['B', 'D', 'A', 'C', 'E'].every(id => isValidRank(readFrontmatter(id).rank))).toBe(true);
+  });
+
+  it('tasks from two columns move together in front of the drop spot of the target column', async () => {
+    writeTask('A', { status: 'Backlog', rank: 'a0' });
+    writeTask('B', { status: 'Backlog', rank: 'a1' });
+    writeTask('X', { status: 'In Progress', rank: 'a2' });
+    writeTask('Y', { status: 'In Progress', rank: 'a3' });
+    writeTask('Z', { status: 'Done', rank: 'a4' });
+    await moveBlock(['Z', 'B'], 'In Progress', 'Y');
+    expect(columnIds('In Progress')).toEqual(['X', 'B', 'Z', 'Y']);
+    expect(columnIds('Backlog')).toEqual(['A']);
+    expect(columnIds('Done')).toEqual([]);
+  });
+});
+

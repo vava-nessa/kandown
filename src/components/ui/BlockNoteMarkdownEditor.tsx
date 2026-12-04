@@ -20,14 +20,16 @@
  *  Styles removed: underline (not standard markdown)
  *
  * @functions
- *  → BlockNoteMarkdownEditor — BlockNote editor with markdown round-trip
+ *  → BlockNoteMarkdownEditor — rich editor, or the plain text field (setting ui.textEditor)
+ *  → PlainEditorWithPreview  — plain field with the tabs Write | Preview
+ *  → RichMarkdownEditor      — BlockNote editor with markdown round-trip
  *  → useBlockNoteTheme       — builds BlockNote Theme from kandown CSS vars,
  *                              updates on skin / dark-mode change
  *
  * @exports BlockNoteMarkdownEditor, MarkdownEditorProps
  */
 
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import {
   BlockNoteSchema,
   defaultBlockSpecs,
@@ -39,6 +41,13 @@ import { useCreateBlockNote } from '@blocknote/react';
 import { BlockNoteView, type Theme } from '@blocknote/mantine';
 import '@blocknote/mantine/style.css';
 import { codeBlockOptions } from '@blocknote/code-block';
+import { editorSeedAction, normalizeEditorMarkdown } from '../../lib/editor-seed';
+import { loadMarkdownWithoutUndo } from '../../lib/editor-load';
+import { useStore } from '../../lib/store';
+import { PlainMarkdownEditor } from './PlainMarkdownEditor';
+import { useTranslation } from 'react-i18next';
+import { readTextView, writeTextView, type TextView } from '../../lib/text-view';
+import { holdScroll, scrollParent } from '../../lib/keep-scroll';
 
 export interface MarkdownEditorProps {
   /** Markdown string to display/edit */
@@ -51,7 +60,12 @@ export interface MarkdownEditorProps {
   placeholder?: string;
   /** Minimum height CSS value (default "120px") */
   minHeight?: string;
+  /** 📖 Plain field only: focus it on mount, caret at the end ("auto" view). */
+  autoFocus?: boolean;
 }
+
+/** 📖 Split view (write | preview) needs at least this field width; narrower → tabs. */
+const SPLIT_MIN_WIDTH = 500;
 
 // ─── Schema ────────────────────────────────────────────────────────────────────
 
@@ -135,7 +149,149 @@ function useBlockNoteTheme(): Theme {
  * Always-edit BlockNote editor for task description bodies.
  * Markdown in → markdown out, no HTML pollution in .md files.
  */
-export function BlockNoteMarkdownEditor({
+/**
+ * 📖 Setting "Text fields in a task" (config.ui.textEditor): 'plain' shows a
+ * plain text field instead (src/components/ui/PlainMarkdownEditor.tsx). Only
+ * editing surfaces switch (they pass onChange); read-only previews elsewhere
+ * (settings) stay rendered.
+ */
+export function BlockNoteMarkdownEditor(props: MarkdownEditorProps) {
+  const plain = useStore(s => s.config.ui.textEditor === 'plain');
+  if (plain && props.onChange) return <PlainEditorWithPreview {...props} />;
+  return <RichMarkdownEditor {...props} />;
+}
+
+/**
+ * 📖 "Pure text" field with the GitHub-like tabs "Write | Preview"
+ * (src/lib/text-view.ts). Preview renders the markdown read only: clicking
+ * into it does nothing, "Write" switches back. Each field switches on its own;
+ * the last choice is remembered and used when a task is opened.
+ */
+function PlainEditorWithPreview(props: MarkdownEditorProps) {
+  const { t } = useTranslation();
+  const [view, setView] = useState<TextView>(readTextView);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const stopHold = useRef<(() => void) | null>(null);
+  // 📖 Setting ui.textView: 'tabs' (default), 'split' (write left, preview
+  // right from 500px field width, else tabs), 'auto' (preview; click → write,
+  // click outside → preview).
+  const mode = useStore(s => s.config.ui.textView ?? 'tabs');
+  const [wide, setWide] = useState(false);
+  const [editing, setEditing] = useState(false);
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    if (!box || typeof ResizeObserver === 'undefined') return;
+    const measure = () => setWide(box.getBoundingClientRect().width >= SPLIT_MIN_WIDTH);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
+  const keepScroll = () => {
+    const container = scrollParent(boxRef.current);
+    if (boxRef.current) setMinBoxHeight(boxRef.current.offsetHeight);
+    if (container) {
+      stopHold.current?.();
+      stopHold.current = holdScroll(container);
+    }
+  };
+  // 📖 The field keeps at least the height it had when switching, so a shorter
+  // preview does not shorten the page (which also moved the scroll position).
+  const [minBoxHeight, setMinBoxHeight] = useState<number | undefined>(undefined);
+  useEffect(() => () => stopHold.current?.(), []);
+  const choose = (next: TextView) => {
+    // 📖 No scrolling when switching (the preview's editor scrolled the task
+    // window by itself): keep the scroll position for a moment (keep-scroll.ts).
+    keepScroll();
+    setView(next);
+    writeTextView(next);
+  };
+  const tab = (id: TextView, label: string) => (
+    <button
+      type="button"
+      data-text-view={id}
+      aria-pressed={view === id}
+      onClick={() => choose(id)}
+      className={
+        'px-2.5 py-1 text-[12px] font-medium border-b-2 -mb-px transition-colors ' +
+        (view === id ? 'border-primary text-fg' : 'border-transparent text-fg-muted hover:text-fg')
+      }
+    >
+      {label}
+    </button>
+  );
+  const preview = (
+    <div className="kd-plain-preview rounded-[6px] border border-border">
+      <RichMarkdownEditor value={props.value} readOnly minHeight={props.minHeight} />
+    </div>
+  );
+
+  if (mode === 'split' && wide) {
+    return (
+      <div ref={boxRef} data-text-layout="split" className="kd-plain-split grid grid-cols-2 items-start gap-3">
+        <PlainMarkdownEditor {...props} />
+        {preview}
+      </div>
+    );
+  }
+
+  if (mode === 'auto') {
+    const canWrite = !props.readOnly && !!props.onChange;
+    return (
+      <div
+        ref={boxRef}
+        data-text-layout={editing ? 'auto-write' : 'auto-preview'}
+        style={{ minHeight: minBoxHeight }}
+        onBlur={e => {
+          // 📖 Focus left the field (click outside): back to the preview.
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+            keepScroll();
+            setEditing(false);
+          }
+        }}
+      >
+        {editing ? (
+          <PlainMarkdownEditor {...props} autoFocus />
+        ) : (
+          <div
+            role={canWrite ? 'button' : undefined}
+            tabIndex={canWrite ? 0 : undefined}
+            className={canWrite ? 'cursor-text' : undefined}
+            onClick={() => {
+              if (!canWrite) return;
+              keepScroll();
+              setEditing(true);
+            }}
+            onKeyDown={e => {
+              if (canWrite && e.key === 'Enter') { e.preventDefault(); setEditing(true); }
+            }}
+          >
+            {props.value?.trim() ? preview : (
+              <div
+                className="rounded-[6px] border border-border px-3 py-2 text-[14px] text-fg-faint"
+                style={{ minHeight: props.minHeight }}
+              >
+                {props.placeholder}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div ref={boxRef} className="kd-plain-tabs flex flex-col gap-1.5" style={{ minHeight: minBoxHeight }}>
+      <div className="flex items-end gap-1 border-b border-border">
+        {tab('write', t('editor.write', 'Write'))}
+        {tab('preview', t('editor.preview', 'Preview'))}
+      </div>
+      {view === 'write' ? <PlainMarkdownEditor {...props} /> : preview}
+    </div>
+  );
+}
+
+function RichMarkdownEditor({
   value,
   onChange,
   readOnly = false,
@@ -195,11 +351,21 @@ export function BlockNoteMarkdownEditor({
   // stays stable across BlockNote's whitespace-only-line serialization
   // (the same normalization the parent applies via onChange).
   useEffect(() => {
-    const currentMarkdown = editor.blocksToMarkdownLossy(editor.document).replace(/^ +$/gm, '');
-    if (currentMarkdown === (value || '')) return;
+    const currentMarkdown = editor.blocksToMarkdownLossy(editor.document);
+    if (editorSeedAction(currentMarkdown, value) === 'unlock') {
+      // 📖 Nothing to load (e.g. a task with an empty description): the editor
+      // starts locked (isInitializingRef = true), so unlock it here as well.
+      // Without this, typing into an empty description was silently dropped
+      // and "Save & close" wrote an empty body. See src/lib/editor-seed.ts.
+      requestAnimationFrame(() => {
+        isInitializingRef.current = false;
+      });
+      return;
+    }
     isInitializingRef.current = true;
-    const blocks = editor.tryParseMarkdownToBlocks(value || '');
-    editor.replaceBlocks(editor.document, blocks);
+    // 📖 Outside the undo history: Cmd+Z must not undo the load itself
+    // (that emptied the description and autosave stored it). See src/lib/editor-load.ts.
+    loadMarkdownWithoutUndo(editor, value || '');
     // Wait one animation frame so the replaceBlocks onChange fires before
     // we unlock normal change tracking.
     requestAnimationFrame(() => {
@@ -215,7 +381,7 @@ export function BlockNoteMarkdownEditor({
     // the .md round-trip stays byte-stable and git-friendly. Safe because a
     // whitespace-only line is semantically identical to an empty line in
     // markdown (we only touch lines that contain *nothing but* spaces).
-    const normalized = md.replace(/^ +$/gm, '');
+    const normalized = normalizeEditorMarkdown(md);
     onChange(normalized);
   }, [editor, onChange]);
 

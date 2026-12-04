@@ -24,6 +24,7 @@ import {
   DEFAULT_WORK_OUTPUT,
   PERMISSION_MODES,
 } from './types';
+import { normalizeChipFamilies, normalizeChipStyles } from './chip-style-config';
 import type {
   AgentsConfig,
   AutopilotConfig,
@@ -299,6 +300,9 @@ export function normalizeKandownConfig(raw: unknown): KandownConfig {
       ),
       categoryChips: booleanOr(ui.categoryChips, DEFAULT_CONFIG.ui.categoryChips),
       columnAccents: booleanOr(ui.columnAccents, false),
+      taskSidebar: ui.taskSidebar === 'column' ? 'column' : 'all',
+      textEditor: ui.textEditor === 'plain' ? 'plain' : 'extended',
+      textView: ui.textView === 'split' || ui.textView === 'auto' ? ui.textView : 'tabs',
       ...(customThemes ? { customThemes } : {}),
     },
     agent: {
@@ -358,6 +362,13 @@ export function normalizeKandownConfig(raw: unknown): KandownConfig {
       defaultPriority: stringOr(board.defaultPriority, DEFAULT_CONFIG.board.defaultPriority),
       defaultOwnerType: board.defaultOwnerType === 'ai' ? 'ai' : 'human',
       columnColors: normalizeColumnColors(board.columnColors),
+      // 📖 Settings → Colors: only written when something is set.
+      ...(Object.keys(normalizeChipStyles(board.categoryStyles, true)).length > 0
+        ? { categoryStyles: normalizeChipStyles(board.categoryStyles, true) } : {}),
+      ...(Object.keys(normalizeChipStyles(board.elementStyles, false)).length > 0
+        ? { elementStyles: normalizeChipStyles(board.elementStyles, false) } : {}),
+      ...(Object.keys(normalizeChipFamilies(board.chipFamilies)).length > 0
+        ? { chipFamilies: normalizeChipFamilies(board.chipFamilies) } : {}),
       columnMeta: normalizeColumnMeta(columns, board.columnMeta),
       stackDefaultState: board.stackDefaultState === 'expanded' ? 'expanded' : 'collapsed',
       ...(wipLimits ? { wipLimits } : {}),

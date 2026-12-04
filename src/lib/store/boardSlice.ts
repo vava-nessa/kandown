@@ -455,9 +455,11 @@ export const createBoardSlice: StateCreator<State, [], [], BoardSlice> = (set, g
     const cleanTitle = parsedTitle.cleanTitle || parsed?.title || '';
     const task: BoardTask = {
       id,
+      rank: null,
       title: cleanTitle,
       checked: false,
       category,
+      element: null,
       // 📖 Optimistic card for a task being created right now, so its age is
       // "just now" until the write lands and the real `updated:` is parsed back.
       updatedAt: Date.now(),

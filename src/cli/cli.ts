@@ -26,6 +26,7 @@ import {
 } from './commands/tasks';
 import { cmdReslug } from './commands/reslug';
 import { cmdUndo } from './commands/undo';
+import { cmdRank } from './commands/rank';
 import { cmdDaemon } from './commands/daemon';
 import { cmdRun } from './commands/run';
 import { cmdAgents } from './commands/agents';
@@ -106,6 +107,10 @@ async function main() {
 
     case 'undo':
       cmdUndo(rest);
+      break;
+
+    case 'rank':
+      cmdRank(rest);
       break;
 
     case 'assign':

@@ -74,6 +74,7 @@ import { stampUpdated } from './task-meta';
 import { parseTaskFile } from './parser';
 import { buildTaskFilename, isTaskFilename, resolveTaskFilename, taskIdFromFilename } from './task-filename';
 import { PermissionDeniedError, DiskFullError, CorruptedDataError, FileReadError } from './errors';
+import { fetchWithTokenRetry, refreshDaemonToken } from './token-refresh';
 
 declare global {
   interface Window {
@@ -206,14 +207,20 @@ export function switchDemoToLocalFileSystem(projectName: string): void {
 async function rawApiFetch(path: string, options?: RequestInit): Promise<Response> {
   if (demoApiHandler) return demoApiHandler(path, options);
 
-  const token = typeof window !== 'undefined' && typeof window.__KANDOWN_TOKEN__ === 'string'
+  // 📖 On 401 after a daemon restart (new token) fetch the current token and
+  // retry once, instead of failing every call until a manual reload
+  // (src/lib/token-refresh.ts).
+  const currentToken = () => (typeof window !== 'undefined' && typeof window.__KANDOWN_TOKEN__ === 'string'
     ? window.__KANDOWN_TOKEN__
-    : null;
-  const headers: HeadersInit = {
-    ...(options?.headers as Record<string, string> | undefined),
-    ...(token ? { 'X-Kandown-Token': token } : {}),
+    : null);
+  const send = (token: string | null) => {
+    const headers: HeadersInit = {
+      ...(options?.headers as Record<string, string> | undefined),
+      ...(token ? { 'X-Kandown-Token': token } : {}),
+    };
+    return fetch(`${API_BASE}${path}`, { ...options, headers });
   };
-  return fetch(`${API_BASE}${path}`, { ...options, headers });
+  return fetchWithTokenRetry(send, currentToken, () => refreshDaemonToken());
 }
 
 async function apiFetch(path: string, options?: RequestInit): Promise<Response> {
@@ -858,6 +865,61 @@ export async function readTaskFileRaw(_tasksDir: FileSystemDirectoryHandle | nul
 /** 📖 Sends a move intent to the managed backend. Gate refusals are domain
  * results rather than thrown transport errors, so the store can roll back its
  * optimistic state and show the exact reason. */
+/**
+ * 📖 Attachments (src/lib/attachments.ts): the file streams to the daemon,
+ * which stores it in tasks/attachments and answers with `attachments/<name>`.
+ */
+export async function uploadAttachment(file: File): Promise<string> {
+  const res = await apiFetch(`/api/attachments?name=${encodeURIComponent(file.name)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: file,
+  });
+  const result = await res.json() as { ok?: boolean; path?: unknown; error?: unknown };
+  if (!result.ok || typeof result.path !== 'string') throw new Error(String(result.error ?? 'Upload failed'));
+  return result.path;
+}
+
+/** 📖 Deletes the given attachments on disk when no task uses them any more. */
+export async function cleanupAttachmentFiles(paths: string[]): Promise<string[]> {
+  if (paths.length === 0) return [];
+  const res = await apiFetch('/api/attachments/cleanup', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ paths }),
+  });
+  const result = await res.json() as { deleted?: unknown };
+  return Array.isArray(result.deleted) ? result.deleted.filter((entry): entry is string => typeof entry === 'string') : [];
+}
+
+/**
+ * 📖 Opens the attachment with its usual program on this computer (the daemon
+ * runs here, like a double click in Finder). No download: the file is local.
+ */
+export async function openAttachmentFile(path: string): Promise<{ revealed: boolean }> {
+  const res = await apiFetch('/api/attachments/open', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path }),
+  });
+  const result = await res.json() as { revealed?: unknown };
+  return { revealed: result.revealed === true };
+}
+
+/** 📖 "+ Latest from Downloads": the daemon attaches the file added last to ~/Downloads. */
+export async function attachLatestDownload(): Promise<{ path: string; source: string }> {
+  const res = await rawApiFetch('/api/attachments/from-downloads', { method: 'POST' });
+  const result = await res.json().catch(() => ({})) as { ok?: boolean; path?: unknown; source?: unknown; error?: unknown };
+  if (!result.ok || typeof result.path !== 'string') throw new Error(String(result.error ?? `Error ${res.status}`));
+  return { path: result.path, source: String(result.source ?? '') };
+}
+
+/** 📖 Address to open an attachment in a new tab (GET accepts the token as `?token=`). */
+export function attachmentUrl(name: string): string {
+  const token = typeof window !== 'undefined' && typeof window.__KANDOWN_TOKEN__ === 'string' ? window.__KANDOWN_TOKEN__ : '';
+  return `${API_BASE}/api/attachments/${encodeURIComponent(name)}${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+}
+
 export async function serverMoveTask(
   id: string,
   to: string,

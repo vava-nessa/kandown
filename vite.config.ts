@@ -9,6 +9,7 @@ import type { PermissionQueue } from './src/cli/lib/agent/permission-queue';
 // (round 4 optimistic concurrency). The same 16-char digest must be computed
 // by both backends or the 409 guard would misfire, so both import it.
 import { contentHash } from './src/lib/task-content-hash';
+import { kandownSingleFileRepairPlugin } from './src/lib/single-file-repair';
 
 const CLOSING_HEAD_TAG = '</head>';
 // 📖 Keep the local web UI dev server predictable so agents and humans can share the same URL.
@@ -129,28 +130,6 @@ function injectBeforeClosingHead(html: string, content: string): string {
   if (markerIndex === -1) return content + html;
 
   return html.slice(0, markerIndex) + content + html.slice(markerIndex);
-}
-
-function repairSingleFileHtml(html: string): string {
-  // 📖 esbuild can HTML-escape `<` inside regex literals embedded by Shiki
-  // grammars. In a lookbehind opener, `(?\x3C` is invalid JavaScript while
-  // `(?<` is the intended syntax. Repair after vite-plugin-singlefile inlines
-  // the generated bundle into HTML.
-  return html.replace(/\(\?\\x3C/g, '(?<');
-}
-
-function kandownSingleFileRepairPlugin() {
-  return {
-    name: 'kandown-single-file-repair',
-    enforce: 'post' as const,
-    generateBundle(_options, bundle) {
-      for (const output of Object.values(bundle)) {
-        if (output.type !== 'asset' || !output.fileName.endsWith('.html')) continue;
-        if (typeof output.source !== 'string') continue;
-        output.source = repairSingleFileHtml(output.source);
-      }
-    },
-  };
 }
 
 function kandownDevPlugin() {
