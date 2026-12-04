@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 /**
  * @file Filter row: reset "×" per property, separators
  * @description An "×" appears right of a property (Category, Element,
@@ -6,6 +5,8 @@
  * The row starts with "Filter"; each property is a gray pill; no counts. The
  * gear at the right switches properties on/off (this browser), resetting a
  * hidden property's filter.
+ *
+ * @vitest-environment jsdom
  */
 
 import { act, createElement as h } from 'react';

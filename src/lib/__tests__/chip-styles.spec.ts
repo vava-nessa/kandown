@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 /**
  * @file Chip colors, None filter, link addresses, scroll hold
  * @description Each property has a color family (Category blue, Element green,
@@ -6,6 +5,8 @@
  * white / black by design. Own color and symbol per value in Settings → Colors. "None" filters
  * tasks without a value. "www.link.de" becomes a link. Switching Write →
  * Preview does not scroll the task window.
+ *
+ * @vitest-environment jsdom
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';

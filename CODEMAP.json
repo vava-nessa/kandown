@@ -3688,7 +3688,9 @@
     },
     {
       "path": "src/lib/__tests__/chip-styles.spec.ts",
-      "lines": 110
+      "lines": 111,
+      "title": "Chip colors, None filter, link addresses, scroll hold",
+      "summary": "Each property has a color family (Category blue, Element green, Priority red); values get steps light → dark (A–Z, P1 strongest), mixed with white / black by design."
     },
     {
       "path": "src/lib/__tests__/code-block-tokens.spec.ts",
@@ -3740,11 +3742,15 @@
     },
     {
       "path": "src/lib/__tests__/editor-escape.spec.ts",
-      "lines": 57
+      "lines": 58,
+      "title": "Escape inside the description editor tests",
+      "summary": "One Esc closes the task window from the description editor, unless a BlockNote menu or toolbar is open (then Esc closes that first)."
     },
     {
       "path": "src/lib/__tests__/editor-load.spec.ts",
-      "lines": 48
+      "lines": 49,
+      "title": "Undo-free editor load tests",
+      "summary": "Runs a real (headless) BlockNote editor."
     },
     {
       "path": "src/lib/__tests__/editor-seed.spec.ts",
@@ -3766,7 +3772,9 @@
     },
     {
       "path": "src/lib/__tests__/filter-row.spec.ts",
-      "lines": 82
+      "lines": 83,
+      "title": "Filter row: reset \"×\" per property, separators",
+      "summary": "An \"×\" appears right of a property (Category, Element, Priority) only while it has an active filter; it resets only that property."
     },
     {
       "path": "src/lib/__tests__/kandown-work.spec.ts",
@@ -3782,7 +3790,9 @@
     },
     {
       "path": "src/lib/__tests__/multi-select.spec.ts",
-      "lines": 249
+      "lines": 250,
+      "title": "Multi-select, multi-drag, drag image and category filter row tests",
+      "summary": "Checkboxes are gone: Cmd/Ctrl+click toggles, Shift+click adds the range from the last clicked task inside one column, a plain click clears the selection."
     },
     {
       "path": "src/lib/__tests__/parser-serializer.spec.ts",
@@ -3792,7 +3802,9 @@
     },
     {
       "path": "src/lib/__tests__/plain-text-editor.spec.ts",
-      "lines": 255
+      "lines": 256,
+      "title": "\"Pure text\" setting tests",
+      "summary": "Setting \"Text fields in a task\" (config.ui.textEditor): 'plain' replaces the BlockNote editor (menus at the line start, toolbar on selection) with a plain text field that shows and saves the markdown as stored."
     },
     {
       "path": "src/lib/__tests__/quick-add-parser.spec.ts",
@@ -3820,7 +3832,9 @@
     },
     {
       "path": "src/lib/__tests__/subtask-open.spec.ts",
-      "lines": 97
+      "lines": 98,
+      "title": "Subtasks open on hover, stay open when clicked",
+      "summary": "Hovering a subtask opens it, leaving it closes it at once (no delay)."
     },
     {
       "path": "src/lib/__tests__/task-content-hash.spec.ts",
@@ -5792,13 +5806,5 @@
     }
   ],
   "collapsed": [],
-  "undocumented": [
-    "src/lib/__tests__/chip-styles.spec.ts",
-    "src/lib/__tests__/editor-escape.spec.ts",
-    "src/lib/__tests__/editor-load.spec.ts",
-    "src/lib/__tests__/filter-row.spec.ts",
-    "src/lib/__tests__/multi-select.spec.ts",
-    "src/lib/__tests__/plain-text-editor.spec.ts",
-    "src/lib/__tests__/subtask-open.spec.ts"
-  ]
+  "undocumented": []
 }

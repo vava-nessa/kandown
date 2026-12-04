@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 /**
  * @file Multi-select, multi-drag, drag image and category filter row tests
  * @description Checkboxes are gone: Cmd/Ctrl+click toggles, Shift+click adds
@@ -6,6 +5,8 @@
  * clears the selection. Dragging a selected task moves the whole selection as
  * one block in rank order. Categories no longer stack; they are a filter row
  * whose choice is remembered per board.
+ *
+ * @vitest-environment jsdom
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

@@ -411,7 +411,7 @@ source to edit instead.
 - **`build-columns.spec.ts`** · 106 lines — `buildColumnsFromTasks` is the single function that turns a flat list of parsed task files into the column layout every surface renders (web board, TUI board, demo backend).
 - **`category-color.spec.ts`** · 73 lines — Verifies the deterministic contract of src/lib/category-color.ts: same category string always yields the same color and icon, the foreground is always a legible dark or white on the chosen background, and the palette covers the full…
 - **`chat-mentions.spec.ts`** · 102 lines — Locks the pure prompt-token contract the PromptBar codes against: the @task mention scanner (active query at the caret), the /skill scanner, the mentioned-id extraction for the transport, and the explicit identity of stripMentionMarkers…
-- **`chip-styles.spec.ts`** · 110 lines — _no @description_
+- **`chip-styles.spec.ts`** · 111 lines — Each property has a color family (Category blue, Element green, Priority red); values get steps light → dark (A–Z, P1 strongest), mixed with white / black by design.
 - **`code-block-tokens.spec.ts`** · 157 lines — Locks the four invariants that keep markdown code blocks readable on every theme: 1.
 - **`column-colors.spec.ts`** · 26 lines — The column color (column menu, config.board.columnColors) colors the column title and a bar on top of the column.
 - **`config.spec.ts`** · 153 lines — Locks canonical defaults, legacy instruction density migration, malformed input handling, semantic column lookup, and optional agent config preservation into one suite shared by browser and CLI adapters.
@@ -420,22 +420,22 @@ source to edit instead.
 - **`dependency-chip-format.spec.ts`** · 75 lines — Pins the two rendering rules: single dep → `↪ t234: <20 chars>`, multiple deps → `↪N id1, id2, …`.
 - **`drawer-history.spec.ts`** · 119 lines — One Cmd+Z history for the whole open task.
 - **`drop-position.spec.ts`** · 45 lines — Dragging task B above task A must land B in front of A (the global rank then gives B the higher rank).
-- **`editor-escape.spec.ts`** · 57 lines — _no @description_
-- **`editor-load.spec.ts`** · 48 lines — _no @description_
+- **`editor-escape.spec.ts`** · 58 lines — One Esc closes the task window from the description editor, unless a BlockNote menu or toolbar is open (then Esc closes that first).
+- **`editor-load.spec.ts`** · 49 lines — Runs a real (headless) BlockNote editor.
 - **`editor-seed.spec.ts`** · 39 lines — Pins the rule that the description editor is unlocked whether or not it has to load content.
 - **`extension-agent-guidance.spec.ts`** · 23 lines — Locks concise summary, safe guide path, and optional source validation so malformed extension guidance cannot break Kandown Work.
 - **`extensions-host.spec.ts`** · 275 lines — Vitest suite that loads real extensions from a temp project dir via jiti and locks the host contract: discovery, restricted mode + project trust, gate composition with block reasons, command dispatch, and the core invariant that a…
-- **`filter-row.spec.ts`** · 82 lines — _no @description_
+- **`filter-row.spec.ts`** · 83 lines — An "×" appears right of a property (Category, Element, Priority) only while it has an active filter; it resets only that property.
 - **`kandown-work.spec.ts`** · 63 lines — Verifies immutable-core density, fixed nine-layer ordering, tracking cadence, semantic column placeholders, and structured diagnostics.
 - **`markdown-stream.spec.ts`** · 77 lines — Locks the two pure helpers that keep a streaming assistant message presentable: `closeDanglingCodeFence` (an odd number of ``` markers means the stream cut a fenced block open, so a closing fence is appended before the parser sees the…
-- **`multi-select.spec.ts`** · 249 lines — _no @description_
+- **`multi-select.spec.ts`** · 250 lines — Checkboxes are gone: Cmd/Ctrl+click toggles, Shift+click adds the range from the last clicked task inside one column, a plain click clears the selection.
 - **`parser-serializer.spec.ts`** · 174 lines — Vitest suite locking the `parseSimpleYaml` / `parseTaskFile` ↔ `serializeTaskFile` round-trip.
-- **`plain-text-editor.spec.ts`** · 255 lines — _no @description_
+- **`plain-text-editor.spec.ts`** · 256 lines — Setting "Text fields in a task" (config.ui.textEditor): 'plain' replaces the BlockNote editor (menus at the line start, toolbar on selection) with a plain text field that shows and saves the markdown as stored.
 - **`quick-add-parser.spec.ts`** · 95 lines — `parseQuickAddInput` is what turns one typed line ("Fix login p1 #auth @vava due:2026-01-30 +t12") into task frontmatter, in both the web quick-add bar and the TUI.
 - **`rank.spec.ts`** · 83 lines — Jira-style "Rank" by position: ranks are unique, ordered as strings, and there is always room between two of them, so a move changes only the moved task.
 - **`single-file-repair.spec.ts`** · 42 lines — The web bundle is inlined into one HTML file.
 - **`single-line.spec.ts`** · 26 lines — Titles of tasks and subtasks never contain line breaks.
-- **`subtask-open.spec.ts`** · 97 lines — _no @description_
+- **`subtask-open.spec.ts`** · 98 lines — Hovering a subtask opens it, leaving it closes it at once (no delay).
 - **`task-content-hash.spec.ts`** · 45 lines — Covers the three properties the optimistic-concurrency guard depends on: stability (same content, same digest, across calls), sensitivity (any content change produces a different digest) and the 16-character slice length.
 - **`task-filename.spec.ts`** · 320 lines — Guards the module that decides which file on disk holds a task.
 - **`task-links.spec.ts`** · 88 lines — Locks the pure contract of src/lib/task-links.ts: the `[show: tXXX]` directive (last one wins, known anchors kept, unknown anchors and malformed forms rejected), the stripping of directives from displayed text without leaving ragged…
@@ -517,14 +517,6 @@ source to edit instead.
 
 ## Coverage
 
-375 of 382 eligible files carry an `@description` header.
+382 of 382 eligible files carry an `@description` header.
 
-Missing a header (add one — `--check` fails on these):
-
-- `src/lib/__tests__/chip-styles.spec.ts`
-- `src/lib/__tests__/editor-escape.spec.ts`
-- `src/lib/__tests__/editor-load.spec.ts`
-- `src/lib/__tests__/filter-row.spec.ts`
-- `src/lib/__tests__/multi-select.spec.ts`
-- `src/lib/__tests__/plain-text-editor.spec.ts`
-- `src/lib/__tests__/subtask-open.spec.ts`
+Every eligible file is documented. `scripts/build-codemap.js --check` keeps it that way.

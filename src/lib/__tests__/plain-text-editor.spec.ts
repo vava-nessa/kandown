@@ -1,10 +1,11 @@
-// @vitest-environment jsdom
 /**
  * @file "Pure text" setting tests
  * @description Setting "Text fields in a task" (config.ui.textEditor): 'plain'
  * replaces the BlockNote editor (menus at the line start, toolbar on selection)
  * with a plain text field that shows and saves the markdown as stored.
  * Default stays 'extended'.
+ *
+ * @vitest-environment jsdom
  */
 
 import { act, createElement as h } from 'react';

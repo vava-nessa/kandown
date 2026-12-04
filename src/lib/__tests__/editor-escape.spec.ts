@@ -1,9 +1,10 @@
-// @vitest-environment jsdom
 /**
  * @file Escape inside the description editor tests
  * @description One Esc closes the task window from the description editor,
  * unless a BlockNote menu or toolbar is open (then Esc closes that first).
  * Regression: BlockNote swallowed the first Esc, so closing took two.
+ *
+ * @vitest-environment jsdom
  */
 
 import { afterEach, describe, expect, it } from 'vitest';

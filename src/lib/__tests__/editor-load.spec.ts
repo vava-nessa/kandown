@@ -1,9 +1,10 @@
-// @vitest-environment jsdom
 /**
  * @file Undo-free editor load tests
  * @description Runs a real (headless) BlockNote editor. Regression: loading a
  * task's description was an undo step, so one Cmd+Z right after opening a task
  * emptied the description and autosave stored the empty body.
+ *
+ * @vitest-environment jsdom
  */
 
 import { describe, expect, it } from 'vitest';

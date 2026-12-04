@@ -1,9 +1,10 @@
-// @vitest-environment jsdom
 /**
  * @file Subtasks open on hover, stay open when clicked
  * @description Hovering a subtask opens it, leaving it closes it at once (no
  * delay). A click pins it open until a click outside the Subtasks area;
  * several pinned subtasks stay open together.
+ *
+ * @vitest-environment jsdom
  */
 
 import { act, createElement as h } from 'react';
