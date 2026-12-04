@@ -195,7 +195,7 @@ export async function cmdMove(rawArgs: string[]) {
   const host = await loadExtensionHost(kandownDir);
   let fromStatus: string | undefined;
   try { fromStatus = readTask(kandownDir, id).frontmatter.status as string | undefined; } catch { /* ignore */ }
-  const gate = await runExtensionMoveGates(host, kandownDir, id, fromStatus, status);
+  const gate = await runExtensionMoveGates(host, kandownDir, id, fromStatus, status, 'cli');
   if (!gate.allowed) {
     err(`Cannot move ${id} to ${status}: ${gate.reason ?? 'blocked by an extension'}`);
     process.exit(1);

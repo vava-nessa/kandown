@@ -36,6 +36,7 @@ import type {
 import { DEFAULT_COLUMNS } from './types';
 import { taskTimestamp } from './task-meta';
 import { taskCategory } from './task-title-category';
+import { compareRanks, isValidRank } from './rank';
 
 /**
  * 📖 A small recursive YAML-subset parser. Handles flat scalars, inline arrays
@@ -216,16 +217,18 @@ export function taskToBoardTask(task: ParsedTask, defaultStatus = 'Backlog'): Bo
   // (src/lib/task-meta.ts), so leaving it in `metadata` would print a raw ISO
   // timestamp in the card's metadata block on every card. It is surfaced as the
   // dedicated `updatedAt` field below instead, which the TUI Age column reads.
-  const { id: _id, title: _title, status: _status, order: _order, created: _created, updated: _updated, archived: _archived, report: _report, category: _category, ...metadata } = frontmatter;
+  const { id: _id, title: _title, status: _status, order: _order, rank: _rank, created: _created, updated: _updated, archived: _archived, report: _report, category: _category, element: _element, attachments: _attachments, links: _links, ...metadata } = frontmatter;
 
   return {
     id: frontmatter.id || '',
     title: frontmatter.title || frontmatter.id || 'Untitled task',
     checked: /done|termin|closed|complet/i.test(status),
     category: taskCategory(frontmatter),
+    element: typeof frontmatter.element === 'string' && frontmatter.element.trim() ? frontmatter.element.trim() : null,
     tags,
     assignee: typeof frontmatter.assignee === 'string' && frontmatter.assignee ? frontmatter.assignee : null,
     priority: normalizePriority(frontmatter.priority),
+    rank: isValidRank(frontmatter.rank) ? frontmatter.rank : null,
     ownerType: normalizeOwnerType(frontmatter.ownerType),
     progress: total > 0 ? { done, total } : null,
     // 📖 Effective last-activity epoch ms — `updated` when present, `created`
@@ -252,6 +255,13 @@ export function buildColumnsFromTasks(tasks: ParsedTask[], configuredColumns: st
     // dedicated archive view (see extractArchivedTasks).
     .filter(task => !isArchived(task))
     .sort((a, b) => {
+      // 📖 Global rank first (Jira-style "Rank" by position, src/lib/rank.ts):
+      // ranked tasks in rank order, unranked ones after them by the old rules.
+      const rankA = isValidRank(a.frontmatter.rank) ? a.frontmatter.rank : null;
+      const rankB = isValidRank(b.frontmatter.rank) ? b.frontmatter.rank : null;
+      if (rankA && rankB && rankA !== rankB) return compareRanks(rankA, rankB);
+      if (rankA && !rankB) return -1;
+      if (!rankA && rankB) return 1;
       const byOrder = taskOrder(a) - taskOrder(b);
       if (byOrder !== 0) return byOrder;
       return a.frontmatter.id.localeCompare(b.frontmatter.id, undefined, { numeric: true });

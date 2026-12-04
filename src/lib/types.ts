@@ -141,9 +141,15 @@ export interface BoardTask {
    * Null when neither exists. Drives the category chip, the "All tasks"
    * category grouping and the TUI category rows. */
   category: string | null;
+  /** 📖 Second free property next to the category (frontmatter `element:`,
+   * stored as typed). Shown in the open task and the filter row only, not on
+   * cards. Null when absent. */
+  element: string | null;
   tags: string[];
   assignee: string | null;
   priority: Priority | null;
+  /** 📖 Global rank (src/lib/rank.ts): position-based order ("Rank") across all columns. Null until ranked. */
+  rank: string | null;
   ownerType: OwnerType;
   progress: TaskProgress | null;
   /** 📖 Effective last-activity moment as epoch ms, resolved by
@@ -183,6 +189,12 @@ export interface TaskFrontmatter {
    * `[BRACKET]` in the title instead; readers fall back to that when this
    * field is absent. */
   category?: string;
+  /** 📖 Free property next to the category, as typed (see BoardTask.element). */
+  element?: string;
+  /** 📖 Attached files, one `attachments/<name>` per line (src/lib/attachments.ts). */
+  attachments?: string;
+  /** 📖 Web links, one `<address> <optional name>` per line. */
+  links?: string;
   status?: string;
   order?: number | string;
   priority?: string;
@@ -369,12 +381,19 @@ export interface Filters {
   ownerType: OwnerType | null;
   /** 📖 Active category filter, multi-select: an empty array filters nothing.
    * A task passes when its canonical category (see taskCategory) matches ANY
-   * selected entry, case-folded. While non-empty, the board and list views
-   * hide every other category and render stacks expanded and locked (see
-   * CardStack.lockedExpanded). */
+   * selected entry, case-folded. Set by the filter row (CategoryFilterRow). */
   category: string[];
+  /** 📖 Priority chips of the filter row (src/lib/category-filter.ts):
+   * 'P1'…'P4' and 'none' (no priority), several at once; empty = no filter.
+   * Independent of fields.priority (the old single `priority` filter). */
+  priorities: string[];
+  /** 📖 Element chips of the filter row; empty = no filter. */
+  elements: string[];
   groupBy?: 'none' | 'assignee' | 'priority' | 'epic';
 }
+
+/** 📖 Color families of chips (src/lib/chip-style-config.ts CHIP_FAMILIES). */
+export type ChipFamilyName = 'blue' | 'green' | 'red' | 'orange' | 'violet' | 'teal' | 'yellow' | 'pink' | 'gray';
 
 export type ColumnColor =
   | 'red'
@@ -460,6 +479,18 @@ export interface KandownConfig {
      * default: columns are neutral containers; users who miss the colored
      * columns turn the dot on in Settings. */
     columnAccents?: boolean;
+    /** 📖 Left side of an open task: 'all' = every task grouped (default),
+     * 'column' = only the open task's board column as draggable cards. */
+    taskSidebar?: 'all' | 'column';
+    /** 📖 Text fields of the task window (description, report, subtask texts):
+     * 'extended' = BlockNote with its type and font menus (default),
+     * 'plain' = a plain text field showing the markdown as stored. */
+    textEditor?: 'extended' | 'plain';
+    /** 📖 How a Pure-text field shows Write and Preview: 'tabs' (Write | Preview,
+     * default), 'split' (write left, preview right when the field is at least
+     * 500px wide, else tabs), 'auto' (preview; a click into it writes, a click
+     * outside shows the preview again). */
+    textView?: 'tabs' | 'split' | 'auto';
   };
   agent: {
     /** 📖 Master switch for the agent chat surfaces (t337). True by default;
@@ -493,6 +524,13 @@ export interface KandownConfig {
     defaultPriority: string;
     defaultOwnerType: 'human' | 'ai';
     columnColors?: Record<string, ColumnColor>;
+    /** 📖 Settings → Colors (src/lib/chip-styles.ts): color and symbol per
+     * Category (key in capitals) and color per Element (key in lower case).
+     * Missing entries use the automatic color (blue / green tones). */
+    categoryStyles?: Record<string, { color?: ColumnColor; icon?: string }>;
+    elementStyles?: Record<string, { color?: ColumnColor; icon?: string }>;
+    /** 📖 Color family per property (Settings → Colors); defaults blue / green / red. */
+    chipFamilies?: { category?: ChipFamilyName; element?: ChipFamilyName; priority?: ChipFamilyName };
     wipLimits?: Record<string, number>;
     columnMeta: Record<string, ColumnAgentMeta>;
     /** 📖 Default visual state for groups of tasks sharing the same `[bracket]`
@@ -568,7 +606,7 @@ export const DEFAULT_COLUMN_META: Record<string, ColumnAgentMeta> = {
 };
 
 export const DEFAULT_CONFIG: KandownConfig = {
-  ui: { language: 'en', theme: 'auto', skin: 'base', font: 'inter', background: 'solid', onboardingCompleted: false, categoryChips: true, columnAccents: false },
+  ui: { language: 'en', theme: 'auto', skin: 'base', font: 'inter', background: 'solid', onboardingCompleted: false, categoryChips: true, columnAccents: false, taskSidebar: 'all', textEditor: 'extended', textView: 'tabs' },
   agent: { useAgents: true, suggestFollowUp: false, maxSuggestions: 3, permissionMode: 'yolo', workOutput: DEFAULT_WORK_OUTPUT, autopilot: { maxParallel: 2 } },
   workflow: { active: 'kandown-standard', skills: [], trackingCadence: 'balanced' },
   board: {

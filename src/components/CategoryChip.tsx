@@ -17,7 +17,9 @@
  * @see src/components/TaskWorkspace.tsx
  */
 
-import { chipHueSat, categoryIcon } from '../lib/category-color';
+import { categoryChipLook } from '../lib/chip-styles';
+import { DEFAULT_CHIP_FAMILIES } from '../lib/chip-style-config';
+import { useChipOrder } from '../lib/chip-order';
 import type React from 'react';
 import { useStore } from '../lib/store';
 
@@ -28,19 +30,31 @@ export interface CategoryChipProps {
   onClick?: () => void;
   /** Extra classes appended to the chip (for layout contexts). */
   className?: string;
+  /** 📖 'sm': the small chip under a card title. */
+  size?: 'md' | 'sm';
 }
 
-export function CategoryChip({ category, onClick, className = '' }: CategoryChipProps) {
+export function CategoryChip({ category, onClick, className = '', size = 'md' }: CategoryChipProps) {
   const chips = useStore(s => s.config.ui.categoryChips !== false);
-  const Icon = chips ? categoryIcon(category) : null;
+  // 📖 Color and symbol: Settings → Colors, else automatic (blue tones) (chip-styles.ts).
+  const styles = useStore(s => s.config.board.categoryStyles);
+  const family = useStore(s => s.config.board.chipFamilies?.category ?? DEFAULT_CHIP_FAMILIES.category);
+  const order = useChipOrder('category');
+  // 📖 Family step light → dark in A–Z order, own color/symbol from Settings → Colors.
+  const look = categoryChipLook(category, styles, family, order);
+  const Icon = chips ? look.icon : null;
 
   const classes = chips
-    ? `category-chip inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${className}`
-    : `font-mono text-[12px] uppercase px-1.5 py-0.5 bg-accent/15 rounded text-accent-foreground font-semibold ${className}`;
+    ? `family-chip inline-flex items-center rounded-md font-semibold uppercase tracking-wide ${
+        size === 'sm' ? 'gap-1 px-1.5 py-px text-[9.5px]' : 'gap-1.5 px-2 py-0.5 text-[11px]'
+      } ${className}`
+    : `font-mono uppercase bg-accent/15 rounded text-accent-foreground font-semibold ${
+        size === 'sm' ? 'px-1 py-px text-[10px]' : 'px-1.5 py-0.5 text-[12px]'
+      } ${className}`;
 
   const content = (
     <>
-      {Icon ? <Icon size={12} stroke={2.2} aria-hidden="true" /> : null}
+      {Icon ? <Icon size={size === 'sm' ? 10 : 12} stroke={2.2} aria-hidden="true" /> : null}
       <span className="truncate">{chips ? category : `[${category}]`}</span>
     </>
   );
@@ -50,8 +64,7 @@ export function CategoryChip({ category, onClick, className = '' }: CategoryChip
   // same hash reads correctly in light and dark without a mode prop.
   const style = chips
     ? (() => {
-        const { hue, sat } = chipHueSat(category);
-        return { '--chip-hue': hue, '--chip-sat': sat } as React.CSSProperties;
+        return { '--chip-bg': look.background } as React.CSSProperties;
       })()
     : undefined;
 

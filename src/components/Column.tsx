@@ -25,15 +25,16 @@ import { useState, useRef, useEffect, useMemo } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { Card } from './Card';
-import { CardStack } from './CardStack';
 import { Icon } from './Icons';
 import { KbdButton } from './KbdButton';
 import { ColumnHeaderActions } from './ColumnHeaderActions';
-import { getColumnIcon, COLUMN_BAR_MAP } from '../lib/columnUtils';
+import { getColumnIcon, COLUMN_BAR_MAP, columnBarColor, columnTitleColor } from '../lib/columnUtils';
 import { useStore } from '../lib/store';
-import { groupTasksByTag, extractGroupKey } from '../lib/grouping';
+import { extractGroupKey } from '../lib/grouping';
+import { dragGroup } from '../lib/multi-select';
 import { terminalStatus } from '../lib/dependencies';
 import type { Column as ColumnType, BoardTask, Density, SearchMatch, ColumnColor } from '../lib/types';
+import { dropPosition } from '../lib/drop-position';
 
 interface ColumnProps {
   column: ColumnType;
@@ -46,7 +47,8 @@ interface ColumnProps {
   draggedColIndex: number | null;
   onCardDragStart: (taskId: string, fromCol: string) => void;
   onCardDragEnd: () => void;
-  onDrop: (toCol: string) => void;
+  /** `beforeId`: the task the dropped card lands in front of (null = end). */
+  onDrop: (toCol: string, toIndex?: number, beforeId?: string | null) => void;
   onColumnDragStart: (e: React.DragEvent, index: number) => void;
   onColumnDragEnd: (e: React.DragEvent) => void;
   columnIndex: number;
@@ -81,8 +83,10 @@ export function Column({
   const filters = useStore(s => s.filters);
   const isConfiguredColumn = config.board.columns.some(name => name.toLowerCase() === column.name.toLowerCase());
 
-  // 📖 Group tasks by shared [bracket] or #hashtag title tags into collapsible stacks
-  const columnItems = useMemo(() => groupTasksByTag(filteredTasks), [filteredTasks]);
+  // 📖 No stacks (user decision): every task is its own card, always in rank
+  // order. Stacks moved tasks of one category next to each other, so the board
+  // no longer showed the rank. Categories are a filter now (CategoryFilterRow).
+  const visibleIds = useMemo(() => filteredTasks.map(task => task.id), [filteredTasks]);
 
   // 📖 Compute which group keys have ALL their tasks (across all columns) marked as done
   const doneTags = useMemo(() => {
@@ -120,25 +124,60 @@ export function Column({
     }));
   };
 
+  // 📖 Drop position (src/lib/drop-position.ts): a card lands where it is
+  // dropped, also inside its own column, so dragging B above A makes B more
+  // important (global rank, src/lib/rank.ts). A thin line shows the spot.
+  const cardsRef = useRef<HTMLDivElement>(null);
+  const [dropLineY, setDropLineY] = useState<number | null>(null);
+  const measureDrop = (clientY: number) => {
+    const wrap = cardsRef.current;
+    if (!wrap || !draggedTaskId) return null;
+    const origin = wrap.getBoundingClientRect().top;
+    const boxes = Array.from(wrap.querySelectorAll<HTMLElement>('[data-task-id]')).map(el => {
+      const r = el.getBoundingClientRect();
+      return { id: el.dataset.taskId ?? '', top: r.top - origin, bottom: r.bottom - origin };
+    });
+    return dropPosition(column.tasks.map(task => task.id), boxes, clientY - origin, draggedTaskId);
+  };
+  useEffect(() => {
+    if (!draggedTaskId) setDropLineY(null);
+  }, [draggedTaskId]);
+
   const handleDragOver = (e: React.DragEvent) => {
     if (!draggedTaskId) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
     setIsOver(true);
+    const position = measureDrop(e.clientY);
+    setDropLineY(position ? position.lineY : null);
   };
 
   const handleDragLeave = (e: React.DragEvent) => {
     const related = e.relatedTarget as Node | null;
     if (related && (e.currentTarget as Node).contains(related)) return;
     setIsOver(false);
+    setDropLineY(null);
   };
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsOver(false);
-    if (draggedTaskId && draggedFromCol !== column.name) {
-      onDrop(column.name);
+    const position = measureDrop(e.clientY);
+    setDropLineY(null);
+    if (!draggedTaskId) return;
+    // 📖 Several selected tasks dragged together (src/lib/multi-select.ts):
+    // always a move, also inside the own column.
+    if (dragGroup(draggedTaskId, useStore.getState().selectedTaskIds).length > 1) {
+      onDrop(column.name, position?.index, position?.beforeId ?? null);
+      return;
     }
+    if (draggedFromCol !== column.name) {
+      onDrop(column.name, position?.index);
+      return;
+    }
+    // Same column: only a real change of place is a move.
+    const currentIndex = column.tasks.findIndex(task => task.id === draggedTaskId);
+    if (position && position.index !== currentIndex) onDrop(column.name, position.index);
   };
 
   const isFiltered = filteredTasks.length !== column.tasks.length;
@@ -231,6 +270,8 @@ export function Column({
         transition-[background-color,opacity,box-shadow] duration-200 ease-out
         ${draggedColIndex === columnIndex ? 'opacity-45' : ''}
         ${isOver ? 'ring-2 ring-primary/40 rounded-xl' : ''}`}
+      // 📖 Column color as a bar on top (with the colored title below).
+      style={{ borderTop: `4px solid ${columnBarColor(colColorKey)}` }}
     >
       <div className="flex items-center justify-between px-3.5 pt-3 pb-2">
         <div className="flex items-center gap-2">
@@ -275,7 +316,12 @@ export function Column({
               style={{ backgroundColor: COLUMN_BAR_MAP[colColorKey] ?? COLUMN_BAR_MAP.gray }}
             />
           )}
-          <span className="text-[12.5px] font-semibold tracking-tight text-fg">{column.name}</span>
+          <span
+            className="text-[16px] font-semibold tracking-tight text-fg"
+            style={{ color: columnTitleColor(colColorKey) }}
+          >
+            {column.name}
+          </span>
           <span className="inline-flex items-center justify-center min-w-[20px] h-[18px] px-1.5 text-[10.5px] font-medium text-fg-muted rounded-md tabular-nums">
             {filteredTasks.length}
             {isFiltered && <span className="text-fg-faint">/{column.tasks.length}</span>}
@@ -305,9 +351,16 @@ export function Column({
       >
         {/* 📖 Cards float as distinct chips with vertical spacing.
             Padding is on the Card itself. */}
-        <div className="flex flex-col pt-1">
+        <div ref={cardsRef} className="relative flex flex-col pt-1">
+          {dropLineY !== null && (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute left-1 right-1 z-10 h-[3px] rounded-full bg-primary"
+              style={{ top: Math.max(0, dropLineY - 2) }}
+            />
+          )}
           <AnimatePresence mode="popLayout">
-            {columnItems.length === 0 ? (
+            {filteredTasks.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-10 px-4 text-center">
                 <div className="w-10 h-10 rounded-xl bg-black/[0.04] dark:bg-white/[0.08] flex items-center justify-center mb-3">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="text-fg-muted/50">
@@ -319,35 +372,19 @@ export function Column({
                 <p className="text-[12px] text-fg-muted/50 mt-0.5">Drag tasks here to get started.</p>
               </div>
             ) : (
-              columnItems.map(item =>
-                item.type === 'single' ? (
-                  <Card
-                    key={item.task.id}
-                    task={item.task}
-                    searchMatches={searchMatches.get(item.task.id) || []}
-                    density={density}
-                    columnName={column.name}
-                    doneTags={doneTags}
-                    onDragStart={() => onCardDragStart(item.task.id, column.name)}
-                    onDragEnd={onCardDragEnd}
-                  />
-                ) : (
-                  <CardStack
-                    key={`stack-${item.groupKey}`}
-                    group={item}
-                    searchMatches={searchMatches}
-                    density={density}
-                    columnName={column.name}
-                    doneTags={doneTags}
-                    onCardDragStart={onCardDragStart}
-                    onCardDragEnd={onCardDragEnd}
-                    defaultExpanded={
-                      config.board.stackDefaultState === 'expanded' || !!filters.search || filters.category.length > 0
-                    }
-                    lockedExpanded={filters.category.length > 0}
-                  />
-                )
-              )
+              filteredTasks.map(task => (
+                <Card
+                  key={task.id}
+                  task={task}
+                  searchMatches={searchMatches.get(task.id) || []}
+                  density={density}
+                  columnName={column.name}
+                  doneTags={doneTags}
+                  rangeIds={visibleIds}
+                  onDragStart={() => onCardDragStart(task.id, column.name)}
+                  onDragEnd={onCardDragEnd}
+                />
+              ))
             )}
           </AnimatePresence>
         </div>

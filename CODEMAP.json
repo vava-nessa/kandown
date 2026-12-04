@@ -8,14 +8,14 @@
     },
     {
       "path": "bin/kandown.js",
-      "lines": 15347,
+      "lines": 15919,
       "generated": true,
       "source": "src/cli/cli.ts",
       "generatedBy": "tsup"
     },
     {
       "path": "bin/tui.js",
-      "lines": 62842,
+      "lines": 63062,
       "generated": true,
       "source": "src/cli/tui.tsx",
       "generatedBy": "tsup"
@@ -138,7 +138,7 @@
     },
     {
       "path": "src/App.tsx",
-      "lines": 330,
+      "lines": 334,
       "title": "Web application shell",
       "summary": "Composes the Kandown web UI, hydrates recent projects from the URL, and owns global keyboard shortcuts for board navigation, creation, reload, search focus, and command palette access.",
       "functions": [
@@ -172,7 +172,7 @@
     },
     {
       "path": "src/cli/cli.ts",
-      "lines": 229,
+      "lines": 234,
       "title": "Main Kandown CLI Entrypoint",
       "summary": "Entrypoint for the kandown command line tool."
     },
@@ -191,7 +191,7 @@
     },
     {
       "path": "src/cli/commands/daemon.ts",
-      "lines": 92,
+      "lines": 97,
       "title": "CLI command — daemon subcommands",
       "summary": "Handles `kandown daemon <run|start|stop|restart|status|refresh-all>`.",
       "exports": "cmdDaemon"
@@ -202,6 +202,13 @@
       "title": "CLI commands — project lifecycle",
       "summary": "Handlers for `kandown init`, `update`/`upgrade`, `doctor`, and `work`.",
       "exports": "cmdInit, cmdUpdate, cmdDoctor, cmdWork"
+    },
+    {
+      "path": "src/cli/commands/rank.ts",
+      "lines": 26,
+      "title": "kandown rank",
+      "summary": "`kandown rank init`: one-time switch to the global rank (Jira-style \"Rank\" by position, src/lib/rank.ts).",
+      "exports": "cmdRank"
     },
     {
       "path": "src/cli/commands/reslug.ts",
@@ -377,6 +384,12 @@
       "summary": "Covers the committed team contract behind subtask 2 of t262: 1."
     },
     {
+      "path": "src/cli/lib/__tests__/attachments.spec.ts",
+      "lines": 207,
+      "title": "Attachments tests",
+      "summary": "Files dropped onto a task land in tasks/attachments (one folder for all tasks), are listed in the task as `attachments/<name>`, links next to them."
+    },
+    {
       "path": "src/cli/lib/__tests__/board-reader.spec.ts",
       "lines": 125,
       "title": "Integration tests for the gate funneled through board-reader",
@@ -423,6 +436,12 @@
       "lines": 48,
       "title": "Kandown Work CLI adapter tests",
       "summary": "Proves fresh projects print the exact shared compiler output on stdout and that an explicit task replaces the general board digest."
+    },
+    {
+      "path": "src/cli/lib/__tests__/mcp.spec.ts",
+      "lines": 214,
+      "title": "MCP server integration tests",
+      "summary": "Drives `handleJsonRpc` (the stdio MCP server's request handler) against real task files and a real jiti-loaded extension."
     },
     {
       "path": "src/cli/lib/__tests__/model-catalog.spec.ts",
@@ -489,6 +508,12 @@
       "summary": "Vitest suite over the `kandown plugin` pipeline: every scaffold kind must bundle and validate clean out of the box, and the validator must catch the failures an author (human or agent) actually produces."
     },
     {
+      "path": "src/cli/lib/__tests__/rank-board.spec.ts",
+      "lines": 114,
+      "title": "Global rank on a real board",
+      "summary": "Jira-style \"Rank\" by position (src/lib/rank.ts) on task files: columns show tasks in rank order, new tasks go to the bottom, the one-time switch ranks existing tasks by ticket number, and a column change without a drop position (MCP,…"
+    },
+    {
       "path": "src/cli/lib/__tests__/readTask-archive-flag.spec.ts",
       "lines": 133,
       "title": "Path-as-truth archive invariant",
@@ -545,7 +570,7 @@
     },
     {
       "path": "src/cli/lib/__tests__/task-move.spec.ts",
-      "lines": 264,
+      "lines": 328,
       "title": "Managed backend task move integration tests",
       "summary": "Exercises the Node move coordinator against real task files and a real jiti-loaded extension."
     },
@@ -985,8 +1010,45 @@
       "exports": "atomicWriteFileSync"
     },
     {
+      "path": "src/cli/lib/attachments-server.ts",
+      "lines": 180,
+      "title": "Attachment files on disk (daemon side)",
+      "summary": "Stores files dropped onto a task in `tasks/attachments/`, serves them back to the browser and deletes the ones no task uses any more (src/lib/attachments.ts).",
+      "functions": [
+        {
+          "name": "storeAttachment",
+          "summary": "stream an upload into the folder, returns `attachments/<name>`"
+        },
+        {
+          "name": "attachmentFile",
+          "summary": "absolute path of a stored attachment, or null"
+        },
+        {
+          "name": "referencedAttachments",
+          "summary": "every `attachments/…` entry used by a task (active + archived)"
+        },
+        {
+          "name": "cleanupAttachments",
+          "summary": "delete the given attachments when no task uses them"
+        },
+        {
+          "name": "contentTypeFor",
+          "summary": "MIME type by file extension"
+        },
+        {
+          "name": "openAttachment",
+          "summary": "open the file with its usual program (like a double click in Finder)"
+        },
+        {
+          "name": "latestDownload",
+          "summary": "the file added last to ~/Downloads"
+        }
+      ],
+      "exports": "storeAttachment, attachmentFile, referencedAttachments, cleanupAttachments, contentTypeFor, openAttachment, isRunnableFile, latestDownload"
+    },
+    {
       "path": "src/cli/lib/board-reader.ts",
-      "lines": 743,
+      "lines": 776,
       "title": "Node.js task reader and mutator",
       "summary": "Provides filesystem-based reading and writing of Kandown task files for the CLI.",
       "functions": [
@@ -1186,7 +1248,7 @@
     },
     {
       "path": "src/cli/lib/extensions-cli.ts",
-      "lines": 323,
+      "lines": 339,
       "title": "CLI wiring for the extension system",
       "summary": "Bridges the runtime-agnostic `ExtensionHost` to the CLI's synchronous board-reader world: builds a `HostEnvironment` from a kandown project, offers a one-call `loadExtensionHost`, runs extension gates around a move, and implements the…",
       "functions": [
@@ -1317,7 +1379,7 @@
     },
     {
       "path": "src/cli/lib/mcp.ts",
-      "lines": 242,
+      "lines": 295,
       "title": "Stdio MCP server for Kandown",
       "summary": "Exposes Kandown task operations to MCP hosts (Claude Desktop, VSCode, etc.) via JSON-RPC 2.0 over stdin/stdout.",
       "functions": [
@@ -1326,7 +1388,7 @@
           "summary": "starts stdio JSON-RPC loop"
         }
       ],
-      "exports": "startMcpServer"
+      "exports": "startMcpServer, handleJsonRpc"
     },
     {
       "path": "src/cli/lib/plugin-build.ts",
@@ -1540,7 +1602,7 @@
     },
     {
       "path": "src/cli/lib/server.ts",
-      "lines": 1653,
+      "lines": 1722,
       "title": "Kandown Daemon HTTP Server & API Router",
       "summary": "Provides the REST API, SSE live reload, auto-html bundling refresh, and remote auto-updater routes (/api/update/check & /api/update/apply) for the Web application."
     },
@@ -1571,7 +1633,7 @@
     },
     {
       "path": "src/cli/lib/task-move.ts",
-      "lines": 214,
+      "lines": 210,
       "title": "Authoritative Node task move coordinator",
       "summary": "Runs the shared dependency policy and enabled extension gates before persisting a web move.",
       "functions": [
@@ -2518,8 +2580,21 @@
       "exports": "ArchiveView"
     },
     {
+      "path": "src/components/AttachmentsSection.tsx",
+      "lines": 240,
+      "title": "Attachments and links of the open task",
+      "summary": "The section below the subtasks: attached files (`attachments/<name>`, click opens the file in a new tab) and web links (click opens the address).",
+      "functions": [
+        {
+          "name": "AttachmentsSection",
+          "summary": "list, \"+ Link\" form, drop hint"
+        }
+      ],
+      "exports": "AttachmentsSection"
+    },
+    {
       "path": "src/components/Board.tsx",
-      "lines": 404,
+      "lines": 409,
       "title": "Board view",
       "summary": "Renders the horizontal kanban board, filters tasks per column, wires drag-and-drop state, and forwards content-search matches to cards.",
       "functions": [
@@ -2764,7 +2839,7 @@
     },
     {
       "path": "src/components/Card.tsx",
-      "lines": 556,
+      "lines": 573,
       "title": "Task card",
       "summary": "Displays one board task as a clean, rounded card inside a column.",
       "functions": [
@@ -2794,10 +2869,23 @@
     },
     {
       "path": "src/components/CategoryChip.tsx",
-      "lines": 77,
+      "lines": 90,
       "title": "Shared category chip component",
       "summary": "Renders a category name as a chip.",
       "exports": "CategoryChip"
+    },
+    {
+      "path": "src/components/CategoryFilterRow.tsx",
+      "lines": 273,
+      "title": "Filter row above the board, list and open task",
+      "summary": "Two chip groups: → Category: every category on the board, plus None.",
+      "functions": [
+        {
+          "name": "CategoryFilterRow",
+          "summary": "the chip row, drives filters.category, filters.elements and filters.priorities"
+        }
+      ],
+      "exports": "CategoryFilterRow"
     },
     {
       "path": "src/components/Cheatsheet.tsx",
@@ -2814,7 +2902,7 @@
     },
     {
       "path": "src/components/Column.tsx",
-      "lines": 368,
+      "lines": 405,
       "title": "Board column component",
       "summary": "Renders a single kanban column, accepts dropped cards, shows the filtered task count, and creates new tasks directly in the column.",
       "functions": [
@@ -2908,7 +2996,7 @@
     },
     {
       "path": "src/components/DependenciesHeaderMenu.tsx",
-      "lines": 248,
+      "lines": 263,
       "title": "DependenciesHeaderMenu component",
       "summary": "Compact hoverable & clickable popover menu in the task header for managing dependencies with autocompletion.",
       "functions": [
@@ -2921,7 +3009,7 @@
     },
     {
       "path": "src/components/Drawer.tsx",
-      "lines": 558,
+      "lines": 586,
       "title": "Task drawer editor",
       "summary": "Full-height task detail editor for title, description, subtasks, report, save/close, autosave, and deletion.",
       "functions": [
@@ -2931,6 +3019,13 @@
         }
       ],
       "exports": "Drawer"
+    },
+    {
+      "path": "src/components/ElementChip.tsx",
+      "lines": 43,
+      "title": "Element chip",
+      "summary": "An Element value as a colored chip without a symbol (the symbol marks Categories).",
+      "exports": "ElementChip"
     },
     {
       "path": "src/components/EmptyState.tsx",
@@ -3002,7 +3097,7 @@
     },
     {
       "path": "src/components/Header.tsx",
-      "lines": 515,
+      "lines": 513,
       "title": "App header",
       "summary": "Top navigation bar for project switching, task search, filters (including the category dropdown next to the task count), view mode, density, settings, command palette, reload, and task creation.",
       "functions": [
@@ -3038,7 +3133,7 @@
     },
     {
       "path": "src/components/ListRow.tsx",
-      "lines": 580,
+      "lines": 594,
       "title": "List row component",
       "summary": "Renders a single task as a compact, Linear-style list item for the list view, with priority indicators, title, status, metadata badges, inline subtask progress slider, and hover quick actions.",
       "functions": [
@@ -3051,7 +3146,7 @@
     },
     {
       "path": "src/components/ListView.tsx",
-      "lines": 539,
+      "lines": 510,
       "title": "List view",
       "summary": "Renders board columns as vertically stacked horizontal sections, with dense task rows, filter/search previews, task drops between sections, and vertical section reordering.",
       "functions": [
@@ -3091,6 +3186,19 @@
       "exports": "OnboardingTour"
     },
     {
+      "path": "src/components/PropertyPicker.tsx",
+      "lines": 168,
+      "title": "Category / Element picker in the task header",
+      "summary": "Closed: the current value (or a dashed \"+ Category\" / \"+ Element\").",
+      "functions": [
+        {
+          "name": "PropertyPicker",
+          "summary": "the header control with its dropdown list"
+        }
+      ],
+      "exports": "PropertyPicker"
+    },
+    {
       "path": "src/components/settings/AboutVersionCard.tsx",
       "lines": 205,
       "title": "Settings — About section version/update card",
@@ -3109,6 +3217,19 @@
         }
       ],
       "exports": "AgentHarnessesPanel"
+    },
+    {
+      "path": "src/components/settings/ColorsPanel.tsx",
+      "lines": 143,
+      "title": "Settings → Colors: color and symbol per Category, color per Element",
+      "summary": "Lists every Category and Element of the board with its chip as it looks now.",
+      "functions": [
+        {
+          "name": "ColorsPanel",
+          "summary": "the two lists"
+        }
+      ],
+      "exports": "ColorsPanel"
     },
     {
       "path": "src/components/settings/ExtensionsPanel.tsx",
@@ -3132,7 +3253,7 @@
     },
     {
       "path": "src/components/settings/schema.ts",
-      "lines": 539,
+      "lines": 579,
       "title": "Settings page — schema & config helpers",
       "summary": "Declarative metadata describing every setting (section, type, description, keywords) plus pure functions for reading/writing dotted config paths and building the sidebar search index.",
       "functions": [
@@ -3184,7 +3305,7 @@
     },
     {
       "path": "src/components/SettingsPage.tsx",
-      "lines": 390,
+      "lines": 393,
       "title": "Settings page for the web app",
       "summary": "Dense settings workspace with an iOS-style sidebar, global option search, section navigation, and compact controls for kandown.json.",
       "functions": [
@@ -3234,7 +3355,7 @@
     },
     {
       "path": "src/components/SubtaskEditor.tsx",
-      "lines": 164,
+      "lines": 170,
       "title": "Subtask editor section",
       "summary": "Reusable checklist editor rendered below a task description in both the mobile drawer and desktop workspace.",
       "functions": [
@@ -3247,7 +3368,7 @@
     },
     {
       "path": "src/components/SubtaskItem.tsx",
-      "lines": 228,
+      "lines": 300,
       "title": "Subtask row editor",
       "summary": "Editable row for one markdown checklist item inside the task drawer, with toggle, text edit, enter-to-add, empty-backspace removal, and an expandable panel for per-subtask description and report notes.",
       "functions": [
@@ -3293,8 +3414,15 @@
       "exports": "TaskExtensionSurface"
     },
     {
+      "path": "src/components/TaskTitleEditor.tsx",
+      "lines": 146,
+      "title": "Task title with a rename button",
+      "summary": "The task title is plain text until the pencil button left of it is clicked, the same pattern as the subtask names (SubtaskItem.tsx).",
+      "exports": "TaskTitleEditor"
+    },
+    {
       "path": "src/components/TaskWorkspace.tsx",
-      "lines": 884,
+      "lines": 967,
       "title": "Desktop opened-task workspace",
       "summary": "Replaces the desktop task modal with a split workspace: a grouped task navigator on the left and the existing task editor surface on the right, including the shared markdown-backed subtask editor, while mobile keeps using the original…",
       "functions": [
@@ -3324,12 +3452,20 @@
     },
     {
       "path": "src/components/ui/BlockNoteMarkdownEditor.tsx",
-      "lines": 239,
+      "lines": 405,
       "title": "BlockNote markdown editor component",
       "summary": "Replaces Wysimark for the task description body.",
       "functions": [
         {
           "name": "BlockNoteMarkdownEditor",
+          "summary": "rich editor, or the plain text field (setting ui.textEditor)"
+        },
+        {
+          "name": "PlainEditorWithPreview",
+          "summary": "plain field with the tabs Write | Preview"
+        },
+        {
+          "name": "RichMarkdownEditor",
           "summary": "BlockNote editor with markdown round-trip"
         },
         {
@@ -3375,6 +3511,19 @@
         }
       ],
       "exports": "Input, InputProps"
+    },
+    {
+      "path": "src/components/ui/PlainMarkdownEditor.tsx",
+      "lines": 78,
+      "title": "Plain text field for the task texts (\"Pure text\" setting)",
+      "summary": "Shown instead of the BlockNote editor when the setting config.ui.textEditor is 'plain': a plain text field without the menus at the line start, the toolbar on selection or the slash menu.",
+      "functions": [
+        {
+          "name": "PlainMarkdownEditor",
+          "summary": "auto-growing textarea with value sync"
+        }
+      ],
+      "exports": "PlainMarkdownEditor"
     },
     {
       "path": "src/components/ui/textarea.tsx",
@@ -3424,6 +3573,19 @@
       "lines": 234,
       "title": "Update Notification Banner & Modal",
       "summary": "Non-intrusive, floating update notification banner and 1-click installer prompt for the Web UI."
+    },
+    {
+      "path": "src/components/useTaskAttachments.ts",
+      "lines": 158,
+      "title": "Attachments of the open task: drop handling and list changes",
+      "summary": "Files and browser links dropped anywhere on the open task are attached (src/lib/attachments.ts).",
+      "functions": [
+        {
+          "name": "useTaskAttachments",
+          "summary": "props for the task container + the section"
+        }
+      ],
+      "exports": "useTaskAttachments"
     },
     {
       "path": "src/hooks/useAgentHarnesses.ts",
@@ -3525,10 +3687,20 @@
       "summary": "Locks the pure prompt-token contract the PromptBar codes against: the @task mention scanner (active query at the caret), the /skill scanner, the mentioned-id extraction for the transport, and the explicit identity of stripMentionMarkers…"
     },
     {
+      "path": "src/lib/__tests__/chip-styles.spec.ts",
+      "lines": 110
+    },
+    {
       "path": "src/lib/__tests__/code-block-tokens.spec.ts",
       "lines": 157,
       "title": "Code-block contrast safety net",
       "summary": "Locks the four invariants that keep markdown code blocks readable on every theme: 1."
+    },
+    {
+      "path": "src/lib/__tests__/column-colors.spec.ts",
+      "lines": 26,
+      "title": "Column title and bar colors",
+      "summary": "The column color (column menu, config.board.columnColors) colors the column title and a bar on top of the column."
     },
     {
       "path": "src/lib/__tests__/config.spec.ts",
@@ -3555,6 +3727,32 @@
       "summary": "Pins the two rendering rules: single dep → `↪ t234: <20 chars>`, multiple deps → `↪N id1, id2, …`."
     },
     {
+      "path": "src/lib/__tests__/drawer-history.spec.ts",
+      "lines": 119,
+      "title": "Task window undo history tests",
+      "summary": "One Cmd+Z history for the whole open task."
+    },
+    {
+      "path": "src/lib/__tests__/drop-position.spec.ts",
+      "lines": 45,
+      "title": "Drop position tests",
+      "summary": "Dragging task B above task A must land B in front of A (the global rank then gives B the higher rank)."
+    },
+    {
+      "path": "src/lib/__tests__/editor-escape.spec.ts",
+      "lines": 57
+    },
+    {
+      "path": "src/lib/__tests__/editor-load.spec.ts",
+      "lines": 48
+    },
+    {
+      "path": "src/lib/__tests__/editor-seed.spec.ts",
+      "lines": 39,
+      "title": "Markdown editor seeding decision tests",
+      "summary": "Pins the rule that the description editor is unlocked whether or not it has to load content."
+    },
+    {
       "path": "src/lib/__tests__/extension-agent-guidance.spec.ts",
       "lines": 23,
       "title": "Extension agent guidance manifest tests",
@@ -3565,6 +3763,10 @@
       "lines": 275,
       "title": "Extension host integration",
       "summary": "Vitest suite that loads real extensions from a temp project dir via jiti and locks the host contract: discovery, restricted mode + project trust, gate composition with block reasons, command dispatch, and the core invariant that a…"
+    },
+    {
+      "path": "src/lib/__tests__/filter-row.spec.ts",
+      "lines": 82
     },
     {
       "path": "src/lib/__tests__/kandown-work.spec.ts",
@@ -3579,16 +3781,46 @@
       "summary": "Locks the two pure helpers that keep a streaming assistant message presentable: `closeDanglingCodeFence` (an odd number of ``` markers means the stream cut a fenced block open, so a closing fence is appended before the parser sees the…"
     },
     {
+      "path": "src/lib/__tests__/multi-select.spec.ts",
+      "lines": 249
+    },
+    {
       "path": "src/lib/__tests__/parser-serializer.spec.ts",
       "lines": 174,
       "title": "Parser + serializer round-trip",
       "summary": "Vitest suite locking the `parseSimpleYaml` / `parseTaskFile` ↔ `serializeTaskFile` round-trip."
     },
     {
+      "path": "src/lib/__tests__/plain-text-editor.spec.ts",
+      "lines": 255
+    },
+    {
       "path": "src/lib/__tests__/quick-add-parser.spec.ts",
       "lines": 95,
       "title": "Unit tests for the quick-add inline syntax",
       "summary": "`parseQuickAddInput` is what turns one typed line (\"Fix login p1 #auth @vava due:2026-01-30 +t12\") into task frontmatter, in both the web quick-add bar and the TUI."
+    },
+    {
+      "path": "src/lib/__tests__/rank.spec.ts",
+      "lines": 83,
+      "title": "Global task rank tests",
+      "summary": "Jira-style \"Rank\" by position: ranks are unique, ordered as strings, and there is always room between two of them, so a move changes only the moved task."
+    },
+    {
+      "path": "src/lib/__tests__/single-file-repair.spec.ts",
+      "lines": 42,
+      "title": "Single-file HTML repair tests",
+      "summary": "The web bundle is inlined into one HTML file."
+    },
+    {
+      "path": "src/lib/__tests__/single-line.spec.ts",
+      "lines": 26,
+      "title": "Single-line title tests",
+      "summary": "Titles of tasks and subtasks never contain line breaks."
+    },
+    {
+      "path": "src/lib/__tests__/subtask-open.spec.ts",
+      "lines": 97
     },
     {
       "path": "src/lib/__tests__/task-content-hash.spec.ts",
@@ -3607,6 +3839,12 @@
       "lines": 88,
       "title": "Tests for the agent chat task link parser",
       "summary": "Locks the pure contract of src/lib/task-links.ts: the `[show: tXXX]` directive (last one wins, known anchors kept, unknown anchors and malformed forms rejected), the stripping of directives from displayed text without leaving ragged…"
+    },
+    {
+      "path": "src/lib/__tests__/token-refresh.spec.ts",
+      "lines": 54,
+      "title": "Daemon token refresh tests",
+      "summary": "After a daemon restart (new token), an open board tab must not keep failing with 401: it fetches the current token and retries once."
     },
     {
       "path": "src/lib/__tests__/workflow-skills.spec.ts",
@@ -3725,6 +3963,55 @@
       "exports": "parseSkillQuestions, parseNumberedQuestions, formatAnswers, ChatSkillQuestion, MAX_QUESTIONS"
     },
     {
+      "path": "src/lib/attachments.ts",
+      "lines": 133,
+      "title": "Attachments and links of a task",
+      "summary": "Files dropped onto an open task are copied into `tasks/attachments/` (one folder for all tasks, so a file can belong to several tasks) and listed in the task as relative links (`attachments/screenshot.png`).",
+      "functions": [
+        {
+          "name": "decodeList / encodeList",
+          "summary": "frontmatter block ⇄ list of entries"
+        },
+        {
+          "name": "decodeLinks / encodeLinks",
+          "summary": "frontmatter block ⇄ links"
+        },
+        {
+          "name": "attachmentPath / attachmentName",
+          "summary": "`attachments/<name>` ⇄ file name"
+        },
+        {
+          "name": "sanitizeAttachmentName",
+          "summary": "safe file name (no folders, no control chars)"
+        },
+        {
+          "name": "numberedName",
+          "summary": "name, name-2.ext, name-3.ext …"
+        },
+        {
+          "name": "isAttachmentPath",
+          "summary": "a valid `attachments/<name>` entry"
+        },
+        {
+          "name": "dragHasFiles / dragHasLink",
+          "summary": "what a drag over the task carries"
+        },
+        {
+          "name": "linkFromDrop",
+          "summary": "the link of a dropped browser link"
+        },
+        {
+          "name": "withEntry / withoutEntry",
+          "summary": "add (no duplicates) / remove an entry"
+        },
+        {
+          "name": "linkAddress",
+          "summary": "typed address as a link (adds https:// like a browser)"
+        }
+      ],
+      "exports": "LinkEntry, ATTACHMENTS_DIR, decodeList, encodeList, decodeLinks, encodeLinks, attachmentPath, attachmentName, sanitizeAttachmentName, numberedName, isAttachmentPath, dragHasFiles, dragHasLink, linkFromDrop, withEntry, withoutEntry, linkAddress"
+    },
+    {
       "path": "src/lib/category-color.ts",
       "lines": 187,
       "title": "Deterministic category colors and icons",
@@ -3744,6 +4031,63 @@
         }
       ],
       "exports": "hashString, CATEGORY_PALETTE, CATEGORY_ICONS, categoryColor, categoryBarColor, chipHueSat, categoryIcon"
+    },
+    {
+      "path": "src/lib/category-filter.ts",
+      "lines": 173,
+      "title": "Category filter row: categories, counts, remembered choice",
+      "summary": "Categories no longer form stacks on the board (they moved tasks out of rank order).",
+      "functions": [
+        {
+          "name": "boardCategories",
+          "summary": "categories on the board with counts, A→Z"
+        },
+        {
+          "name": "toggleCategory",
+          "summary": "filter list with one category switched"
+        },
+        {
+          "name": "categoryFilterStorageKey",
+          "summary": "localStorage key per board"
+        },
+        {
+          "name": "readCategoryFilter",
+          "summary": "remembered categories that still exist"
+        },
+        {
+          "name": "writeCategoryFilter",
+          "summary": "remember the current choice"
+        },
+        {
+          "name": "priorityKey",
+          "summary": "'P1'…'P4', or 'none' for a task without priority"
+        },
+        {
+          "name": "boardPriorities",
+          "summary": "P1…P4 and None with counts (always all five)"
+        },
+        {
+          "name": "togglePriority",
+          "summary": "priority filter list with one entry switched"
+        },
+        {
+          "name": "readPriorityFilter / writePriorityFilter",
+          "summary": "remembered per board"
+        },
+        {
+          "name": "boardElements",
+          "summary": "Element values with counts (same rules as categories)"
+        },
+        {
+          "name": "passesChipFilters",
+          "summary": "does a task pass the category, priority and element chips?"
+        },
+        {
+          "name": "countWithout",
+          "summary": "tasks without a value (\"None\" chip; filter value NONE_VALUE)"
+        }
+      ],
+      "exports": "BoardCategory, boardCategories, toggleCategory, categoryFilterStorageKey, readCategoryFilter, writeCategoryFilter, PriorityFilterKey, PRIORITY_FILTER_KEYS, priorityKey, boardPriorities, togglePriority, priorityFilterStorageKey, readPriorityFilter, writePriorityFilter, passesChipFilters, boardElements, NONE_VALUE, countWithout 📖 Priority (Kandown's P1–P4 field, not the rank) works the same way: chips P1, P2, P3, P4 and None (tasks without a priority), several at once. The row stays visible with an open task, and the left side follows it."
     },
     {
       "path": "src/lib/chat-mentions.ts",
@@ -3771,15 +4115,82 @@
       "exports": "MentionQuery, findActiveMentionQuery, findActiveSlashQuery, extractMentionedTaskIds, stripMentionMarkers"
     },
     {
+      "path": "src/lib/chip-order.ts",
+      "lines": 35,
+      "title": "A–Z order of Category and Element values on the board",
+      "summary": "The color step of a value (src/lib/chip-styles.ts) is its position in the A–Z list of all values of that property on the board.",
+      "functions": [
+        {
+          "name": "chipOrder",
+          "summary": "{ category: keys A–Z, element: keys A–Z } for the columns"
+        },
+        {
+          "name": "useChipOrder",
+          "summary": "the list for one property, from the store"
+        }
+      ],
+      "exports": "chipOrder, useChipOrder"
+    },
+    {
+      "path": "src/lib/chip-style-config.ts",
+      "lines": 69,
+      "title": "Chip style settings in the board config (no UI imports)",
+      "summary": "Validates `board.categoryStyles` / `board.elementStyles` (Settings → Colors, src/lib/chip-styles.ts): only known column colors and symbol names are kept.",
+      "functions": [
+        {
+          "name": "normalizeChipStyles",
+          "summary": "keep only valid colors and symbols"
+        },
+        {
+          "name": "normalizeChipFamilies",
+          "summary": "color family per property (Category, Element, Priority)"
+        }
+      ],
+      "exports": "ChipStyle, ChipFamily, ChipFamilies, CHIP_FAMILIES, DEFAULT_CHIP_FAMILIES, CHIP_ICON_NAMES, CHIP_COLOR_NAMES, normalizeChipStyles, normalizeChipFamilies"
+    },
+    {
+      "path": "src/lib/chip-styles.ts",
+      "lines": 104,
+      "title": "Colors and symbols of Category, Element and Priority chips",
+      "summary": "Each property has a color family (Settings → Colors; defaults: Category blue, Element green, Priority red).",
+      "functions": [
+        {
+          "name": "categoryStyleKey / elementStyleKey",
+          "summary": "config key of a value"
+        },
+        {
+          "name": "stepStrength",
+          "summary": "color share of step i of n (20…75 %)"
+        },
+        {
+          "name": "chipFill",
+          "summary": "background for a base color at a strength"
+        },
+        {
+          "name": "categoryChipLook",
+          "summary": "background and icon of a Category chip"
+        },
+        {
+          "name": "elementChipLook",
+          "summary": "background of an Element chip"
+        },
+        {
+          "name": "priorityChipFill",
+          "summary": "background of a Priority chip (P1 strongest, None gray)"
+        }
+      ],
+      "exports": "ChipStyle, CHIP_ICON_CHOICES, FAMILY_BASE, COLUMN_COLOR_BASE, MIN_STRENGTH, MAX_STRENGTH, categoryStyleKey, elementStyleKey, stepStrength, chipFill, categoryChipLook, elementChipLook, priorityChipFill"
+    },
+    {
       "path": "src/lib/columnUtils.ts",
-      "lines": 223,
+      "lines": 245,
       "title": "Shared column utilities",
       "summary": "Provides column color maps, color swatches, and tabler icon resolvers shared across Board and List views.",
       "exports": "columnIconsByName, getColumnIcon, COLUMN_BAR_MAP, COLOR_SWATCHES, COLUMN_LIGHT_BG, COLUMN_LIGHT_BORDER, COLUMN_DARK_BG, COLUMN_DARK_BORDER, getColumnColorStyles"
     },
     {
       "path": "src/lib/config.ts",
-      "lines": 452,
+      "lines": 463,
       "title": "Shared Kandown config normalization",
       "summary": "Converts unknown kandown.json input into the canonical config contract used by browser and Node adapters.",
       "functions": [
@@ -3891,6 +4302,104 @@
         }
       ],
       "exports": "formatDependencyChip, DEPENDENCY_TITLE_PREVIEW"
+    },
+    {
+      "path": "src/lib/drag-ghost.ts",
+      "lines": 59,
+      "title": "Drag image of a dragged task",
+      "summary": "The picture under the pointer while a task is dragged: a copy of the card in light Kandown green, tilted.",
+      "functions": [
+        {
+          "name": "createDragGhost",
+          "summary": "builds the drag image (caller removes it on drag end)"
+        }
+      ],
+      "exports": "createDragGhost"
+    },
+    {
+      "path": "src/lib/drawer-history.ts",
+      "lines": 118,
+      "title": "Undo history for the open task window",
+      "summary": "One undo/redo history for everything edited in an open task: title, description, subtasks (add, remove, text, checkbox), category, report.",
+      "functions": [
+        {
+          "name": "emptyHistory",
+          "summary": "a fresh history"
+        },
+        {
+          "name": "changePath",
+          "summary": "where two snapshots first differ (\"subtasks.1.done\")"
+        },
+        {
+          "name": "recordChange",
+          "summary": "remember the state before a change, grouping typing"
+        },
+        {
+          "name": "undoStep / redoStep",
+          "summary": "move one step back or forward"
+        }
+      ],
+      "exports": "DrawerHistory, emptyHistory, changePath, recordChange, undoStep, redoStep, GROUP_MS, MAX_STEPS"
+    },
+    {
+      "path": "src/lib/drop-position.ts",
+      "lines": 51,
+      "title": "Drop position inside a board column",
+      "summary": "Where a dragged card lands: before the first card whose middle lies below the pointer.",
+      "functions": [
+        {
+          "name": "dropPosition",
+          "summary": "index + line position for a pointer y"
+        }
+      ],
+      "exports": "CardBox, DropPosition, dropPosition"
+    },
+    {
+      "path": "src/lib/editor-escape.ts",
+      "lines": 49,
+      "title": "Escape inside the description editor",
+      "summary": "Decides whether Esc pressed inside a BlockNote editor closes the task window (like the OK button) or belongs to the editor.",
+      "functions": [
+        {
+          "name": "blockNoteMenuOpen",
+          "summary": "is any BlockNote menu/toolbar shown?"
+        },
+        {
+          "name": "escapeClosesFromEditor",
+          "summary": "Esc target is in an editor and no menu is open"
+        }
+      ],
+      "exports": "BLOCKNOTE_MENU_SELECTOR, blockNoteMenuOpen, escapeClosesFromEditor"
+    },
+    {
+      "path": "src/lib/editor-load.ts",
+      "lines": 28,
+      "title": "Load markdown into a BlockNote editor without an undo step",
+      "summary": "Seeds the description editor with a task's stored markdown.",
+      "functions": [
+        {
+          "name": "loadMarkdownWithoutUndo",
+          "summary": "replace all blocks, outside the undo history"
+        }
+      ],
+      "exports": "loadMarkdownWithoutUndo"
+    },
+    {
+      "path": "src/lib/editor-seed.ts",
+      "lines": 40,
+      "title": "Markdown editor seeding decision",
+      "summary": "Decides what the BlockNote markdown editor does when its incoming `value` arrives: reload its blocks from `value`, or keep its blocks and only release the initial change lock.",
+      "functions": [
+        {
+          "name": "normalizeEditorMarkdown",
+          "summary": "whitespace-only lines become empty lines"
+        },
+        {
+          "name": "editorSeedAction",
+          "summary": "'reload' when value differs, else 'unlock'"
+        }
+      ],
+      "exports": "normalizeEditorMarkdown, editorSeedAction, EditorSeedAction"
     },
     {
       "path": "src/lib/errors.ts",
@@ -4111,14 +4620,14 @@
     },
     {
       "path": "src/lib/extensions/types.ts",
-      "lines": 247,
+      "lines": 256,
       "title": "Extension system types and public API contract",
       "summary": "The single source of truth for the extension surface: the manifest shape, the contribution-point definitions, the lifecycle events, the context handed to handlers, and the `KandownExtensionAPI` an extension factory receives.",
       "exports": "ExtensionManifest, ExtensionHealth, LoadedExtension, ExtensionFieldDescriptor, ExtensionPanelDescriptor, ExtensionBadge, ExtensionRuntimeSummary, ExtensionRuntimePayload, FieldContribution, WebPanelContribution, CommandContribution, GateContribution, SyncContribution, TaskLike, TaskEvent, GateEvent, ExtensionContext, ExtensionCommandContext, KandownExtensionAPI, ExtensionFactory"
     },
     {
       "path": "src/lib/filesystem.ts",
-      "lines": 1715,
+      "lines": 1777,
       "title": "Browser file-system adapter",
       "summary": "Wraps the File System Access API, project discovery, task reads and writes, project config persistence, and recent-project IndexedDB storage.",
       "functions": [
@@ -4250,6 +4759,23 @@
       "exports": "supportsFileSystemAccess, supportsLocalFileSystemAccess, switchDemoToLocalFileSystem, isServerMode, isDemoMode, registerDemoApi, getServerRoot, pickDirectory, pickProjectDirectory, getKandownHandle, getTasksDirHandle, ensureTasksDir, listTaskIds, readConfigFile, writeConfigFile, readProjectInstructions, writeProjectInstructions, readTaskFile, readTaskFileRaw, writeTaskFile, WriteTaskFileOptions, ServerWriteTaskResult, deleteTaskFile, saveRecentProject, listRecentProjects, removeRecentProject, verifyPermission, serverReadBoard, serverWriteBoard, serverReadConfig, serverWriteConfig, serverListTasks, serverReadTask, serverReadTaskFile, serverMoveTask, fetchDetectedAgents, fetchAgentHarnesses, createAgentSession, sendAgentSessionMessage, listSessionIndex, forgetSessionIndex, serverAuthState, ServerAuthState, serverLoadExtensionRuntime, serverSetExtensionField, serverReadExtensionFile, serverReportExtensionOutcome, serverWriteTask, serverDeleteTask"
     },
     {
+      "path": "src/lib/filter-groups.ts",
+      "lines": 42,
+      "title": "Which properties the filter row offers",
+      "summary": "The gear at the right of the filter row switches Category, Element and Priority on or off in the row.",
+      "functions": [
+        {
+          "name": "readFilterGroups",
+          "summary": "visible properties (all when nothing is stored)"
+        },
+        {
+          "name": "writeFilterGroups",
+          "summary": "remember the choice"
+        }
+      ],
+      "exports": "FilterGroup, FILTER_GROUPS, FILTER_GROUPS_STORAGE_KEY, readFilterGroups, writeFilterGroups"
+    },
+    {
       "path": "src/lib/githubStars.ts",
       "lines": 122,
       "title": "src/lib/githubStars.ts",
@@ -4333,10 +4859,56 @@
       "exports": "KandownWorkDiagnostic, KandownWorkExtension, KandownWorkSkill, KandownWorkInput, KandownWorkStats, CompiledKandownWork, estimateTokenCount, kandownWorkStats, compileKandownWork"
     },
     {
+      "path": "src/lib/keep-scroll.ts",
+      "lines": 45,
+      "title": "Keep the scroll position while a view switches",
+      "summary": "Switching a text field from \"Write\" to \"Preview\" mounted the read-only BlockNote view, which scrolled the task window by itself (about 27px).",
+      "functions": [
+        {
+          "name": "scrollParent",
+          "summary": "nearest ancestor that scrolls vertically"
+        },
+        {
+          "name": "holdScroll",
+          "summary": "keep its scrollTop for `ms` milliseconds"
+        }
+      ],
+      "exports": "scrollParent, holdScroll"
+    },
+    {
       "path": "src/lib/motion-presets.ts",
       "lines": 81,
       "title": "Motion preset tokens",
       "summary": "Single source of truth for every `motion.*` and `AnimatePresence` in the project."
+    },
+    {
+      "path": "src/lib/multi-select.ts",
+      "lines": 120,
+      "title": "Multi-select and multi-drag of tasks",
+      "summary": "Selecting several tasks without checkboxes, and moving them together: → Cmd/Ctrl+click toggles one task (a selected one is deselected).",
+      "functions": [
+        {
+          "name": "rangeInColumn",
+          "summary": "ids between anchor and clicked task (same column) or null"
+        },
+        {
+          "name": "dragGroup",
+          "summary": "the tasks a drag moves"
+        },
+        {
+          "name": "orderByRank",
+          "summary": "ids in rank order (board order for equal / missing ranks)"
+        },
+        {
+          "name": "blockBeforeId",
+          "summary": "first task the block lands in front of (skips moved ones)"
+        },
+        {
+          "name": "blockMoveSteps",
+          "summary": "single moves (task, from, index) that place the block"
+        }
+      ],
+      "exports": "BlockMoveStep, rangeInColumn, dragGroup, orderByRank, blockBeforeId, blockMoveSteps"
     },
     {
       "path": "src/lib/notifications.ts",
@@ -4365,7 +4937,7 @@
     },
     {
       "path": "src/lib/parser.ts",
-      "lines": 469,
+      "lines": 479,
       "title": "Markdown parser utilities",
       "summary": "Parses Kandown task markdown into typed structures, builds board columns from task frontmatter, extracts editable subtasks, reinjects them on save, and performs lightweight cached task-content search for the web UI.",
       "functions": [
@@ -4405,6 +4977,23 @@
       "exports": "parseSimpleYaml, parseTaskFile, taskToBoardTask, buildColumnsFromTasks, extractSubtasks, injectSubtasks, searchTaskContent, isArchived"
     },
     {
+      "path": "src/lib/plain-text-sync.ts",
+      "lines": 26,
+      "title": "Plain text field: when to take the incoming value",
+      "summary": "The \"Pure text\" setting (config.ui.textEditor = 'plain') edits the task texts in a plain text field.",
+      "functions": [
+        {
+          "name": "normalizePlainText",
+          "summary": "trailing whitespace and whitespace-only lines ignored"
+        },
+        {
+          "name": "takeIncomingText",
+          "summary": "true when the incoming value must replace the field text"
+        }
+      ],
+      "exports": "normalizePlainText, takeIncomingText"
+    },
+    {
       "path": "src/lib/project-hash.ts",
       "lines": 172,
       "title": "Shared project-path canonicalization and hash",
@@ -4426,11 +5015,57 @@
       "exports": "canonicalizeProjectPath, RealpathFn, projectHash, sha256Hex"
     },
     {
+      "path": "src/lib/property-picker.ts",
+      "lines": 34,
+      "title": "Choosing a Category or Element value in the open task",
+      "summary": "Clicking \"+ Category\" / \"+ Element\" (or the current value) opens a list: a text field on top, the existing values of the board below.",
+      "functions": [
+        {
+          "name": "filterPickerOptions",
+          "summary": "existing values matching the typed text"
+        },
+        {
+          "name": "pickedValue",
+          "summary": "the value Enter stores for the typed text"
+        }
+      ],
+      "exports": "PickerOption, filterPickerOptions, pickedValue"
+    },
+    {
       "path": "src/lib/quick-add-parser.ts",
       "lines": 94,
       "title": "Quick-add inline syntax parser",
       "summary": "Parses inline metadata annotations in task title strings: - `p1` / `p2` / `p3` / `p4` → priority (`P1`, `P2`, `P3`, `P4`) - `#tag` → tags array (`['tag']`) - `@assignee` → assignee string (`'assignee'`) - `due:friday` / `due:today` /…",
       "exports": "parseQuickAddInput, QuickAddParsed"
+    },
+    {
+      "path": "src/lib/rank.ts",
+      "lines": 185,
+      "title": "Global task rank (Jira-style \"Rank\": order by position)",
+      "summary": "Every task carries a `rank` string.",
+      "functions": [
+        {
+          "name": "generateKeyBetween",
+          "summary": "a key strictly between a and b (null = open end)"
+        },
+        {
+          "name": "isValidRank",
+          "summary": "can this string be used as a rank?"
+        },
+        {
+          "name": "compareRanks",
+          "summary": "string order of two ranks"
+        },
+        {
+          "name": "rankAfterAll",
+          "summary": "rank for a new task: after every existing rank (bottom)"
+        },
+        {
+          "name": "rankForPosition",
+          "summary": "rank for a task dropped between two neighbours"
+        }
+      ],
+      "exports": "generateKeyBetween, isValidRank, compareRanks, rankAfterAll, rankForPosition, RANK_DIGITS"
     },
     {
       "path": "src/lib/relative-time.ts",
@@ -4460,7 +5095,7 @@
     },
     {
       "path": "src/lib/serializer.ts",
-      "lines": 73,
+      "lines": 77,
       "title": "Markdown serializer utilities",
       "summary": "Converts task frontmatter/body data back into Kandown's plain markdown task file format.",
       "functions": [
@@ -4472,8 +5107,38 @@
       "exports": "serializeTaskFile"
     },
     {
+      "path": "src/lib/single-file-repair.ts",
+      "lines": 48,
+      "title": "Single-file HTML repair (build step)",
+      "summary": "Repairs the one-file web bundle after vite-plugin-singlefile has inlined the JavaScript into `dist/index.html`.",
+      "functions": [
+        {
+          "name": "repairSingleFileHtml",
+          "summary": "`(?\\x3C` back to `(?<`"
+        },
+        {
+          "name": "kandownSingleFileRepairPlugin",
+          "summary": "Rollup/Vite plugin applying the repair last"
+        }
+      ],
+      "exports": "repairSingleFileHtml, kandownSingleFileRepairPlugin"
+    },
+    {
+      "path": "src/lib/single-line.ts",
+      "lines": 14,
+      "title": "Single-line titles",
+      "summary": "Task and subtask titles are one line.",
+      "functions": [
+        {
+          "name": "singleLine",
+          "summary": "replace every line break (and the spaces around it) with one space"
+        }
+      ],
+      "exports": "singleLine"
+    },
+    {
       "path": "src/lib/store.ts",
-      "lines": 2269,
+      "lines": 2395,
       "title": "Kandown Zustand store",
       "summary": "Central state container for project handles, task-derived board data, config, filters, task drawer editing, content-search cache, recent projects, toast notifications, and watcher-driven browser/audio notifications.",
       "functions": [
@@ -4649,7 +5314,7 @@
     },
     {
       "path": "src/lib/store/boardSlice.ts",
-      "lines": 590,
+      "lines": 592,
       "title": "Zustand store slice — board mutations",
       "summary": "Column CRUD, task move/reorder/create/delete/archive, task selection, and bulk operations."
     },
@@ -4688,6 +5353,19 @@
       "lines": 229,
       "title": "Zustand store slice — file watcher wiring",
       "summary": "Starts either the browser file-system watcher or the server-mode REST polling loop, translates watcher events into board reloads / conflict detection / notifications, and exposes a manual restart for when the watcher auto-disables…"
+    },
+    {
+      "path": "src/lib/subtask-open.ts",
+      "lines": 22,
+      "title": "Pinned subtasks: what counts as a click outside",
+      "summary": "A clicked subtask stays open until a click outside the Subtasks area (src/components/SubtaskItem.tsx).",
+      "functions": [
+        {
+          "name": "subtaskClickIsOutside",
+          "summary": "true when the click closes pinned subtasks"
+        }
+      ],
+      "exports": "subtaskClickIsOutside"
     },
     {
       "path": "src/lib/task-content-hash.ts",
@@ -4852,6 +5530,23 @@
       "exports": "normalizeTaskRouteId, getProjectSlugFromLocation, getTaskIdFromLocation, buildBoardUrl, buildTaskUrl"
     },
     {
+      "path": "src/lib/text-view.ts",
+      "lines": 36,
+      "title": "Write / Preview view of the plain text fields",
+      "summary": "With \"Pure text\" (config.ui.textEditor = 'plain') every text field of the task window has two tabs, like GitHub: \"Write\" (plain text field) and \"Preview\" (the markdown rendered, read only).",
+      "functions": [
+        {
+          "name": "readTextView",
+          "summary": "remembered view, 'write' when none (or unknown)"
+        },
+        {
+          "name": "writeTextView",
+          "summary": "remember the chosen view"
+        }
+      ],
+      "exports": "TextView, TEXT_VIEW_STORAGE_KEY, readTextView, writeTextView"
+    },
+    {
       "path": "src/lib/theme.ts",
       "lines": 338,
       "title": "Project theme engine (FABLE_UI)",
@@ -4899,8 +5594,29 @@
       "summary": "Status colors (destructive/success/warning) and grid tokens shared by every theme preset, spread into each preset's light/dark token maps."
     },
     {
+      "path": "src/lib/token-refresh.ts",
+      "lines": 70,
+      "title": "Daemon token refresh after a daemon restart",
+      "summary": "The board page holds the daemon token it was served with.",
+      "functions": [
+        {
+          "name": "extractDaemonToken",
+          "summary": "read the injected token from the served HTML"
+        },
+        {
+          "name": "refreshDaemonToken",
+          "summary": "fetch the page, store the fresh token, notify listeners"
+        },
+        {
+          "name": "fetchWithTokenRetry",
+          "summary": "send, and on 401 retry once with a fresh token"
+        }
+      ],
+      "exports": "TOKEN_REFRESHED_EVENT, extractDaemonToken, refreshDaemonToken, fetchWithTokenRetry"
+    },
+    {
       "path": "src/lib/types.ts",
-      "lines": 624,
+      "lines": 662,
       "title": "Shared domain types",
       "summary": "Defines the board, task, config, filter, search, and appearance contracts shared by the Kandown web UI, CLI, TUI, and persistence adapters.",
       "exports": "Priority, OwnerType, Subtask, TaskProgress, BoardTask, Column, ParsedBoard, TaskFrontmatter, ParsedTask, MoveTaskResult, SearchMatchSection, SearchMatch, TaskContent, Density, ViewMode, ThemeMode, SkinId, FontId, NotificationSoundId, Filters, ColumnRole, ColumnAgentMeta, WorkflowSelectionConfig, TaskTrackingCadence, WorkOutputDetailMode, TuiConfig, AgentsConfig, AutopilotConfig, KandownConfig, DEFAULT_COLUMNS, DEFAULT_WORK_OUTPUT, DEFAULT_COLUMN_META, DEFAULT_CONFIG, PermissionMode, PERMISSION_MODES, PermissionSupport, DetectedHarness, SessionIndexEntryPayload, AgentSessionPayload"
@@ -4929,7 +5645,7 @@
     },
     {
       "path": "src/lib/watcher.ts",
-      "lines": 518,
+      "lines": 536,
       "title": "File watcher for Kandown",
       "summary": "Watches project state through content-hashed File System Access polling or daemon SSE.",
       "functions": [
@@ -5076,5 +5792,13 @@
     }
   ],
   "collapsed": [],
-  "undocumented": []
+  "undocumented": [
+    "src/lib/__tests__/chip-styles.spec.ts",
+    "src/lib/__tests__/editor-escape.spec.ts",
+    "src/lib/__tests__/editor-load.spec.ts",
+    "src/lib/__tests__/filter-row.spec.ts",
+    "src/lib/__tests__/multi-select.spec.ts",
+    "src/lib/__tests__/plain-text-editor.spec.ts",
+    "src/lib/__tests__/subtask-open.spec.ts"
+  ]
 }

@@ -61,6 +61,7 @@ import {
   serverListTasks,
   serverReadTaskFile,
   serverMoveTask,
+  cleanupAttachmentFiles,
   serverGetDaemonInfo,
   serverSendTaskToAgent,
   type ServerAgentHook,
@@ -86,6 +87,9 @@ import { createAgentPanelSlice, createInitialAgentPanelState } from './store/age
 import { createAgentEditsSlice, createInitialAgentEditsState } from './store/agentEditsSlice';
 import { createAutopilotSlice, createInitialAutopilotState } from './store/autopilotSlice';
 import { createAgentRunsSlice, createInitialAgentRunsState } from './store/agentRunsSlice';
+import { emptyHistory, recordChange, redoStep, undoStep, type DrawerHistory } from './drawer-history';
+import { rankAfterAll } from './rank';
+import { blockMoveSteps, orderByRank, rangeInColumn } from './multi-select';
 import type { AgentChatState, AgentChatStartInput, AgentEditsState, AutopilotState, AgentRunsState, RunnerId, AgentPanelState, AgentPanelTab } from './store/types';
 import type { AgentChatEvent } from './agent-chat-events';
 import type { AgentEditsBoardEvent, AgentAutopilotEvent } from './watcher';
@@ -198,6 +202,8 @@ interface State {
   cheatsheetOpen: boolean;
   drawerTaskId: string | null;
   drawerData: { frontmatter: TaskFrontmatter; subtasks: Subtask[]; body: string } | null;
+  /** 📖 One Cmd+Z history for the open task window (src/lib/drawer-history.ts). */
+  drawerHistory: DrawerHistory<NonNullable<State['drawerData']>>;
   currentPage: 'board' | 'settings' | 'agent';
 
   // Project config
@@ -292,6 +298,17 @@ interface State {
    *  the "uncheck the stack" case. */
   deselectTasks: (ids: string[]) => void;
   clearTaskSelection: () => void;
+  /** Last clicked task: the start of a Shift+click range (src/lib/multi-select.ts). */
+  selectionAnchorId: string | null;
+  /** Cmd/Ctrl+click ('toggle') or Shift+click ('range', within `columnIds`, the
+   *  visible tasks of the clicked task's column). */
+  clickTaskSelection: (id: string, mode: 'toggle' | 'range', columnIds: string[]) => void;
+  /** Plain click: the selection goes away, the clicked task becomes the anchor. */
+  resetTaskSelection: (anchorId: string | null) => void;
+  /** Moves several tasks as one block (multi-drag): in rank order, in front of
+   *  `beforeId` (null = end of the column). `beforeId` undefined = no drop
+   *  position (list view): each task keeps its rank. */
+  moveTaskBlock: (ids: string[], toCol: string, beforeId?: string | null) => Promise<void>;
   bulkMoveTasks: (targetColumn: string) => Promise<void>;
   bulkDeleteTasks: (taskIds?: string[]) => Promise<void>;
   bulkArchiveTasks: (taskIds: string[]) => Promise<void>;
@@ -304,6 +321,9 @@ interface State {
   openDrawer: (taskId: string, options?: { syncUrl?: boolean; replace?: boolean }) => Promise<void>;
   closeDrawer: (options?: { syncUrl?: boolean; replace?: boolean }) => void;
   updateDrawerData: (updater: (data: NonNullable<State['drawerData']>) => NonNullable<State['drawerData']>) => void;
+  /** Undo / redo one step of the open task window. False when there is nothing to undo or redo. */
+  undoDrawer: () => boolean;
+  redoDrawer: () => boolean;
   saveDrawer: () => Promise<void>;
   saveDrawerMetadata: () => Promise<void>;
   /** 📖 Opens the existing conflict flow for a 409 write (round 4): parses the
@@ -312,9 +332,21 @@ interface State {
   raiseWriteConflict: (taskId: string, currentContent: string) => void;
   /** Marks the drawer as having unsaved edits (called from Drawer on each change). */
   markDrawerDirty: () => void;
+  /** 📖 The one card under the mouse and the one being dragged. Tracked here
+   * instead of CSS :hover, which Safari leaves stuck on cards after a drag
+   * (several cards stayed green). One value = at most one hovered card. */
+  hoverTaskId: string | null;
+  draggingTaskId: string | null;
+  setHoverTaskId: (id: string | null) => void;
+  setDraggingTaskId: (id: string | null) => void;
   /** Forcibly closes the drawer even when there are unsaved edits, after
    * stashing them into the recovery buffer keyed by task id. */
   forceCloseDrawer: () => void;
+  /** Attachments removed (×) in the open task: deleted on disk when the task
+   *  closes and no task uses them any more (src/lib/attachments.ts). */
+  pendingAttachmentCleanup: string[];
+  markAttachmentRemoved: (path: string) => void;
+  runAttachmentCleanup: () => Promise<void>;
 
   setViewMode: (mode: ViewMode) => void;
   setDensity: (density: Density) => void;
@@ -591,11 +623,12 @@ export const useStore = create<State>((set, get, api) => ({
   viewMode: ((typeof localStorage !== 'undefined' && localStorage.getItem('kandown:view')) as ViewMode) || 'board',
   density: ((typeof localStorage !== 'undefined' && localStorage.getItem('kandown:density')) as Density) || 'comfortable',
   sidebarExpanded: typeof localStorage !== 'undefined' && localStorage.getItem('kandown:sidebar') === 'expanded',
-  filters: { search: '', priority: null, tag: null, assignee: null, ownerType: null, category: [] },
+  filters: { search: '', priority: null, tag: null, assignee: null, ownerType: null, category: [], priorities: [], elements: [] },
   commandOpen: false,
   cheatsheetOpen: false,
   drawerTaskId: null,
   drawerData: null,
+  drawerHistory: emptyHistory(),
   currentPage: 'board',
   /** 📖 Agent-view-only rail collapse (t337), persisted like the rail's own
    * expanded state. Only consulted while currentPage is 'agent'. */
@@ -645,6 +678,39 @@ export const useStore = create<State>((set, get, api) => ({
   })),
 
   clearTaskSelection: () => set({ selectedTaskIds: [] }),
+
+  selectionAnchorId: null,
+  // 📖 Multi-select without checkboxes (src/lib/multi-select.ts).
+  clickTaskSelection: (id, mode, columnIds) => set(state => {
+    const range = mode === 'range' ? rangeInColumn(columnIds, state.selectionAnchorId, id) : null;
+    if (range) {
+      return { selectedTaskIds: Array.from(new Set([...state.selectedTaskIds, ...range])) };
+    }
+    const exists = state.selectedTaskIds.includes(id);
+    return {
+      selectedTaskIds: exists ? state.selectedTaskIds.filter(i => i !== id) : [...state.selectedTaskIds, id],
+      selectionAnchorId: id,
+    };
+  }),
+  resetTaskSelection: (anchorId) => set({ selectedTaskIds: [], selectionAnchorId: anchorId }),
+
+  // 📖 Multi-drag: single moves one after the other (blockMoveSteps), each
+  // through moveTask, so dependency checks, rank and saving work as for one
+  // task. Without a drop position each task keeps its rank.
+  moveTaskBlock: async (ids, toCol, beforeId) => {
+    if (beforeId === undefined) {
+      for (const id of orderByRank(ids, get().columns)) {
+        const fromCol = get().columns.find(column => column.tasks.some(task => task.id === id))?.name;
+        if (fromCol && fromCol !== toCol) await get().moveTask(id, fromCol, toCol);
+      }
+      return;
+    }
+    for (const id of orderByRank(ids, get().columns)) {
+      // 📖 Recomputed per task on the current board (after the previous move).
+      const [step] = blockMoveSteps(get().columns, [id], toCol, beforeId);
+      if (step) await get().moveTask(step.taskId, step.fromCol, step.toCol, step.toIndex);
+    }
+  },
 
   bulkMoveTasks: async (targetColumn: string) => {
     const { selectedTaskIds, columns, moveTask } = get();
@@ -1230,7 +1296,11 @@ export const useStore = create<State>((set, get, api) => ({
             : `${result.failedIds.length} task orders could not be saved`;
           get().toast(msg, 'warning', 8000);
           await get().reloadBoard();
+          return;
         }
+        // 📖 The server gave the moved task a new rank (src/lib/rank.ts):
+        // reload so the browser holds it too (new tasks rank after it).
+        await get().reloadBoard();
         return;
       }
 
@@ -1444,6 +1514,8 @@ export const useStore = create<State>((set, get, api) => ({
     const targetColName = colName || config.board.columns[0] || columns[0].name;
     const id = nextTaskId(columns, archivedTasks);
     const targetOrder = columns.find(c => c.name === targetColName)?.tasks.length ?? 0;
+    // 📖 New tasks go to the bottom of the global rank (src/lib/rank.ts).
+    const rank = rankAfterAll([...columns.flatMap(c => c.tasks), ...(archivedTasks ?? [])].map(t => t.rank));
     const parsed = quickAddInput ? parseQuickAddInput(quickAddInput) : null;
     // 📖 A leading `[CATEGORY]` bracket in the quick-add title is normalized
     // into the `category:` field and stripped from the prose, matching the
@@ -1453,9 +1525,11 @@ export const useStore = create<State>((set, get, api) => ({
     const cleanTitle = parsedTitle.cleanTitle || parsed?.title || '';
     const task: BoardTask = {
       id,
+      rank,
       title: cleanTitle,
       checked: false,
       category,
+      element: null,
       // 📖 Optimistic card for a task being created right now, so its age is
       // "just now" until the write lands and the real `updated:` is parsed back.
       updatedAt: Date.now(),
@@ -1477,6 +1551,7 @@ export const useStore = create<State>((set, get, api) => ({
       title: cleanTitle,
       status: targetColName,
       order: targetOrder,
+      rank,
       priority: parsed?.priority || (config.fields.priority ? config.board.defaultPriority : ''),
       category: category ?? '',
       tags: parsed?.tags || [],
@@ -1588,6 +1663,8 @@ export const useStore = create<State>((set, get, api) => ({
   openDrawer: async (taskId, options = {}) => {
     const { tasksDirHandle, projectName } = get();
     if (!tasksDirHandle && !isServerMode()) return;
+    // 📖 Switching to another task: the previous one was saved by the caller.
+    void get().runAttachmentCleanup();
     try {
       const { frontmatter, body } = await fsReadTaskFile(tasksDirHandle, taskId);
       const { subtasks, bodyWithoutSubtasks } = extractSubtasks(body);
@@ -1617,6 +1694,7 @@ export const useStore = create<State>((set, get, api) => ({
       set({
         drawerTaskId: taskId,
         drawerData: initialDrawerData,
+        drawerHistory: emptyHistory(),
         drawerBaseVersion: snapshot,
         loadedBaseHash,
         conflictState: null,
@@ -1640,6 +1718,7 @@ export const useStore = create<State>((set, get, api) => ({
     set({
       drawerTaskId: null,
       drawerData: null,
+      drawerHistory: emptyHistory(),
       drawerBaseVersion: null,
       loadedBaseHash: null,
       conflictState: null,
@@ -1647,12 +1726,36 @@ export const useStore = create<State>((set, get, api) => ({
       hasUnsavedDrawerEdits: false,
       lastSaveError: null,
     });
+    void get().runAttachmentCleanup();
+  },
+
+  pendingAttachmentCleanup: [],
+  markAttachmentRemoved: (path) => set(state => ({
+    pendingAttachmentCleanup: state.pendingAttachmentCleanup.includes(path)
+      ? state.pendingAttachmentCleanup
+      : [...state.pendingAttachmentCleanup, path],
+  })),
+  // 📖 The daemon deletes only files no task (active or archived) references,
+  // so an attachment brought back with Cmd+Z, or still used elsewhere, stays.
+  runAttachmentCleanup: async () => {
+    const paths = get().pendingAttachmentCleanup;
+    if (paths.length === 0 || !isServerMode()) return;
+    set({ pendingAttachmentCleanup: [] });
+    try {
+      await cleanupAttachmentFiles(paths);
+    } catch (e) {
+      get().toast('Could not delete removed attachments: ' + (e as Error).message, 'warning');
+    }
   },
 
   /** 📖 Marks the drawer as having unsaved edits. Called from the Drawer on
    * every keystroke so the close-guard UI knows whether to prompt before
    * discarding (t110). */
   markDrawerDirty: () => set({ hasUnsavedDrawerEdits: true }),
+  hoverTaskId: null,
+  draggingTaskId: null,
+  setHoverTaskId: (id) => { if (get().hoverTaskId !== id) set({ hoverTaskId: id }); },
+  setDraggingTaskId: (id) => set({ draggingTaskId: id, hoverTaskId: null }),
 
   /** 📖 Force-closes the drawer after stashing unsaved edits into the recovery
    * buffer so they can be restored when the same task is reopened (t110). */
@@ -1671,9 +1774,28 @@ export const useStore = create<State>((set, get, api) => ({
   },
 
   updateDrawerData: (updater) => {
-    const { drawerData } = get();
+    const { drawerData, drawerHistory } = get();
     if (!drawerData) return;
-    set({ drawerData: updater(drawerData) });
+    const next = updater(drawerData);
+    set({ drawerData: next, drawerHistory: recordChange(drawerHistory, drawerData, next, Date.now()) });
+  },
+
+  undoDrawer: () => {
+    const { drawerData, drawerHistory } = get();
+    if (!drawerData) return false;
+    const step = undoStep(drawerHistory, drawerData);
+    if (!step) return false;
+    set({ drawerData: step.state, drawerHistory: step.history });
+    return true;
+  },
+
+  redoDrawer: () => {
+    const { drawerData, drawerHistory } = get();
+    if (!drawerData) return false;
+    const step = redoStep(drawerHistory, drawerData);
+    if (!step) return false;
+    set({ drawerData: step.state, drawerHistory: step.history });
+    return true;
   },
 
   /** 📖 Fills conflictState from a 409's currentContent and shows the
@@ -1735,6 +1857,7 @@ export const useStore = create<State>((set, get, api) => ({
       set({
         drawerTaskId: null,
         drawerData: null,
+        drawerHistory: emptyHistory(),
         loadedBaseHash: freshRaw !== null ? contentHash(freshRaw) : null,
         hasUnsavedDrawerEdits: false,
         lastSaveError: null,
@@ -1750,6 +1873,8 @@ export const useStore = create<State>((set, get, api) => ({
       });
       set({ taskContents: newContents });
       await get().reloadBoard();
+      // 📖 After the save: removed attachments no task uses are deleted now.
+      await get().runAttachmentCleanup();
     } catch (e) {
       const err = e as Error;
       const message = err instanceof DiskFullError
@@ -1848,7 +1973,7 @@ export const useStore = create<State>((set, get, api) => ({
     }
   },
   clearFilters: () =>
-    set({ filters: { search: '', priority: null, tag: null, assignee: null, ownerType: null, category: [] }, searchMatches: new Map() }),
+    set({ filters: { search: '', priority: null, tag: null, assignee: null, ownerType: null, category: [], priorities: [], elements: [] }, searchMatches: new Map() }),
 
   setCommandOpen: (open) => set({ commandOpen: open }),
   setCheatsheetOpen: (open) => set({ cheatsheetOpen: open }),
@@ -1970,6 +2095,7 @@ export const useStore = create<State>((set, get, api) => ({
       const freshRaw = await fsReadTaskFileRaw(tasksDirHandle, drawerTaskId);
       set({
         drawerData: { frontmatter, subtasks, body: bodyWithoutSubtasks },
+        drawerHistory: emptyHistory(),
         drawerBaseVersion: { frontmatter, subtasks, body: bodyWithoutSubtasks, savedAt: Date.now() },
         loadedBaseHash: freshRaw !== null ? contentHash(freshRaw) : null,
         conflictState: null,

@@ -30622,7 +30622,7 @@ var require_backend = __commonJS({
               }
               return 0;
             };
-            var validate2 = function validate3(version) {
+            var validate3 = function validate4(version) {
               return typeof version === "string" && /^[v\d]/.test(version) && semver.test(version);
             };
             var compare = function compare2(v1, v2, operator) {
@@ -54051,7 +54051,7 @@ var DEFAULT_COLUMN_META = {
   }
 };
 var DEFAULT_CONFIG = {
-  ui: { language: "en", theme: "auto", skin: "base", font: "inter", background: "solid", onboardingCompleted: false, categoryChips: true, columnAccents: false },
+  ui: { language: "en", theme: "auto", skin: "base", font: "inter", background: "solid", onboardingCompleted: false, categoryChips: true, columnAccents: false, taskSidebar: "all", textEditor: "extended", textView: "tabs" },
   agent: { useAgents: true, suggestFollowUp: false, maxSuggestions: 3, permissionMode: "yolo", workOutput: DEFAULT_WORK_OUTPUT, autopilot: { maxParallel: 2 } },
   workflow: { active: "kandown-standard", skills: [], trackingCadence: "balanced" },
   board: {
@@ -54104,6 +54104,77 @@ var DEFAULT_CONFIG = {
     restricted: true
   }
 };
+
+// src/lib/chip-style-config.ts
+var CHIP_ICON_NAMES = [
+  "box",
+  "code",
+  "palette",
+  "rocket",
+  "settings",
+  "bug",
+  "terminal",
+  "shield",
+  "chart",
+  "database",
+  "globe",
+  "file",
+  "tool",
+  "sparkles",
+  "stack",
+  "tag",
+  "components"
+];
+var CHIP_COLOR_NAMES = [
+  "red",
+  "orange",
+  "amber",
+  "yellow",
+  "lime",
+  "green",
+  "emerald",
+  "teal",
+  "cyan",
+  "sky",
+  "blue",
+  "indigo",
+  "violet",
+  "purple",
+  "fuchsia",
+  "pink",
+  "rose",
+  "slate",
+  "gray",
+  "zinc",
+  "black"
+];
+function normalizeChipStyles(value, allowIcon) {
+  const out = {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return out;
+  for (const [key, raw] of Object.entries(value)) {
+    if (!raw || typeof raw !== "object") continue;
+    const entry = raw;
+    const style = {};
+    if (typeof entry.color === "string" && CHIP_COLOR_NAMES.includes(entry.color)) {
+      style.color = entry.color;
+    }
+    if (allowIcon && typeof entry.icon === "string" && (entry.icon === "none" || CHIP_ICON_NAMES.includes(entry.icon))) {
+      style.icon = entry.icon;
+    }
+    if (style.color || style.icon) out[key] = style;
+  }
+  return out;
+}
+var CHIP_FAMILIES = ["blue", "green", "red", "orange", "violet", "teal", "yellow", "pink", "gray"];
+function normalizeChipFamilies(value) {
+  const out = {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return out;
+  for (const key of ["category", "element", "priority"]) {
+    const family = value[key];
+    if (typeof family === "string" && CHIP_FAMILIES.includes(family)) out[key] = family;
+  }
+  return out;
+}
 
 // src/lib/config.ts
 var COLUMN_ROLES = [
@@ -54301,6 +54372,9 @@ function normalizeKandownConfig(raw) {
       ),
       categoryChips: booleanOr(ui.categoryChips, DEFAULT_CONFIG.ui.categoryChips),
       columnAccents: booleanOr(ui.columnAccents, false),
+      taskSidebar: ui.taskSidebar === "column" ? "column" : "all",
+      textEditor: ui.textEditor === "plain" ? "plain" : "extended",
+      textView: ui.textView === "split" || ui.textView === "auto" ? ui.textView : "tabs",
       ...customThemes ? { customThemes } : {}
     },
     agent: {
@@ -54356,6 +54430,10 @@ function normalizeKandownConfig(raw) {
       defaultPriority: stringOr(board.defaultPriority, DEFAULT_CONFIG.board.defaultPriority),
       defaultOwnerType: board.defaultOwnerType === "ai" ? "ai" : "human",
       columnColors: normalizeColumnColors(board.columnColors),
+      // 📖 Settings → Colors: only written when something is set.
+      ...Object.keys(normalizeChipStyles(board.categoryStyles, true)).length > 0 ? { categoryStyles: normalizeChipStyles(board.categoryStyles, true) } : {},
+      ...Object.keys(normalizeChipStyles(board.elementStyles, false)).length > 0 ? { elementStyles: normalizeChipStyles(board.elementStyles, false) } : {},
+      ...Object.keys(normalizeChipFamilies(board.chipFamilies)).length > 0 ? { chipFamilies: normalizeChipFamilies(board.chipFamilies) } : {},
       columnMeta: normalizeColumnMeta(columns, board.columnMeta),
       stackDefaultState: board.stackDefaultState === "expanded" ? "expanded" : "collapsed",
       ...wipLimits ? { wipLimits } : {}
@@ -55000,6 +55078,132 @@ function parseTaskTitle(title) {
   };
 }
 
+// src/lib/rank.ts
+var RANK_DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+var ZERO = RANK_DIGITS[0];
+var SMALLEST_INTEGER = "A" + ZERO.repeat(26);
+function midpoint(a, b) {
+  if (b !== null && a >= b) throw new Error(`${a} >= ${b}`);
+  if (a.slice(-1) === ZERO || b && b.slice(-1) === ZERO) throw new Error("trailing zero");
+  if (b) {
+    let n = 0;
+    while ((a[n] || ZERO) === b[n]) n++;
+    if (n > 0) return b.slice(0, n) + midpoint(a.slice(n), b.slice(n));
+  }
+  const digitA = a ? RANK_DIGITS.indexOf(a[0]) : 0;
+  const digitB = b !== null ? RANK_DIGITS.indexOf(b[0]) : RANK_DIGITS.length;
+  if (digitB - digitA > 1) return RANK_DIGITS[Math.round(0.5 * (digitA + digitB))];
+  if (b && b.length > 1) return b.slice(0, 1);
+  return RANK_DIGITS[digitA] + midpoint(a.slice(1), null);
+}
+function integerLength(head) {
+  if (head >= "a" && head <= "z") return head.charCodeAt(0) - "a".charCodeAt(0) + 2;
+  if (head >= "A" && head <= "Z") return "Z".charCodeAt(0) - head.charCodeAt(0) + 2;
+  throw new Error(`invalid rank head: ${head}`);
+}
+function integerPart(key) {
+  const length = integerLength(key[0]);
+  if (length > key.length) throw new Error(`invalid rank: ${key}`);
+  return key.slice(0, length);
+}
+function validate2(key) {
+  if (key === SMALLEST_INTEGER) throw new Error(`invalid rank: ${key}`);
+  const integer = integerPart(key);
+  for (const ch of key) if (!RANK_DIGITS.includes(ch)) throw new Error(`invalid rank: ${key}`);
+  if (key.slice(integer.length).slice(-1) === ZERO) throw new Error(`invalid rank: ${key}`);
+}
+function incrementInteger(x) {
+  const [head, ...digits] = x.split("");
+  let carry = true;
+  for (let i = digits.length - 1; carry && i >= 0; i--) {
+    const d = RANK_DIGITS.indexOf(digits[i]) + 1;
+    if (d === RANK_DIGITS.length) digits[i] = ZERO;
+    else {
+      digits[i] = RANK_DIGITS[d];
+      carry = false;
+    }
+  }
+  if (carry) {
+    if (head === "Z") return "a" + ZERO;
+    if (head === "z") return null;
+    const h = String.fromCharCode(head.charCodeAt(0) + 1);
+    if (h > "a") digits.push(ZERO);
+    else digits.pop();
+    return h + digits.join("");
+  }
+  return head + digits.join("");
+}
+function decrementInteger(x) {
+  const [head, ...digits] = x.split("");
+  let borrow = true;
+  for (let i = digits.length - 1; borrow && i >= 0; i--) {
+    const d = RANK_DIGITS.indexOf(digits[i]) - 1;
+    if (d === -1) digits[i] = RANK_DIGITS.slice(-1);
+    else {
+      digits[i] = RANK_DIGITS[d];
+      borrow = false;
+    }
+  }
+  if (borrow) {
+    if (head === "a") return "Z" + RANK_DIGITS.slice(-1);
+    if (head === "A") return null;
+    const h = String.fromCharCode(head.charCodeAt(0) - 1);
+    if (h < "Z") digits.push(RANK_DIGITS.slice(-1));
+    else digits.pop();
+    return h + digits.join("");
+  }
+  return head + digits.join("");
+}
+function generateKeyBetween(a, b) {
+  if (a !== null) validate2(a);
+  if (b !== null) validate2(b);
+  if (a !== null && b !== null && a >= b) throw new Error(`${a} >= ${b}`);
+  if (a === null) {
+    if (b === null) return "a" + ZERO;
+    const ib2 = integerPart(b);
+    const fb2 = b.slice(ib2.length);
+    if (ib2 === SMALLEST_INTEGER) return ib2 + midpoint("", fb2);
+    if (ib2 < b) return ib2;
+    const decremented = decrementInteger(ib2);
+    if (decremented === null) throw new Error("cannot rank before this");
+    return decremented;
+  }
+  if (b === null) {
+    const ia2 = integerPart(a);
+    const fa2 = a.slice(ia2.length);
+    const incremented2 = incrementInteger(ia2);
+    return incremented2 === null ? ia2 + midpoint(fa2, null) : incremented2;
+  }
+  const ia = integerPart(a);
+  const fa = a.slice(ia.length);
+  const ib = integerPart(b);
+  const fb = b.slice(ib.length);
+  if (ia === ib) return ia + midpoint(fa, fb);
+  const incremented = incrementInteger(ia);
+  if (incremented === null) throw new Error("cannot rank after this");
+  if (incremented < b) return incremented;
+  return ia + midpoint(fa, null);
+}
+function isValidRank(value) {
+  if (typeof value !== "string" || value === "") return false;
+  try {
+    validate2(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function compareRanks(a, b) {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+function rankAfterAll(ranks) {
+  let highest = null;
+  for (const rank of ranks) {
+    if (isValidRank(rank) && (highest === null || rank > highest)) highest = rank;
+  }
+  return generateKeyBetween(highest, null);
+}
+
 // src/lib/parser.ts
 function parseSimpleYaml(yaml) {
   if (!yaml || typeof yaml !== "string") return {};
@@ -55144,15 +55348,17 @@ function taskToBoardTask(task, defaultStatus = "Backlog") {
   const total = subtasks.length;
   const status = normalizeStatus(frontmatter.status, defaultStatus);
   const tags = Array.isArray(frontmatter.tags) ? frontmatter.tags.filter((tag) => typeof tag === "string" && tag.trim().length > 0) : [];
-  const { id: _id, title: _title, status: _status, order: _order, created: _created, updated: _updated, archived: _archived, report: _report, category: _category, ...metadata } = frontmatter;
+  const { id: _id, title: _title, status: _status, order: _order, rank: _rank, created: _created, updated: _updated, archived: _archived, report: _report, category: _category, element: _element, attachments: _attachments, links: _links, ...metadata } = frontmatter;
   return {
     id: frontmatter.id || "",
     title: frontmatter.title || frontmatter.id || "Untitled task",
     checked: /done|termin|closed|complet/i.test(status),
     category: taskCategory(frontmatter),
+    element: typeof frontmatter.element === "string" && frontmatter.element.trim() ? frontmatter.element.trim() : null,
     tags,
     assignee: typeof frontmatter.assignee === "string" && frontmatter.assignee ? frontmatter.assignee : null,
     priority: normalizePriority(frontmatter.priority),
+    rank: isValidRank(frontmatter.rank) ? frontmatter.rank : null,
     ownerType: normalizeOwnerType(frontmatter.ownerType),
     progress: total > 0 ? { done, total } : null,
     // 📖 Effective last-activity epoch ms — `updated` when present, `created`
@@ -55171,6 +55377,11 @@ function buildColumnsFromTasks(tasks, configuredColumns = DEFAULT_COLUMNS) {
   for (const column of configured) columnsByName.set(column.name.toLowerCase(), column);
   const unknownColumns = [];
   const sortedTasks = [...tasks].filter((task) => Boolean(task.frontmatter.id)).filter((task) => !isArchived(task)).sort((a, b) => {
+    const rankA = isValidRank(a.frontmatter.rank) ? a.frontmatter.rank : null;
+    const rankB = isValidRank(b.frontmatter.rank) ? b.frontmatter.rank : null;
+    if (rankA && rankB && rankA !== rankB) return compareRanks(rankA, rankB);
+    if (rankA && !rankB) return -1;
+    if (!rankA && rankB) return 1;
     const byOrder = taskOrder(a) - taskOrder(b);
     if (byOrder !== 0) return byOrder;
     return a.frontmatter.id.localeCompare(b.frontmatter.id, void 0, { numeric: true });
@@ -55273,7 +55484,8 @@ function serializeValue(key, value, lines, indent) {
     return;
   }
   if (typeof value === "string") {
-    if (value.includes("\n")) {
+    const list = indent === 0 && (key === "attachments" || key === "links") && !value.endsWith("\n");
+    if (list || value.includes("\n")) {
       lines.push(`${pad2}${key}: |`);
       const childPad = " ".repeat(indent + 2);
       for (const l of value.split("\n")) lines.push(l === "" ? "" : `${childPad}${l}`);
@@ -55800,8 +56012,16 @@ function createTaskInBoard(kandownDir, rawInput, status) {
   });
   const title = text.replace(/\s+/g, " ").trim() || rawInput;
   const { category, cleanTitle } = parseTaskTitle(title);
+  const rank = rankAfterAll(ids.map((id) => {
+    try {
+      return readTask(kandownDir, id).frontmatter.rank;
+    } catch {
+      return null;
+    }
+  }));
   const fm = stampUpdated({
     id: newId,
+    rank,
     title: category ? cleanTitle : title,
     status: targetStatus,
     created: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10)
@@ -55890,7 +56110,7 @@ import { spawn, execSync } from "child_process";
 import { homedir } from "os";
 
 // src/lib/version.ts
-var KANDOWN_VERSION = "0.58.0";
+var KANDOWN_VERSION = "0.59.26";
 
 // src/cli/lib/updater.ts
 import { fileURLToPath } from "url";

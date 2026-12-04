@@ -57,10 +57,19 @@ import { DiffOverlay } from './agent/DiffOverlay';
 import { parseTaskTitle } from '../lib/task-title-category';
 import { categoryColor, categoryIcon } from '../lib/category-color';
 import { CategoryChip } from './CategoryChip';
+import { PropertyPicker } from './PropertyPicker';
+import { ElementChip } from './ElementChip';
+import { AttachmentsSection } from './AttachmentsSection';
+import { useTaskAttachments } from './useTaskAttachments';
 import { useStore } from '../lib/store';
+import { dragGroup } from '../lib/multi-select';
+import { boardCategories, boardElements, passesChipFilters } from '../lib/category-filter';
 import { buildTaskUrl } from '../lib/task-url';
 import type { BoardTask, Subtask } from '../lib/types';
 import { terminalStatus } from '../lib/dependencies';
+import { escapeClosesFromEditor } from '../lib/editor-escape';
+import { TaskTitleEditor } from './TaskTitleEditor';
+import { Column } from './Column';
 
 /** 📖 Grouping mode of the "All tasks" sidebar navigator. `status` is the
  * historical behavior (one section per board column); `category` groups by
@@ -186,6 +195,7 @@ function TaskSection({
                     statusLabel={categoryMode ? columnName : undefined}
                     isActive={task.id === activeTaskId}
                     onSelect={onSelectTask}
+                    rangeIds={tasks.map(entry => entry.task.id)}
                     inline
                   />
                 ))}
@@ -221,13 +231,14 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
   const markDrawerDirty = useStore(s => s.markDrawerDirty);
   const forceCloseDrawer = useStore(s => s.forceCloseDrawer);
   const updateDrawerData = useStore(s => s.updateDrawerData);
+  const undoDrawer = useStore(s => s.undoDrawer);
+  const redoDrawer = useStore(s => s.redoDrawer);
 
   // 📖 Live agent edit (t309): when a session is editing the open task, the
   // editor locks to read-only and shows the live diff + the session blob.
   const editLockSession = useStore(s => (s.drawerTaskId ? s.agentEdits.edits[s.drawerTaskId] : undefined));
   const editLocked = editLockSession !== undefined;
 
-  const titleInputRef = useRef<HTMLTextAreaElement>(null);
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isSavingRef = useRef(false);
   const sidebarListRef = useRef<HTMLDivElement>(null);
@@ -260,6 +271,30 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
     ? columns.find(c => c.tasks.some(task => task.id === drawerTaskId))?.name
     : null;
 
+  // 📖 Left side setting (ui.taskSidebar): 'column' shows only the open task's
+  // board column as draggable cards, so the rank (global,
+  // src/lib/rank.ts) can be changed while the task is open.
+  const sidebarMode = config.ui.taskSidebar === 'column' ? 'column' : 'all';
+  const density = useStore(s => s.density);
+  const searchMatches = useStore(s => s.searchMatches);
+  const moveTask = useStore(s => s.moveTask);
+  const moveTaskBlock = useStore(s => s.moveTaskBlock);
+  const [sideDrag, setSideDrag] = useState<{ id: string; from: string } | null>(null);
+  const sidebarColumnIndex = columns.findIndex(c => c.name === currentCol);
+  const sidebarColumn = sidebarColumnIndex >= 0 ? columns[sidebarColumnIndex] : null;
+  // 📖 The filter row (CategoryFilterRow) stays visible with an open task, and
+  // the left side follows it (category and priority chips).
+  const chipCategories = useStore(s => s.filters.category);
+  const chipPriorities = useStore(s => s.filters.priorities);
+  const chipElements = useStore(s => s.filters.elements);
+  const sideColumns = useMemo(
+    () => columns.map(column => ({
+      ...column,
+      tasks: column.tasks.filter(task => passesChipFilters(task, chipCategories, chipPriorities, chipElements)),
+    })),
+    [columns, chipCategories, chipPriorities, chipElements],
+  );
+
   // 📖 Board column order as a lookup map. The store keeps `columns` in visual
   // board order, so the array index is the status rank used by the category
   // mode sort (tasks grouped by status, then priority inside the same status).
@@ -273,7 +308,7 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
   // field first, legacy leading `[BRACKET]` title tag as fallback.
   const categoryGroups = useMemo<CategoryGroup[]>(() => {
     const groups = new Map<string, CategoryGroup>();
-    for (const col of columns) {
+    for (const col of sideColumns) {
       for (const task of col.tasks) {
         const raw = task.category ?? parseTaskTitle(task.title).category;
         const key = raw ? raw.trim().toUpperCase() : '';
@@ -300,7 +335,7 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
       return (a.label ?? '').localeCompare(b.label ?? '', undefined, { sensitivity: 'base' });
     });
     return list;
-  }, [columns, columnIndex]);
+  }, [sideColumns, columnIndex]);
 
   // 📖 Normalized category of the task currently open in the editor, `''` for
   // uncategorized, `null` when no task is open. Drives the auto-reveal.
@@ -475,24 +510,16 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
     });
   }, []);
 
-  useEffect(() => {
-    if (isOpen) {
-      setTimeout(() => titleInputRef.current?.focus(), 160);
-    }
-  }, [isOpen, drawerTaskId]);
+  // 📖 Focus on open moved into TaskTitleEditor: only an untitled (new) task
+  // opens with the cursor in the title; titles are renamed via the pencil.
 
-  useEffect(() => {
-    if (titleInputRef.current) {
-      titleInputRef.current.style.height = 'auto';
-      titleInputRef.current.style.height = `${titleInputRef.current.scrollHeight}px`;
-    }
-  }, [drawerData?.frontmatter.title]);
 
   useEffect(() => {
     if (!isOpen) return;
     const handler = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !e.defaultPrevented) {
-        void handleProtectedClose();
+        // 📖 Esc acts like the OK button: save and close.
+        void handleClose();
       }
       if ((e.metaKey || e.ctrlKey) && e.key === 's') {
         e.preventDefault();
@@ -507,6 +534,37 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
     return () => window.removeEventListener('keydown', handler);
   }, [handleClose, handleDelete, handleProtectedClose, isOpen]);
 
+  // 📖 One Cmd+Z history for the whole task window (src/lib/drawer-history.ts):
+  // title, description, subtasks and their checkboxes, category, report.
+  // Capture phase, so it runs before the description editor and the inputs,
+  // whose own undo only covered their own text. Shift+Cmd+Z redoes.
+  useEffect(() => {
+    if (!isOpen) return;
+    const handler = (e: KeyboardEvent) => {
+      // 📖 One Esc closes from the description editor too (like OK), unless a
+      // BlockNote menu is open: then BlockNote closes that menu first.
+      if (e.key === 'Escape' && escapeClosesFromEditor(e.target, document)) {
+        e.preventDefault();
+        e.stopPropagation();
+        void handleClose();
+        return;
+      }
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== 'z') return;
+      // 📖 While a subtask is being renamed, Cmd+Z first undoes the typing in that field.
+      if ((e.target as HTMLElement | null)?.closest?.('[data-kd-native-undo]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (editLocked) return;
+      const changed = e.shiftKey ? redoDrawer() : undoDrawer();
+      if (changed) {
+        markDrawerDirty();
+        triggerAutoSave();
+      }
+    };
+    window.addEventListener('keydown', handler, true);
+    return () => window.removeEventListener('keydown', handler, true);
+  }, [isOpen, editLocked, undoDrawer, redoDrawer, markDrawerDirty, triggerAutoSave, handleClose]);
+
   const handleSubtasksChange = useCallback((subtasks: Subtask[]) => {
     // 📖 Live agent edit (t309): read-only lock while a session edits the task.
     if (editLocked) return;
@@ -514,6 +572,9 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
     markDrawerDirty();
     triggerAutoSave();
   }, [editLocked, markDrawerDirty, triggerAutoSave, updateDrawerData]);
+
+  // 📖 Attachments: drop files/links anywhere on the open task (useTaskAttachments).
+  const { containerProps: attachmentDrop, sectionProps: attachmentSection } = useTaskAttachments(editLocked, triggerAutoSave);
 
   if (!drawerData || !isDesktop) return null;
 
@@ -586,7 +647,36 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
        * borders, no blur, no shadow: one visible boundary per region. The
        * navigator only exists in the page variant; the panel variant shows
        * the open task alone. */}
-      {variant === 'page' && (
+      {variant === 'page' && sidebarMode === 'column' && (
+      <aside className="flex h-full w-[336px] flex-none flex-col overflow-hidden">
+        {sidebarColumn && (
+          <Column
+            column={sidebarColumn}
+            filteredTasks={sideColumns[sidebarColumnIndex]?.tasks ?? sidebarColumn.tasks}
+            searchMatches={searchMatches}
+            density={density}
+            draggedTaskId={sideDrag?.id ?? null}
+            draggedFromCol={sideDrag?.from ?? null}
+            draggedColIndex={null}
+            onCardDragStart={(id, from) => setSideDrag({ id, from })}
+            onCardDragEnd={() => setSideDrag(null)}
+            onDrop={(toCol, toIndex, beforeId) => {
+              if (sideDrag) {
+                // 📖 A selected task drags the whole selection (src/lib/multi-select.ts).
+                const group = dragGroup(sideDrag.id, useStore.getState().selectedTaskIds);
+                if (group.length > 1) void moveTaskBlock(group, toCol, beforeId ?? null);
+                else void moveTask(sideDrag.id, sideDrag.from, toCol, toIndex);
+              }
+              setSideDrag(null);
+            }}
+            onColumnDragStart={() => {}}
+            onColumnDragEnd={() => {}}
+            columnIndex={sidebarColumnIndex}
+          />
+        )}
+      </aside>
+      )}
+      {variant === 'page' && sidebarMode === 'all' && (
       <aside className="flex h-full w-1/4 min-w-[260px] max-w-[360px] flex-col overflow-hidden">
         <div className="space-y-2 px-2 py-3">
           <div className="flex items-center justify-between gap-2">
@@ -617,7 +707,7 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
         </div>
         <div ref={sidebarListRef} className="flex-1 space-y-3 overflow-y-auto p-3">
           {groupMode === 'status' ? (
-            columns.map(column => (
+            sideColumns.map(column => (
               <TaskSection
                 key={column.name}
                 title={column.name}
@@ -651,10 +741,21 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
       </aside>
       )}
 
-      <main className="flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-card shadow-[0_1px_4px_rgba(0,0,0,0.06)]">
+      {/* 📖 Open task framed in Kandown green, like its card on the left. */}
+      <main {...attachmentDrop} className="flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-card shadow-[0_1px_4px_rgba(0,0,0,0.06)] ring-2 ring-primary">
         {/* 📖 `relative`: the chat presence floating blob (AgentPresenceBadge)
             anchors to this header, hovering over the panel just below it. */}
-        <div className="relative flex items-center justify-between gap-3 border-b border-border px-5 py-3 flex-wrap">
+        <div className="relative flex flex-col items-start gap-2 border-b border-border px-5 py-3">
+          {/* 📖 Back lives in the task itself (top left, own row); the meta
+              line (id, category, column, subtasks, links) sits below it. */}
+          <KbdButton
+            variant="secondary"
+            icon="ArrowLeft"
+            label={t('common.back')}
+            title={t('taskWorkspace.backToCards', 'Back to cards')}
+            onClick={handleProtectedClose}
+          />
+          <div aria-hidden className="h-px self-stretch -mx-5 bg-border" />
           <div className="flex min-w-0 items-center gap-2.5 flex-wrap">
             <span className="font-mono text-[12.5px] text-fg-muted tabular-nums">
               {drawerTaskId?.toUpperCase()}
@@ -672,33 +773,28 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
               </span>
             )}
 
-            {/* Category Tag on header line */}
-            {isEditingCategory ? (
-              <input
-                type="text"
-                autoFocus
-                defaultValue={displayCategory}
-                placeholder="CATEGORY"
-                onBlur={e => handleCategorySubmit(e.target.value)}
-                onKeyDown={e => {
-                  if (e.key === 'Enter') handleCategorySubmit(e.currentTarget.value);
-                  if (e.key === 'Escape') setIsEditingCategory(false);
-                }}
-                className="font-mono text-[12px] uppercase px-1.5 py-0.5 bg-accent/15 rounded text-accent-foreground font-semibold outline-none w-28"
-              />
-            ) : displayCategory ? (
-              <CategoryChip category={displayCategory} onClick={editLocked ? undefined : () => setIsEditingCategory(true)} />
-            ) : (
-              <button
-                type="button"
-                onClick={() => setIsEditingCategory(true)}
-                disabled={editLocked}
-                className="text-[11.5px] text-fg-faint hover:text-fg-muted border border-dashed border-border px-1.5 py-0.5 rounded transition-colors disabled:pointer-events-none disabled:opacity-50"
-                title="Add category tag"
-              >
-                + Category
-              </button>
-            )}
+            {/* 📖 Category and Element: list of the board's values with a search
+                field on top, Enter takes a new value (PropertyPicker). */}
+            <PropertyPicker
+              label="Category"
+              name="category"
+              value={displayCategory}
+              options={boardCategories(columns)}
+              normalize={value => value.trim().toUpperCase()}
+              onChange={handleCategorySubmit}
+              renderValue={(value, open) => <CategoryChip category={value} onClick={editLocked ? undefined : open} />}
+              disabled={editLocked}
+            />
+            <PropertyPicker
+              label="Element"
+              name="element"
+              value={typeof drawerData.frontmatter.element === 'string' ? drawerData.frontmatter.element : ''}
+              options={boardElements(columns)}
+              normalize={value => value.trim()}
+              onChange={value => updateField('element', value || undefined)}
+              renderValue={(value, open) => <ElementChip element={value} onClick={editLocked ? undefined : open} />}
+              disabled={editLocked}
+            />
 
             {currentCol && <span className="text-[12.5px] text-fg-dim">· {currentCol}</span>}
             {drawerData.subtasks.length > 0 && (
@@ -725,32 +821,19 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
               }}
             />
           </div>
-          {/* 📖 Icon-only back button (page and panel variants alike): the
-              left arrow alone carries the action, the label lives in the
-              translated tooltip. Bordered to stay consistent with the
-              Delete/Archive buttons in the footer below. Same guarded close
-              as before: unsaved edits are confirmed, then the editor returns
-              to the cards. */}
-          <KbdButton
-            variant="icon"
-            icon="ArrowLeft"
-            title={t('taskWorkspace.backToCards', 'Back to cards')}
-            onClick={handleProtectedClose}
-            className="h-11 w-11 border-border-strong text-fg hover:border-border-focus"
-          />
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 py-5">
           <div className="flex flex-col gap-5">
-            {/* Naked Title Input */}
-            <textarea
-              ref={titleInputRef}
+            {/* 📖 Title: plain text + pencil button (TaskTitleEditor). */}
+            <TaskTitleEditor
               value={parsedTitle.cleanTitle}
-              onChange={e => handleCleanTitleChange(e.target.value)}
+              taskKey={drawerTaskId}
               readOnly={editLocked}
               placeholder={t('drawer.taskTitle')}
-              rows={1}
-              className="w-full bg-transparent border-none outline-none text-fg text-[24px] font-semibold tracking-tight leading-tight resize-none placeholder:text-fg-faint read-only:opacity-90"
+              sizeClass="text-[24px]"
+              focusDelayMs={160}
+              onCommit={handleCleanTitleChange}
             />
 
             <div className="h-px bg-border -mx-5" />
@@ -786,6 +869,11 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
                 onSubtasksChange={handleSubtasksChange}
               />
             </div>
+
+            <div className="h-px bg-border -mx-5" />
+
+            {/* 📖 Attachments and links (files and links are dropped anywhere on the task). */}
+            <AttachmentsSection {...attachmentSection} />
 
             <div className="h-px bg-border -mx-5" />
 
@@ -863,17 +951,12 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
                 ● unsaved
               </span>
             )}
-            <KbdButton
-              variant="secondary"
-              label={t('drawer.cancel')}
-              shortcut="Esc"
-              onClick={handleProtectedClose}
-            />
+            {/* 📖 One button: Kandown autosaves every edit, so Cancel and Save & Close did the same. */}
             <KbdButton
               variant="primary"
-              label={t('drawer.saveClose')}
-              shortcut="⌘S"
-              onClick={saveDrawer}
+              label={t('drawer.ok', 'OK')}
+              shortcut="Esc · ⌘S"
+              onClick={handleClose}
             />
           </div>
         </div>

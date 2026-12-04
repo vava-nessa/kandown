@@ -76,13 +76,19 @@ export function SubtaskEditor({ subtasks, onSubtasksChange }: SubtaskEditorProps
     setFocusedIndex(next.length > 0 ? Math.min(index, next.length - 1) : null);
   }, [onSubtasksChange, subtasks]);
 
-  const insertSubtaskAfter = useCallback((index: number) => {
+  // 📖 `renamedText`: the subtask at `index` was just renamed (Enter in a new
+  // subtask). Rename and insert go out as ONE change, otherwise the insert
+  // works on the list from before the rename and drops the new name.
+  const insertSubtaskAfter = useCallback((index: number, renamedText?: string) => {
     if (index < -1 || index >= subtasks.length) return;
     const insertionIndex = index + 1;
+    const base = renamedText === undefined
+      ? subtasks
+      : subtasks.map((subtask, currentIndex) => (currentIndex === index ? { ...subtask, text: renamedText } : subtask));
     const next = [
-      ...subtasks.slice(0, insertionIndex),
+      ...base.slice(0, insertionIndex),
       { done: false, text: '' },
-      ...subtasks.slice(insertionIndex),
+      ...base.slice(insertionIndex),
     ];
     onSubtasksChange(next);
     setFocusedIndex(insertionIndex);

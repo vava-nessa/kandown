@@ -28,6 +28,8 @@ import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { Column } from './Column';
 import { useStore } from '../lib/store';
+import { dragGroup } from '../lib/multi-select';
+import { passesChipFilters } from '../lib/category-filter';
 import type { BoardTask, SearchMatch, Column as ColumnType } from '../lib/types';
 
 type ColumnGroup =
@@ -88,6 +90,7 @@ export function Board() {
   const density = useStore(s => s.density);
   const filters = useStore(s => s.filters);
   const moveTask = useStore(s => s.moveTask);
+  const moveTaskBlock = useStore(s => s.moveTaskBlock);
   const addColumn = useStore(s => s.addColumn);
   const reorderColumns = useStore(s => s.reorderColumns);
   const searchMatches = useStore(s => s.searchMatches);
@@ -118,9 +121,8 @@ export function Board() {
         if (config.fields.tags && filters.tag && !(t.tags || []).includes(filters.tag)) return false;
         if (config.fields.assignee && filters.assignee && t.assignee !== filters.assignee) return false;
         if (config.fields.ownerType && filters.ownerType && t.ownerType !== filters.ownerType) return false;
-        // 📖 Category filter (header dropdown): a task passes when its
-        // canonical category matches ANY selected category.
-        if (selectedCategoryKeys.size > 0 && !selectedCategoryKeys.has((t.category ?? '').trim().toLowerCase())) return false;
+        // 📖 Filter row (CategoryFilterRow): category and priority chips.
+        if (!passesChipFilters(t, filters.category, filters.priorities, filters.elements)) return false;
         return true;
       });
       return { column: col, filtered };
@@ -175,9 +177,12 @@ export function Board() {
     setDraggedFromCol(null);
   };
 
-  const handleDrop = (toCol: string) => {
+  const handleDrop = (toCol: string, toIndex?: number, beforeId?: string | null) => {
     if (draggedTaskId && draggedFromCol) {
-      moveTask(draggedTaskId, draggedFromCol, toCol);
+      // 📖 A selected task drags the whole selection as one block (src/lib/multi-select.ts).
+      const group = dragGroup(draggedTaskId, useStore.getState().selectedTaskIds);
+      if (group.length > 1) void moveTaskBlock(group, toCol, beforeId ?? null);
+      else moveTask(draggedTaskId, draggedFromCol, toCol, toIndex);
     }
     setDraggedTaskId(null);
     setDraggedFromCol(null);

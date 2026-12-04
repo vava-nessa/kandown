@@ -25,6 +25,7 @@ import {
   IconInfoCircle,
   IconLayoutBoard,
   IconPalette,
+  IconColorSwatch,
   IconPuzzle,
   IconRobot,
   IconTags,
@@ -35,7 +36,7 @@ import { SUPPORTED_LANGUAGES, LANGUAGE_LABELS } from '../../lib/i18n';
 import type { KandownConfig } from '../../lib/types';
 
 export type SettingType = 'toggle' | 'select' | 'number' | 'text' | 'theme' | 'language' | 'permission' | 'button';
-export type SettingsSectionId = 'appearance' | 'agent' | 'board' | 'fields' | 'notifications' | 'extensions' | 'about';
+export type SettingsSectionId = 'appearance' | 'colors' | 'agent' | 'board' | 'fields' | 'notifications' | 'extensions' | 'about';
 
 export interface SettingOption {
   value: string;
@@ -102,6 +103,14 @@ export const SECTIONS = (t: ReturnType<typeof useTranslation>['t']): SettingsSec
     kicker: t('settings.kickerInterface'),
     description: t('settings.appearanceDesc'),
     icon: IconPalette,
+  },
+  {
+    // 📖 Settings → Colors (ColorsPanel): color and symbol per Category, color per Element.
+    id: 'colors',
+    label: t('settings.colors', { defaultValue: 'Colors' }),
+    kicker: t('settings.kickerColors', { defaultValue: 'Categories & elements' }),
+    description: t('settings.colorsDesc', { defaultValue: 'Color family per property: its values get steps from light to dark (A–Z; Priority: P1 strongest). Own color and symbol per value below.' }),
+    icon: IconColorSwatch,
   },
   {
     id: 'agent',
@@ -184,6 +193,49 @@ export const getSETTINGS = (t: ReturnType<typeof useTranslation>['t']): SettingD
     type: 'toggle',
     description: t('settings.columnAccentsDesc'),
     keywords: ['column', 'color', 'accent', 'dot'],
+  },
+  {
+    key: 'ui.taskSidebar',
+    label: t('settings.taskSidebar', { defaultValue: 'Left side of an open task' }),
+    section: 'appearance',
+    type: 'select',
+    description: t('settings.taskSidebarDesc', {
+      defaultValue: 'All tasks grouped (as before), or only the column of the open task as cards: drag them to change their rank.',
+    }),
+    options: [
+      { value: 'all', label: t('settings.taskSidebarAll', { defaultValue: 'All tasks' }) },
+      { value: 'column', label: t('settings.taskSidebarColumn', { defaultValue: "The task's column" }) },
+    ],
+    keywords: ['sidebar', 'left', 'column', 'task', 'list', 'drag', 'rank'],
+  },
+  {
+    key: 'ui.textEditor',
+    label: t('settings.textEditor', { defaultValue: 'Text fields in a task' }),
+    section: 'appearance',
+    type: 'select',
+    description: t('settings.textEditorDesc', {
+      defaultValue: 'Extended type & font options (menus at the line start and when selecting), or pure text: a plain field that shows the markdown as it is stored.',
+    }),
+    options: [
+      { value: 'extended', label: t('settings.textEditorExtended', { defaultValue: 'Extended type & font options' }) },
+      { value: 'plain', label: t('settings.textEditorPlain', { defaultValue: 'Pure text' }) },
+    ],
+    keywords: ['editor', 'text', 'plain', 'pure', 'markdown', 'font', 'heading', 'color', 'menu', 'blocknote'],
+  },
+  {
+    key: 'ui.textView',
+    label: t('settings.textView', { defaultValue: 'Pure text: Write and Preview' }),
+    section: 'appearance',
+    type: 'select',
+    description: t('settings.textViewDesc', {
+      defaultValue: 'Tabs "Write | Preview"; or split (write left, preview right, from 500px field width); or preview that turns into the text field on click and back to preview on a click outside.',
+    }),
+    options: [
+      { value: 'tabs', label: t('settings.textViewTabs', { defaultValue: 'Tabs (Write | Preview)' }) },
+      { value: 'split', label: t('settings.textViewSplit', { defaultValue: 'Split: write left, preview right' }) },
+      { value: 'auto', label: t('settings.textViewAuto', { defaultValue: 'Preview, write on click' }) },
+    ],
+    keywords: ['preview', 'write', 'split', 'markdown', 'pure', 'text'],
   },
   {
     // 📖 Action row: re-opens the onboarding modal. The `key` is a synthetic
@@ -314,18 +366,6 @@ export const getSETTINGS = (t: ReturnType<typeof useTranslation>['t']): SettingD
     description: t('settings.columnsDesc'),
     placeholder: 'Backlog, Todo, In Progress, Review, Done',
     keywords: ['statuses', 'workflow', 'kanban'],
-  },
-  {
-    key: 'board.stackDefaultState',
-    label: t('settings.stackDefaultState'),
-    section: 'board',
-    type: 'select',
-    description: t('settings.stackDefaultStateDesc'),
-    options: [
-      { value: 'collapsed', label: t('settings.stackCollapsed') },
-      { value: 'expanded', label: t('settings.stackExpanded') },
-    ],
-    keywords: ['group', 'stack', 'collapse', 'expand', 'tag', 'bracket', 'hashtag'],
   },
   {
     key: 'board.defaultPriority',

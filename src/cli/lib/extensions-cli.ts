@@ -26,7 +26,7 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync, cpSync, rmSync, readdirSync } from 'node:fs';
 import { join, resolve, basename } from 'node:path';
 import { ExtensionHost, type HostEnvironment } from '../../lib/extensions/host';
-import type { TaskLike } from '../../lib/extensions/types';
+import type { TaskEventSource, TaskLike } from '../../lib/extensions/types';
 import { setField } from '../../lib/extensions/namespace';
 import { getProjectRoot, listTaskIds, readTask, findTaskPath } from './board-reader';
 import { loadConfig } from './config';
@@ -100,6 +100,7 @@ export async function runExtensionMoveGates(
   taskId: string,
   fromStatus: string | undefined,
   to: string,
+  source?: TaskEventSource,
 ): Promise<{ allowed: boolean; reason?: string }> {
   let task: TaskLike;
   try {
@@ -109,7 +110,22 @@ export async function runExtensionMoveGates(
   } catch {
     task = { id: taskId, frontmatter: {} };
   }
-  return host.runGates({ type: 'task:beforeMove', task, from: fromStatus, to });
+  return host.runGates({ type: 'task:beforeMove', task, from: fromStatus, to, source });
+}
+
+/**
+ * 📖 Runs contributed `task:beforeCreate` gates before a task file exists, so
+ * the task carries only the requested title and status. `to` is the requested
+ * column (undefined means the first column).
+ */
+export async function runExtensionCreateGates(
+  host: ExtensionHost,
+  title: string,
+  to: string | undefined,
+  source?: TaskEventSource,
+): Promise<{ allowed: boolean; reason?: string }> {
+  const task: TaskLike = { id: '', frontmatter: { title, ...(to ? { status: to } : {}) } };
+  return host.runGates({ type: 'task:beforeCreate', task, to, source });
 }
 
 /** Returns true if `name` is a contributed command, and runs it if so. */
