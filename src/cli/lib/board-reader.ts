@@ -238,7 +238,10 @@ function isTrackedByGit(path: string): boolean {
   // hits and the exit code carries the answer.
   const res = require('node:child_process').spawnSync(
     'git', ['ls-files', '--error-unmatch', '--', basename(path)],
-    { cwd: dirname(path), encoding: 'utf8', stdio: ['ignore', 'ignore', 'ignore'] },
+    // `windowsHide` (CREATE_NO_WINDOW) matters because this write path runs
+    // inside the console-less daemon: an unhidden git pops a terminal window
+    // on every tracked rename.
+    { cwd: dirname(path), encoding: 'utf8', stdio: ['ignore', 'ignore', 'ignore'], windowsHide: true },
   );
   return res.status === 0;
 }
@@ -251,7 +254,9 @@ function isTrackedByGit(path: string): boolean {
 function renameFileViaGit(from: string, to: string): void {
   const res = require('node:child_process').spawnSync(
     'git', ['mv', '--', basename(from), basename(to)],
-    { cwd: dirname(from), encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'] },
+    // Same `windowsHide` reasoning as `isTrackedByGit` above: background
+    // git, no console of its own, no window on screen.
+    { cwd: dirname(from), encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true },
   );
   if (res.status !== 0) {
     // 📖 Git refused: the worktree might be dirty, the file may be on a

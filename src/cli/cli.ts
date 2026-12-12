@@ -195,7 +195,14 @@ async function main() {
           openBrowser(urlToOpen);
         }
       } else if (!process.stdin.isTTY) {
-        err(`No kandown project found at ${c.bold}${kandownDir}${c.reset} — run ${c.cyan}kandown init${c.reset} first.`);
+        // A `.kandown/` folder without `kandown.json` is a partial init, not a
+        // missing project. Saying "No kandown project found at <the folder that
+        // is right there>" reads as a path bug, so name the real problem instead.
+        err(
+          existsSync(kandownDir)
+            ? `${c.bold}${kandownDir}${c.reset} exists but has no kandown.json (partial init): run ${c.cyan}kandown init${c.reset} to finish it.`
+            : `No kandown project found at ${c.bold}${kandownDir}${c.reset}: run ${c.cyan}kandown init${c.reset} first.`,
+        );
         process.exit(1);
       }
 
