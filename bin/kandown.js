@@ -37,7 +37,7 @@ import { fileURLToPath } from "url";
 import { dirname } from "path";
 function getPackageRoot() {
   try {
-    const currentFile = fileURLToPath(import.meta.url);
+    const currentFile = fileURLToPath(import.meta.url).replace(/\\/g, "/");
     if (currentFile.includes("/bin/")) {
       return resolve(dirname(currentFile), "..");
     }
@@ -1589,7 +1589,10 @@ function isTrackedByGit(path) {
   const res = __require("child_process").spawnSync(
     "git",
     ["ls-files", "--error-unmatch", "--", basename(path)],
-    { cwd: dirname3(path), encoding: "utf8", stdio: ["ignore", "ignore", "ignore"] }
+    // `windowsHide` (CREATE_NO_WINDOW) matters because this write path runs
+    // inside the console-less daemon: an unhidden git pops a terminal window
+    // on every tracked rename.
+    { cwd: dirname3(path), encoding: "utf8", stdio: ["ignore", "ignore", "ignore"], windowsHide: true }
   );
   return res.status === 0;
 }
@@ -1597,7 +1600,9 @@ function renameFileViaGit(from, to) {
   const res = __require("child_process").spawnSync(
     "git",
     ["mv", "--", basename(from), basename(to)],
-    { cwd: dirname3(from), encoding: "utf8", stdio: ["ignore", "ignore", "pipe"] }
+    // Same `windowsHide` reasoning as `isTrackedByGit` above: background
+    // git, no console of its own, no window on screen.
+    { cwd: dirname3(from), encoding: "utf8", stdio: ["ignore", "ignore", "pipe"], windowsHide: true }
   );
   if (res.status !== 0) {
     renameSync2(from, to);
@@ -4412,10 +4417,27 @@ ${args.report.trim()}`) : task.body.trim() + reportSection;
 
 // src/cli/lib/browser.ts
 import { spawn as spawn3 } from "child_process";
+function browserLaunch(target, platform = process.platform) {
+  if (platform === "win32") {
+    return {
+      command: "cmd",
+      args: ["/d", "/c", "start", '""', `"${target}"`],
+      options: { windowsVerbatimArguments: true, windowsHide: true, detached: true, stdio: "ignore" }
+    };
+  }
+  return {
+    command: platform === "darwin" ? "open" : "xdg-open",
+    args: [target],
+    options: { detached: true, stdio: "ignore" }
+  };
+}
 function openBrowser(target) {
-  const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "start" : "xdg-open";
   try {
-    spawn3(cmd, [target], { detached: true, stdio: "ignore" }).unref();
+    const { command, args, options } = browserLaunch(target);
+    const child = spawn3(command, args, options);
+    child.on("error", () => {
+    });
+    child.unref();
   } catch {
   }
 }
@@ -12298,7 +12320,12 @@ async function isGitWorkTree(projectRoot) {
     try {
       const { stdout } = await execFileAsync2("git", ["rev-parse", "--is-inside-work-tree"], {
         cwd: projectRoot,
-        timeout: 2e3
+        timeout: 2e3,
+        // The daemon has no console of its own (it is spawned detached with
+        // stdio ignored), so Windows gives every console-subsystem child a brand
+        // new console window. Without this the sidebar's git check flashes a
+        // terminal window on screen. `windowsHide` maps to CREATE_NO_WINDOW.
+        windowsHide: true
       });
       inside = stdout.trim() === "true";
     } catch {
@@ -12424,7 +12451,11 @@ async function handleApi(req, res, url, kandownDir) {
     try {
       const { stdout } = await execFileAsync2("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
         cwd: projectRoot,
-        timeout: 2e3
+        timeout: 2e3,
+        // Same reason as `isGitWorkTree`: this runs inside the console-less
+        // daemon, so an unhidden git would pop a window on every branch lookup
+        // (the sidebar refetches on every window focus).
+        windowsHide: true
       });
       const trimmed = stdout.trim();
       branch = trimmed.length > 0 ? trimmed : null;
@@ -12817,6 +12848,9 @@ ${message}`;
         harnessId: session.harnessId,
         title: titleOverride ?? indexEntryForPrompt(message ?? compiled.markdown),
         ...taskId ? { taskId } : {},
+        // t337 round 5: keep the user's opening prompt (capped) so a
+        // harness that dies before registering never eats the typed text.
+        ...message ? { promptPreview: message.slice(0, 400) } : {},
         createdAt: now,
         updatedAt: now
       };
@@ -15311,7 +15345,9 @@ async function main() {
           openBrowser(urlToOpen);
         }
       } else if (!process.stdin.isTTY) {
-        err(`No kandown project found at ${c.bold}${kandownDir}${c.reset} \u2014 run ${c.cyan}kandown init${c.reset} first.`);
+        err(
+          existsSync33(kandownDir) ? `${c.bold}${kandownDir}${c.reset} exists but has no kandown.json (partial init): run ${c.cyan}kandown init${c.reset} to finish it.` : `No kandown project found at ${c.bold}${kandownDir}${c.reset}: run ${c.cyan}kandown init${c.reset} first.`
+        );
         process.exit(1);
       }
       await launchTui("board", kandownDir);

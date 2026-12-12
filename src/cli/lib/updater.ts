@@ -28,7 +28,14 @@ import { dirname } from 'node:path';
 
 export function getPackageRoot(): string {
   try {
-    const currentFile = fileURLToPath(import.meta.url);
+    // Normalize to forward slashes first: on Windows `fileURLToPath` hands
+    // back backslashes, so a raw `includes('/bin/')` never matched and the
+    // `../../..` source-layout branch ran for `bin/kandown.js` too. That put
+    // PKG_ROOT one level above the package (the npm global root), so
+    // `bin/tui.js`, `bin/kandown.js`, `dist/` and `templates/` all resolved
+    // into the npm root (`Roaming/npm/...`) instead of the package
+    // (`Roaming/npm/node_modules/kandown/...`), and the TUI failed to launch.
+    const currentFile = fileURLToPath(import.meta.url).replace(/\\/g, '/');
     if (currentFile.includes('/bin/')) {
       return resolve(dirname(currentFile), '..');
     }

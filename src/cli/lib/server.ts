@@ -292,6 +292,11 @@ async function isGitWorkTree(projectRoot: string): Promise<boolean> {
       const { stdout } = await execFileAsync('git', ['rev-parse', '--is-inside-work-tree'], {
         cwd: projectRoot,
         timeout: 2000,
+        // The daemon has no console of its own (it is spawned detached with
+        // stdio ignored), so Windows gives every console-subsystem child a brand
+        // new console window. Without this the sidebar's git check flashes a
+        // terminal window on screen. `windowsHide` maps to CREATE_NO_WINDOW.
+        windowsHide: true,
       });
       inside = stdout.trim() === 'true';
     } catch {
@@ -473,6 +478,10 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, ka
       const { stdout } = await execFileAsync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
         cwd: projectRoot,
         timeout: 2000,
+        // Same reason as `isGitWorkTree`: this runs inside the console-less
+        // daemon, so an unhidden git would pop a window on every branch lookup
+        // (the sidebar refetches on every window focus).
+        windowsHide: true,
       });
       const trimmed = stdout.trim();
       branch = trimmed.length > 0 ? trimmed : null;

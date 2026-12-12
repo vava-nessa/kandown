@@ -9,6 +9,7 @@
  * the screen router.
  */
 
+import { existsSync } from 'node:fs';
 import { useState } from 'react';
 import { Box, Text, useApp, useInput } from 'ink';
 
@@ -20,6 +21,14 @@ interface InitPromptProps {
 export function InitPrompt({ kandownDir, onConfirm }: InitPromptProps) {
   const [pressed, setPressed] = useState(false);
   const { exit } = useApp();
+
+  // A `.kandown/` folder without `kandown.json` is a partial init (a manual
+  // mkdir, an interrupted `kandown init`, a copy that dropped one file). The
+  // headline used to claim no project exists while the folder sat right there,
+  // which reads as "kandown cannot find my folder" instead of "this folder is
+  // not initialised yet". Same screen, same Enter-to-create action, truthful
+  // wording for both cases.
+  const dirExists = existsSync(kandownDir);
 
   useInput((_input, key) => {
     if (key.return) {
@@ -33,10 +42,12 @@ export function InitPrompt({ kandownDir, onConfirm }: InitPromptProps) {
   return (
     <Box flexDirection="column" padding={1} borderStyle="round" borderColor="yellow">
       <Text bold color="yellow">
-        No .kandown/ project found
+        {dirExists ? 'Partial .kandown/ setup (no kandown.json)' : 'No .kandown/ project found'}
       </Text>
       <Text>
-        {`Create one at ${kandownDir} and start the web daemon?`}
+        {dirExists
+          ? `${kandownDir} already exists but has no kandown.json. Finish the setup and start the web daemon?`
+          : `Create one at ${kandownDir} and start the web daemon?`}
       </Text>
       <Text dimColor>{'Press Enter to create, Esc to quit.'}</Text>
       <Box marginTop={1}>
