@@ -136,7 +136,7 @@
     },
     {
       "path": "src/App.tsx",
-      "lines": 340,
+      "lines": 354,
       "title": "Web application shell",
       "summary": "Composes the Kandown web UI, hydrates recent projects from the URL, and owns global keyboard shortcuts for board navigation, creation, reload, search focus, and command palette access.",
       "functions": [
@@ -2513,7 +2513,7 @@
     },
     {
       "path": "src/components/CommentThread.tsx",
-      "lines": 185,
+      "lines": 182,
       "title": "Comments with author and time, oldest first (t149)",
       "summary": "Shows the comments of a DOD or of the task itself and a field for a new one.",
       "functions": [
@@ -2522,7 +2522,7 @@
           "summary": null
         },
         {
-          "name": "CommentField: growing text field with a send button (also Cmd+Enter)",
+          "name": "CommentField: growing text field with a send button (also Enter)",
           "summary": null
         },
         {
@@ -2589,7 +2589,7 @@
     },
     {
       "path": "src/components/Drawer.tsx",
-      "lines": 630,
+      "lines": 636,
       "title": "Task drawer editor",
       "summary": "Full-height task detail editor for title, description, subtasks, report, save/close, autosave, and deletion.",
       "functions": [
@@ -2903,7 +2903,7 @@
     },
     {
       "path": "src/components/SubtaskEditor.tsx",
-      "lines": 248,
+      "lines": 254,
       "title": "Subtask editor section",
       "summary": "Reusable checklist editor rendered below a task description in both the mobile drawer and desktop workspace.",
       "functions": [
@@ -2950,7 +2950,7 @@
     },
     {
       "path": "src/components/TaskComments.tsx",
-      "lines": 63,
+      "lines": 64,
       "title": "Comments of the task itself, with the report of older tasks above (t149)",
       "summary": "Last section of the open task, used by the desktop window and the mobile drawer.",
       "functions": [
@@ -3008,7 +3008,7 @@
     },
     {
       "path": "src/components/TaskWorkspace.tsx",
-      "lines": 1143,
+      "lines": 1153,
       "title": "Desktop opened-task workspace",
       "summary": "Replaces the desktop task modal with a split workspace: a grouped task navigator on the left and the existing task editor surface on the right, including the shared markdown-backed subtask editor, while mobile keeps using the original…",
       "functions": [
@@ -4233,6 +4233,12 @@
       "summary": "Board and open-task view build their own column lists."
     },
     {
+      "path": "src/lib/__tests__/comment-drafts-t153.spec.ts",
+      "lines": 248,
+      "title": "A comment being written is not lost (t153)",
+      "summary": "→ Enter saves, Shift+Enter does not, Esc drops the text and keeps the task open → every way out of the task writes the comments exactly once, blanks never → a refused save keeps the task open; renamed and deleted DODs keep drafts apart"
+    },
+    {
       "path": "src/lib/__tests__/config.spec.ts",
       "lines": 161,
       "title": "Shared Kandown config normalization tests",
@@ -4894,6 +4900,35 @@
       "exports": "columnIconsByName, getColumnIcon, COLUMN_BAR_MAP, COLOR_SWATCHES, COLUMN_LIGHT_BG, COLUMN_LIGHT_BORDER, COLUMN_DARK_BG, COLUMN_DARK_BORDER, getColumnColorStyles"
     },
     {
+      "path": "src/lib/comment-drafts.ts",
+      "lines": 116,
+      "title": "Comments being written, before they are saved (t153)",
+      "summary": "Holds the text of every comment field of the open task: a new comment (on the task or a DOD) and a comment being changed with the pencil.",
+      "functions": [
+        {
+          "name": "taskDraftKey / subtaskDraftKeys: where the drafts of a task are kept",
+          "summary": null
+        },
+        {
+          "name": "setNewDraft / setEditDraft: change or drop one draft",
+          "summary": null
+        },
+        {
+          "name": "rekeyCommentDrafts: follow renamed and deleted DODs",
+          "summary": null
+        },
+        {
+          "name": "applyCommentDrafts: the task with its drafts turned into comments",
+          "summary": null
+        },
+        {
+          "name": "clearCommentDrafts: forget the drafts of a task",
+          "summary": null
+        }
+      ],
+      "exports": "CommentDraft, useCommentDrafts, taskDraftKey, subtaskDraftKeys, setNewDraft, setEditDraft, rekeyCommentDrafts, applyCommentDrafts, clearCommentDrafts"
+    },
+    {
       "path": "src/lib/comments.ts",
       "lines": 88,
       "title": "Comments on a task and on its DODs (t149)",
@@ -5474,7 +5509,7 @@
     },
     {
       "path": "src/lib/filesystem.ts",
-      "lines": 1825,
+      "lines": 1833,
       "title": "Browser file-system adapter",
       "summary": "Wraps the File System Access API, project discovery, task reads and writes, project config persistence, and recent-project IndexedDB storage.",
       "functions": [
@@ -6267,7 +6302,7 @@
     },
     {
       "path": "src/lib/store.ts",
-      "lines": 2534,
+      "lines": 2606,
       "title": "Kandown Zustand store",
       "summary": "Central state container for project handles, task-derived board data, config, filters, task drawer editing, content-search cache, recent projects, toast notifications, and watcher-driven browser/audio notifications.",
       "functions": [
@@ -6467,7 +6502,7 @@
     },
     {
       "path": "src/lib/store/types.ts",
-      "lines": 598,
+      "lines": 604,
       "title": "Zustand store — shared types",
       "summary": "State shape and supporting interfaces used across every store slice."
     },

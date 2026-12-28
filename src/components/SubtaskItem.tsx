@@ -61,7 +61,7 @@ interface SubtaskItemProps {
   onEnterAtEnd: (index: number, renamedText?: string) => void;
   onAssigneeChange: (index: number, assignee: Subtask['assignee']) => void;
   onCommentsChange: (index: number, comments: TaskComment[]) => void;
-  /** Where an unsent comment is remembered. */
+  /** Where the comment being written is kept (src/lib/comment-drafts.ts). */
   draftKey: string;
 }
 
