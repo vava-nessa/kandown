@@ -658,6 +658,12 @@
       "summary": "Pins the behaviour that broke when cmdList rebuilt its rows by hand instead of going through `buildColumnsFromTasks`."
     },
     {
+      "path": "src/cli/lib/__tests__/test-board-t134.spec.ts",
+      "lines": 132,
+      "title": "Test board of a ticket's branch (t134)",
+      "summary": "A Kandown ticket gets a link that starts its worktree as a board with dummy tickets."
+    },
+    {
       "path": "src/cli/lib/__tests__/undo.spec.ts",
       "lines": 235,
       "title": "Unit and integration tests for the undo journal reader",
@@ -1508,7 +1514,7 @@
     },
     {
       "path": "src/cli/lib/ki/run.ts",
-      "lines": 439,
+      "lines": 444,
       "title": "Lauf (building block 6 of `kandown ki`, t107): one run of Claude Code",
       "summary": "Starts or resumes the session of a ticket (`-p`, stream-json), with the board's MCP server pointed at this board and the permission mode of the script (Q.3).",
       "exports": "findClaudeBin, buildPrompt, parseLimitReset, isLimitText, writeMcpConfig, RunRegistry, PidFile, RunRequest, RunEvents, RunResult, startRun"
@@ -1556,6 +1562,31 @@
       "exports": "NOTES, pausedNote, vmBusyNote, VmEnd, OutcomeKind, Outcome, StateRule, STATES, endState, FALLBACK_PAUSE_MINUTES"
     },
     {
+      "path": "src/cli/lib/ki/test-board.ts",
+      "lines": 108,
+      "title": "Test board of a ticket's branch (t134)",
+      "summary": "Lets the user try a change to Kandown before it is merged, like \"Open in Xcode\" does for an app: the ticket's worktree is started as a board of its own, on this computer, next to the user's real board.",
+      "functions": [
+        {
+          "name": "isKandownCheckout: is the folder a checkout of Kandown itself",
+          "summary": null
+        },
+        {
+          "name": "testBoardFolder  : where a ticket's test board lives",
+          "summary": null
+        },
+        {
+          "name": "prepareTestBoard : stop the old one, copy the dummy tickets",
+          "summary": null
+        },
+        {
+          "name": "openTestBoard    : prepare, start and show in the browser",
+          "summary": null
+        }
+      ],
+      "exports": "isKandownCheckout, testBoardFolder, prepareTestBoard, openTestBoard"
+    },
+    {
       "path": "src/cli/lib/ki/types.ts",
       "lines": 93,
       "title": "Shared types of the script `kandown ki` (t107)",
@@ -1571,7 +1602,7 @@
     },
     {
       "path": "src/cli/lib/ki/workspace.ts",
-      "lines": 53,
+      "lines": 63,
       "title": "Link \"Open in Xcode\" in the ticket (t124)",
       "summary": "Which project files the open ticket can open, and opening one.",
       "functions": [
@@ -2271,7 +2302,7 @@
     },
     {
       "path": "src/components/AttachmentsSection.tsx",
-      "lines": 265,
+      "lines": 268,
       "title": "Attachments and links of the open task",
       "summary": "The section below the subtasks: attached files (`attachments/<name>`, click opens the file in a new tab) and web links (click opens the address).",
       "functions": [
@@ -3971,7 +4002,7 @@
     },
     {
       "path": "src/components/useTaskAttachments.ts",
-      "lines": 178,
+      "lines": 184,
       "title": "Attachments of the open task: drop handling and list changes",
       "summary": "Files and browser links dropped anywhere on the open task are attached (src/lib/attachments.ts).",
       "functions": [
@@ -5884,7 +5915,7 @@
     },
     {
       "path": "src/lib/project-link.ts",
-      "lines": 22,
+      "lines": 24,
       "title": "Project link of a ticket (t124)",
       "summary": "What the daemon tells the browser about a project file that the ticket can open, and which program the link names.",
       "functions": [

@@ -151,6 +151,7 @@ source to edit instead.
 - **`task-filename-cli.spec.ts`** · 236 lines — Spawns `bin/kandown.js` (the published CLI bundle) against a throwaway project whose `tasks/` folder deliberately mixes both naming forms: the legacy bare `t1.md` and the descriptive `t2_add_dark_mode.md`.
 - **`task-move.spec.ts`** · 337 lines — Exercises the Node move coordinator against real task files and a real jiti-loaded extension.
 - **`tasks-list.spec.ts`** · 130 lines — Pins the behaviour that broke when cmdList rebuilt its rows by hand instead of going through `buildColumnsFromTasks`.
+- **`test-board-t134.spec.ts`** · 132 lines — A Kandown ticket gets a link that starts its worktree as a board with dummy tickets.
 - **`undo.spec.ts`** · 235 lines — `listUndoRecords` is the read half of the undo safety net: the `kandown undo` command peeks at the journal through it BEFORE reverting, so a missing, corrupted or partially written journal must come back as an empty (or filtered) list…
 - **`updater-semver.spec.ts`** · 62 lines — `semverGt` decides whether the npm registry is offering a newer kandown than the one running, which in turn decides whether the CLI nags the user and whether a live daemon self-upgrades.
 - **`workflows-cli.spec.ts`** · 64 lines — Exercises built-in discovery, provenance-preserving local forks, validated Markdown editing, and no-orphan board preset previews against real temporary Kandown projects.
@@ -186,14 +187,15 @@ source to edit instead.
 - **`live-run.ts`** · 35 lines — Answers `GET /api/tasks/<id>/run`: is a run of `kandown ki` on for this ticket, and what has it done so far.
 - **`live.ts`** · 65 lines — Answers the board's question "is the session marked „läuft“ really running?".
 - **`progress.ts`** · 197 lines — Turns what the AI writes and does during a run of `kandown ki` into lines a person understands: its own messages ("message") and one line per tool ("step") with the description of the command or the name of the file instead of the bare…
-- **`run.ts`** · 439 lines — Starts or resumes the session of a ticket (`-p`, stream-json), with the board's MCP server pointed at this board and the permission mode of the script (Q.3).
+- **`run.ts`** · 444 lines — Starts or resumes the session of a ticket (`-p`, stream-json), with the board's MCP server pointed at this board and the permission mode of the script (Q.3).
 - **`selection.ts`** · 113 lines — Columns with the checkbox "AI works in this column" (t107 Q.13 A), from right to left (Q.11 A), inside a column by rank.
 - **`session-log.ts`** · 181 lines — Claude Code writes every session to `~/.claude/projects/<project>/<session-id>.jsonl`; subagents write their own logs to `<project>/<session-id>/subagents/*.jsonl` and count for the same session.
 - **`settings.ts`** · 191 lines — Read from `.kandown/ki.json` next to kandown.json.
 - **`states.ts`** · 138 lines — Each end of a run (and each refusal before a start) is one state.
+- **`test-board.ts`** · 108 lines — Lets the user try a change to Kandown before it is merged, like "Open in Xcode" does for an app: the ticket's worktree is started as a board of its own, on this computer, next to the user's real board.
 - **`types.ts`** · 93 lines — Used by every building block (t107 Q.27, picture t107-bausteine.png): 1 control.ts Steuerung: one pass after the other, the only block that knows the others 2 selection.ts Auswahl: which ticket next 3 checks.ts Prüfungen vor dem Start:…
 - **`vm.ts`** · 453 lines — The one VM the AI tests in.
-- **`workspace.ts`** · 53 lines — Which project files the open ticket can open, and opening one.
+- **`workspace.ts`** · 63 lines — Which project files the open ticket can open, and opening one.
 
 ## `src/cli/lib/runner/`
 
@@ -224,7 +226,7 @@ source to edit instead.
 ## `src/components/` — Web UI components
 
 - **`ArchiveView.tsx`** · 89 lines — Lists every archived task (frontmatter `archived: true`, files living under `tasks/archive/` at the project root) as a flat list.
-- **`AttachmentsSection.tsx`** · 265 lines — The section below the subtasks: attached files (`attachments/<name>`, click opens the file in a new tab) and web links (click opens the address).
+- **`AttachmentsSection.tsx`** · 268 lines — The section below the subtasks: attached files (`attachments/<name>`, click opens the file in a new tab) and web links (click opens the address).
 - **`Board.tsx`** · 412 lines — Renders the horizontal kanban board, filters tasks per column, wires drag-and-drop state, and forwards content-search matches to cards.
 - **`BulkActionBar.tsx`** · 537 lines — Appears when one or more tasks are selected in the web UI and behaves like Linear's selection bar: a floating pill at the bottom of the screen that exposes every action that makes sense for a group of tasks — change priority, assign,…
 - **`Card.tsx`** · 596 lines — Displays one board task as a clean, rounded card inside a column.
@@ -273,7 +275,7 @@ source to edit instead.
 - **`agentIcons.tsx`** · 305 lines — Local, self-contained brand glyphs for the coding agents kandown can assign tasks to, plus the resolver that turns a task's `assignee` string into either a branded agent logo or a human fallback avatar.
 - **`useDragAutoScroll.ts`** · 76 lines — Scrolls a column's card list while a task is dragged near the list's top or bottom edge (speeds and filter: src/lib/drag-autoscroll.ts).
 - **`useRubberBand.ts`** · 114 lines — Rubber band at the ends of a horizontal scroll container and a reliable settle on a whole column (math: src/lib/rubber-band.ts).
-- **`useTaskAttachments.ts`** · 178 lines — Files and browser links dropped anywhere on the open task are attached (src/lib/attachments.ts).
+- **`useTaskAttachments.ts`** · 184 lines — Files and browser links dropped anywhere on the open task are attached (src/lib/attachments.ts).
 
 ## `src/components/agent/`
 
@@ -432,7 +434,7 @@ source to edit instead.
 - **`plain-text-sync.ts`** · 26 lines — The "Pure text" setting (config.ui.textEditor = 'plain') edits the task texts in a plain text field.
 - **`pricing.ts`** · 107 lines — Fixed list prices in US dollars per million tokens, as on Anthropic's price list on 2026-12-21.
 - **`project-hash.ts`** · 172 lines — One canonical identity for "this project" across every piece of user-local state kandown keeps outside the repository: extension state under `~/.kandown/project-state/<hash>/` and the chat session index (t308) under…
-- **`project-link.ts`** · 22 lines — What the daemon tells the browser about a project file that the ticket can open, and which program the link names.
+- **`project-link.ts`** · 24 lines — What the daemon tells the browser about a project file that the ticket can open, and which program the link names.
 - **`property-picker.ts`** · 34 lines — Clicking "+ Category" / "+ Element" (or the current value) opens a list: a text field on top, the existing values of the board below.
 - **`quick-add-parser.ts`** · 94 lines — Parses inline metadata annotations in task title strings: - `p1` / `p2` / `p3` / `p4` → priority (`P1`, `P2`, `P3`, `P4`) - `#tag` → tags array (`['tag']`) - `@assignee` → assignee string (`'assignee'`) - `due:friday` / `due:today` /…
 - **`rank.ts`** · 185 lines — Every task carries a `rank` string.
@@ -601,6 +603,6 @@ source to edit instead.
 
 ## Coverage
 
-463 of 463 eligible files carry an `@description` header.
+465 of 465 eligible files carry an `@description` header.
 
 Every eligible file is documented. `scripts/build-codemap.js --check` keeps it that way.
