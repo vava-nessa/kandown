@@ -485,6 +485,12 @@
       "summary": "Real board files and real git in a temp folder; Claude Code is replaced by a function that prints stream-json lines and writes a session log."
     },
     {
+      "path": "src/cli/lib/__tests__/ki-live-cost-t151.spec.ts",
+      "lines": 49,
+      "title": "Numbers of a live run for the board (t151)",
+      "summary": "While a run is on, the daemon reads its share from the session log; the ticket file stays untouched."
+    },
+    {
       "path": "src/cli/lib/__tests__/ki-live-t129.spec.ts",
       "lines": 46,
       "title": "Live KI runs of a project (t129)",
@@ -1475,10 +1481,10 @@
     },
     {
       "path": "src/cli/lib/ki/board.ts",
-      "lines": 202,
+      "lines": 210,
       "title": "Board (building block 7 of `kandown ki`, t107): the only place of the script that writes into a ticket",
       "summary": "Reads the tickets and writes what the script itself is responsible for: the assignee (\"KI\"/\"Human\"/\"Money\"), the session row with its note (numbers from the Claude Code log, t102) and the column, only in the script's own cases (table in…",
-      "exports": "RunKey, Board, rewriteTicketText"
+      "exports": "RunKey, rowOfRun, Board, rewriteTicketText"
     },
     {
       "path": "src/cli/lib/ki/checks.ts",
@@ -1523,7 +1529,7 @@
     },
     {
       "path": "src/cli/lib/ki/live.ts",
-      "lines": 65,
+      "lines": 109,
       "title": "Live KI runs of a project (t129)",
       "summary": "Answers the board's question \"is the session marked „läuft“ really running?\".",
       "functions": [
@@ -1532,7 +1538,7 @@
           "summary": null
         },
         {
-          "name": "readKiLive: script and tickets with a living process",
+          "name": "readKiLive: script and tickets with a living process, and the numbers of their runs",
           "summary": null
         }
       ],
@@ -2859,7 +2865,7 @@
     },
     {
       "path": "src/components/SessionsSection.tsx",
-      "lines": 221,
+      "lines": 227,
       "title": "Sessions of the open task (t102, t107)",
       "summary": "The section between attachments and report: one row per run of a KI session (oldest first, t107 Q.38 B), all twelve columns side by side (t102 Q.11 B), and a sum row.",
       "functions": [
@@ -2990,7 +2996,7 @@
     },
     {
       "path": "src/components/TaskCounts.tsx",
-      "lines": 101,
+      "lines": 131,
       "title": "The two counts and the € amount of a ticket (t126)",
       "summary": "DODs and questions are counted apart everywhere a ticket shows a number, on cards and list rows each with its own bar.",
       "functions": [
@@ -2999,7 +3005,7 @@
           "summary": null
         },
         {
-          "name": "EurBadge: used € / limit, red from the limit on",
+          "name": "EurBar: bar and used € / limit, the numbers red from the limit on",
           "summary": null
         },
         {
@@ -3011,7 +3017,7 @@
           "summary": null
         }
       ],
-      "exports": "showsEur, EurBadge, CountBars, ChecklistCounts"
+      "exports": "showsEur, EurBar, CountBars, ChecklistCounts"
     },
     {
       "path": "src/components/TaskExtensionSurface.tsx",
@@ -4272,6 +4278,12 @@
       "summary": "Locks canonical defaults, legacy instruction density migration, malformed input handling, semantic column lookup, and optional agent config preservation into one suite shared by browser and CLI adapters."
     },
     {
+      "path": "src/lib/__tests__/cost-bar-t151.spec.ts",
+      "lines": 99,
+      "title": "Budget bar of a ticket and its live numbers (t151)",
+      "summary": "The three points the user has set, the mixing in between, the rounding on card and open ticket, and the row of a live run."
+    },
+    {
       "path": "src/lib/__tests__/demoBackend.spec.ts",
       "lines": 72,
       "title": "Website demo move endpoint tests",
@@ -5033,6 +5045,19 @@
         }
       ],
       "exports": "confirmRemove"
+    },
+    {
+      "path": "src/lib/cost-bar.ts",
+      "lines": 50,
+      "title": "Length, filling and colour of the budget bar of a ticket (t151)",
+      "summary": "Three things in one bar: - its length is the budget, so a big ticket has a long bar and a small one a short bar; - its filling is the used share of that budget; - the colour of the filling goes from yellow (nothing used) to the colour…",
+      "functions": [
+        {
+          "name": "costBar: length, filling and colour for used € and budget",
+          "summary": null
+        }
+      ],
+      "exports": "CostBar, costBar"
     },
     {
       "path": "src/lib/demoBackend.ts",
@@ -5857,7 +5882,7 @@
     },
     {
       "path": "src/lib/ki-live.ts",
-      "lines": 75,
+      "lines": 100,
       "title": "Does the KI session of a card really run? (t129)",
       "summary": "Browser side of GET /api/agent/ki-live.",
       "functions": [
@@ -5870,6 +5895,14 @@
           "summary": null
         },
         {
+          "name": "withLiveRow: sessions of a ticket with the numbers of its live run (pure)",
+          "summary": null
+        },
+        {
+          "name": "useLiveSessions: the same as a hook, for card, list row and open ticket",
+          "summary": null
+        },
+        {
           "name": "watchKiLive: registers a card, starts and stops the polling",
           "summary": null
         },
@@ -5878,7 +5911,7 @@
           "summary": null
         }
       ],
-      "exports": "KiLiveState, isKiLivePayload, isRunAlive, watchKiLive, useKiLive, KI_LIVE_POLL_MS"
+      "exports": "KiLiveState, isKiLivePayload, isRunAlive, withLiveRow, useLiveSessions, watchKiLive, useKiLive, KI_LIVE_POLL_MS"
     },
     {
       "path": "src/lib/live-run.ts",

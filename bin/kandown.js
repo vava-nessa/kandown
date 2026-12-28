@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.90";
+    KANDOWN_VERSION = "0.59.91";
   }
 });
 
@@ -8506,7 +8506,7 @@ import { join as join41 } from "path";
 
 // src/cli/lib/server.ts
 import { createServer } from "http";
-import { existsSync as existsSync32, readFileSync as readFileSync31, copyFileSync as copyFileSync3, unlinkSync as unlinkSync9, mkdirSync as mkdirSync18, statSync as statSync11, createReadStream as createReadStream4 } from "fs";
+import { existsSync as existsSync32, readFileSync as readFileSync32, copyFileSync as copyFileSync3, unlinkSync as unlinkSync9, mkdirSync as mkdirSync18, statSync as statSync13, createReadStream as createReadStream4 } from "fs";
 import { basename as basename14, join as join40 } from "path";
 import { execFile as execFile3, spawn as spawn10 } from "child_process";
 import { promisify as promisify3 } from "util";
@@ -11153,13 +11153,13 @@ import { createReadStream as createReadStream3, readFileSync as readFileSync25, 
 import { createHash as createHash3 } from "crypto";
 import { basename as basename12, join as join31 } from "path";
 
-// node_modules/.pnpm/chokidar@4.0.3/node_modules/chokidar/esm/index.js
+// node_modules/chokidar/esm/index.js
 import { stat as statcb } from "fs";
 import { stat as stat3, readdir as readdir2 } from "fs/promises";
 import { EventEmitter as EventEmitter2 } from "events";
 import * as sysPath2 from "path";
 
-// node_modules/.pnpm/readdirp@4.1.2/node_modules/readdirp/esm/index.js
+// node_modules/readdirp/esm/index.js
 import { stat, lstat, readdir, realpath } from "fs/promises";
 import { Readable } from "stream";
 import { resolve as presolve, relative as prelative, join as pjoin, sep as psep } from "path";
@@ -11378,7 +11378,7 @@ function readdirp(root, options = {}) {
   return new ReaddirpStream(options);
 }
 
-// node_modules/.pnpm/chokidar@4.0.3/node_modules/chokidar/esm/handler.js
+// node_modules/chokidar/esm/handler.js
 import { watchFile, unwatchFile, watch as fs_watch } from "fs";
 import { open, stat as stat2, lstat as lstat2, realpath as fsrealpath } from "fs/promises";
 import * as sysPath from "path";
@@ -12134,7 +12134,7 @@ var NodeFsHandler = class {
   }
 };
 
-// node_modules/.pnpm/chokidar@4.0.3/node_modules/chokidar/esm/index.js
+// node_modules/chokidar/esm/index.js
 var SLASH = "/";
 var SLASH_SLASH = "//";
 var ONE_DOT = ".";
@@ -14300,12 +14300,256 @@ function getRunnerRegistry(kandownDir) {
 }
 
 // src/cli/lib/ki/live.ts
+init_sessions();
+init_cli_shared();
+init_config2();
 import { spawnSync as spawnSync3 } from "child_process";
+import { statSync as statSync12 } from "fs";
 import { resolve as resolve14 } from "path";
+
+// src/cli/lib/ki/board.ts
+init_comments();
+init_config();
+import { readFileSync as readFileSync30, statSync as statSync11 } from "fs";
+init_done_date();
+init_dependencies();
+init_elements();
+init_ki_limit();
+init_sessions();
+init_serializer();
+init_task_meta();
+init_atomic_write();
+init_board_reader();
+init_cli_shared();
+init_config2();
+
+// src/cli/lib/ki/states.ts
+init_ki_limit();
+init_sessions();
+var NOTES = {
+  running: SESSION_RUNNING_NOTE,
+  aborted: "abgebrochen",
+  questions: "beendet: R\xFCckfragen \u2192 Todo",
+  review: "beendet: fertig \u2192 Review",
+  notMerged: "beendet: nicht zusammengef\xFChrt \u2192 Todo",
+  // 📖 t143: both notes of a Backlog check start the same way, see isBacklogCheckNote.
+  checked: "beendet: gepr\xFCft",
+  checkedQuestions: "beendet: gepr\xFCft, R\xFCckfragen \u2192 Todo",
+  limit: LIMIT_NOTE,
+  noMove: "beendet: ohne Spaltenwechsel",
+  vmCrashed: `${SESSION_PAUSED_PREFIX}: VM abgest\xFCrzt`,
+  vmInUse: `${SESSION_PAUSED_PREFIX}: VM in Benutzung`
+};
+function isBacklogCheckNote(note) {
+  return (note ?? "").startsWith(NOTES.checked);
+}
+function modeMismatchNote(expected, actual) {
+  return `abgebrochen: Modus \u201E${expected}\u201C nicht \xFCbernommen (Claude Code meldet \u201E${actual}\u201C)`;
+}
+function vmBusyNote(holder) {
+  return `${SESSION_PAUSED_PREFIX}: VM belegt (${holder})`;
+}
+var FALLBACK_PAUSE_MINUTES = 30;
+function pausedNote(until) {
+  return until ? `${SESSION_PAUSED_PREFIX}: Nutzungslimit bis ${hhmm(until)}` : `${SESSION_PAUSED_PREFIX}: Nutzungslimit`;
+}
+var STATES = {
+  questions: { assignee: "Human", toReady: "never", again: "byChoice", colour: "green" },
+  review: { assignee: "Human", toReady: "never", again: "byChoice", colour: "green" },
+  moved: { assignee: "Human", toReady: "never", again: "byChoice", colour: "green" },
+  noMove: { assignee: "Human", toReady: "fromActive", again: "byChoice", colour: "green" },
+  // 📖 t143 Q.4 B: checked without a finding, it stays in the Backlog.
+  checked: { assignee: "Human", toReady: "never", again: "byChoice", colour: "green" },
+  limit: { assignee: "Money", toReady: "always", again: "byChoice", colour: "green" },
+  // 📖 t127 Q.2: a finished ticket stays in Review; the selection takes it again once its limit is raised.
+  limitReview: { assignee: "Money", toReady: "never", again: "byChoice", colour: "green" },
+  error: { assignee: "Human", toReady: "never", again: "afterRestart", colour: "green" },
+  paused: { assignee: null, toReady: "never", again: "afterWait", colour: "yellow" },
+  aborted: { assignee: null, toReady: "never", again: "afterPoll", colour: "yellow" },
+  vmBusy: { assignee: null, toReady: "never", again: "afterVmFree", colour: "yellow" },
+  vmCrashed: { assignee: null, toReady: "never", again: "afterPoll", colour: "yellow" },
+  vmInUse: { assignee: null, toReady: "never", again: "afterPoll", colour: "yellow" }
+};
+function endState(end, statusBefore, statusAfter, roleOf, now2) {
+  if (end.modeMismatch) return { kind: "error", note: modeMismatchNote(end.modeMismatch.expected, end.modeMismatch.actual) };
+  if (end.limitStop) return { kind: "limit", note: NOTES.limit };
+  if (end.vm?.kind === "crashed") return { kind: "vmCrashed", note: NOTES.vmCrashed };
+  const failed = end.resultError || end.code !== 0;
+  if (failed && end.usageLimit) {
+    const until = end.usageLimit.until;
+    const waitUntil = until ?? new Date(now2.getTime() + FALLBACK_PAUSE_MINUTES * 6e4);
+    return { kind: "paused", note: pausedNote(until), waitUntil };
+  }
+  const sameColumn = statusAfter.toLowerCase() === statusBefore.toLowerCase();
+  if (end.vm?.kind === "busy" && sameColumn) return { kind: "vmBusy", note: vmBusyNote(end.vm.holder), holder: end.vm.holder };
+  if (end.vm?.kind === "inUse" && sameColumn) return { kind: "vmInUse", note: NOTES.vmInUse };
+  if (failed) return { kind: "aborted", note: NOTES.aborted };
+  if (sameColumn) return { kind: "noMove", note: NOTES.noMove };
+  const role = roleOf(statusAfter);
+  if (role === "ready") return { kind: "questions", note: NOTES.questions };
+  if (role === "review") return { kind: "review", note: NOTES.review };
+  return { kind: "moved", note: `beendet: \u2192 ${statusAfter}` };
+}
+
+// src/cli/lib/ki/board.ts
+function rowOfRun(whole, rows, key, eurPerUsd) {
+  const share = runShare(whole, rows.filter((r) => r.id === key.id && !isSameRun(r, key)), eurPerUsd);
+  if (!key.run) return share;
+  return { ...share, run: key.run, last: share.last > key.run ? share.last : key.run };
+}
+function rewriteTicketText(path, change) {
+  const text = readFileSync30(path, "utf8");
+  const next = change(text);
+  if (next === text) return false;
+  atomicWriteFileSync(path, next);
+  return true;
+}
+var Board = class {
+  constructor(kandownDir, claudeProjectsDir, deps) {
+    this.kandownDir = kandownDir;
+    this.claudeProjectsDir = claudeProjectsDir;
+    this.deps = deps;
+  }
+  kandownDir;
+  claudeProjectsDir;
+  deps;
+  config() {
+    return loadConfig(this.kandownDir);
+  }
+  roleOf(column) {
+    return resolveColumnRole(this.config(), column);
+  }
+  readTasks() {
+    const config = this.config();
+    const out = [];
+    for (const id of listTaskIds(this.kandownDir)) {
+      try {
+        const t = readTask(this.kandownDir, id, config.board.columns[0]);
+        const fm = t.frontmatter;
+        out.push({
+          id,
+          status: fm.status || config.board.columns[0] || "Backlog",
+          rank: typeof fm.rank === "string" ? fm.rank : void 0,
+          assignee: typeof fm.assignee === "string" ? fm.assignee : void 0,
+          archived: fm.archived === true,
+          elements: taskElements(fm.element),
+          dependsOn: normalizeDeps({ id, depends_on: fm.depends_on }, id),
+          sessions: typeof fm.sessions === "string" ? fm.sessions : void 0,
+          eurLimit: parseEurLimit(fm.eur_limit),
+          model: typeof fm.model === "string" && fm.model.trim() ? fm.model.trim() : void 0,
+          effort: parseEffort(fm.effort),
+          checklist: checklistState(t.body),
+          created: typeof fm.created === "string" ? fm.created.trim() : void 0,
+          changedAt: this.changedAt(id, fm),
+          backlogChecked: typeof fm.backlog_checked === "string" && fm.backlog_checked.trim() !== ""
+        });
+      } catch {
+      }
+    }
+    return out;
+  }
+  /** 📖 t143: the file's own time counts too, an editor outside the board does not write `updated`. */
+  changedAt(id, fm) {
+    const path = findTaskPath(this.kandownDir, id);
+    return Math.max(taskTimestamp(fm) ?? 0, path ? statSync11(path).mtimeMs : 0);
+  }
+  /** t143: the Backlog check has looked at the ticket; it is not taken for a check again. */
+  async markBacklogChecked(id) {
+    await this.changeTask(id, (fm) => {
+      fm.backlog_checked = this.deps.now().toISOString();
+    });
+  }
+  readTask(id) {
+    return this.readTasks().find((t) => t.id === id);
+  }
+  /** Read, change and write the frontmatter of one ticket; retried, the board may write at the same moment. */
+  async changeTask(id, change) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const file = readTaskFile(this.kandownDir, id);
+        if (!file) return false;
+        const fm = { ...file.frontmatter, id };
+        change(fm);
+        atomicWriteFileSync(file.path, serializeTaskFile(stampUpdated(withDoneDate(fm, fm.status, this.config())), file.body));
+        return true;
+      } catch (e) {
+        this.deps.log(`${id}: Schreiben ins Ticket fehlgeschlagen (${e.message}), neuer Versuch`);
+        await this.deps.sleep(1e3);
+      }
+    }
+    return false;
+  }
+  async writeSession(id, record, assignee) {
+    await this.changeTask(id, (fm) => {
+      fm.sessions = upsertSession(fm.sessions, record);
+      if (assignee) fm.assignee = assignee;
+    });
+  }
+  /**
+   * The row of a run with fresh numbers: the session's log minus the rows of its
+   * earlier runs (Q.38 B). Without a log the old row, or an empty one.
+   */
+  sessionRecord(ticket, key, note) {
+    const rows = parseSessions(this.readTask(ticket)?.sessions);
+    const eurPerUsd = this.config().agent?.eurPerUsd;
+    const whole = readSessionRecord(this.claudeProjectsDir, key.id, { eurPerUsd, source: "claude-code", note });
+    if (!whole) return { ...rows.find((r) => isSameRun(r, key)) ?? this.emptyRow(key), note };
+    return rowOfRun(whole, rows, key, eurPerUsd);
+  }
+  emptyRow(key) {
+    return { ...key, last: this.deps.now().toISOString(), input: 0, cacheWrite: 0, cacheRead: 0, output: 0, source: "claude-code" };
+  }
+  /** State "läuft": assignee KI, a new row for this run with the note. */
+  async markRunning(id, key) {
+    await this.writeSession(id, { ...this.emptyRow(key), note: NOTES.running }, ASSIGNEE_KI);
+  }
+  /** Only the note of a run's row changes (usage-limit pause during a run); numbers from the log. */
+  async noteSession(id, key, note) {
+    await this.writeSession(id, this.sessionRecord(id, key, note));
+  }
+  /**
+   * Claude Code goes on under its own session id: the rows of the planned id
+   * belong to the new one. A row the new id already has for the same run stays.
+   */
+  async renameSession(id, from, to) {
+    await this.changeTask(id, (fm) => {
+      const rows = parseSessions(fm.sessions);
+      fm.sessions = serializeSessions(rows.filter((r) => r.id !== from || !rows.some((other) => isSameRun(other, { id: to, run: r.run }))).map((r) => r.id === from ? { ...r, id: to } : r));
+    });
+  }
+  /**
+   * t107 Q.34: a comment on the ticket (t149: before, a line in its report).
+   * Used when the AI stopped without moving the ticket, so the user sees why.
+   */
+  async addComment(id, text) {
+    await this.changeTask(id, (fm) => {
+      fm.comments = serializeComments([...parseComments(fm.comments), newComment(COMMENT_KI, text, this.deps.now())]);
+    });
+  }
+  /**
+   * Writes a state of the table (states.ts): the session row with the note,
+   * the assignee and, in the script's own cases, the move to Todo.
+   * `row` null = no session row (the ticket has none yet): only the assignee.
+   */
+  async applyState(id, outcome, row, fromActiveColumn) {
+    const rule = STATES[outcome.kind];
+    const names = { KI: ASSIGNEE_KI, Human: ASSIGNEE_HUMAN, Money: ASSIGNEE_MONEY };
+    const assignee = rule.assignee ? names[rule.assignee] : void 0;
+    if (row) await this.writeSession(id, { ...row, note: outcome.note }, assignee);
+    else if (assignee) await this.changeTask(id, (fm) => {
+      fm.assignee = assignee;
+    });
+    const move = rule.toReady === "always" || rule.toReady === "fromActive" && fromActiveColumn;
+    if (move) {
+      const ready = resolveColumnNameByRole(this.config(), "ready");
+      if (ready) moveTaskToColumnDetailed(this.kandownDir, id, ready);
+    }
+  }
+};
 
 // src/cli/lib/ki/instance.ts
 init_atomic_write();
-import { existsSync as existsSync31, mkdirSync as mkdirSync17, readFileSync as readFileSync30, rmSync as rmSync5, writeFileSync as writeFileSync12 } from "fs";
+import { existsSync as existsSync31, mkdirSync as mkdirSync17, readFileSync as readFileSync31, rmSync as rmSync5, writeFileSync as writeFileSync12 } from "fs";
 import { join as join39 } from "path";
 var Instance = class {
   constructor(stateDir, projectRoot, deps) {
@@ -14316,7 +14560,7 @@ var Instance = class {
   path;
   read() {
     try {
-      const parsed = JSON.parse(readFileSync30(this.path, "utf8"));
+      const parsed = JSON.parse(readFileSync31(this.path, "utf8"));
       return typeof parsed.pid === "number" ? parsed : null;
     } catch {
       return null;
@@ -14386,6 +14630,17 @@ function describeInstance(other, requestedMode = other.mode) {
 }
 
 // src/cli/lib/ki/live.ts
+var logs = /* @__PURE__ */ new Map();
+function sessionNumbers(claudeProjectsDir, sessionId, eurPerUsd) {
+  const { main: main2, subagents } = findSessionLogFiles(claudeProjectsDir, sessionId);
+  if (!main2) return null;
+  const stamp = [String(eurPerUsd), ...[main2, ...subagents].map((file) => `${file} ${statSync12(file).size}`)].join("\n");
+  const known = logs.get(sessionId);
+  if (known?.stamp === stamp) return known.record;
+  const record = readSessionRecord(claudeProjectsDir, sessionId, { eurPerUsd, source: "claude-code", note: NOTES.running });
+  logs.set(sessionId, { stamp, record });
+  return record;
+}
 function processCommands(pids) {
   const commands = /* @__PURE__ */ new Map();
   const valid = pids.filter((pid) => Number.isInteger(pid) && pid > 0);
@@ -14408,9 +14663,25 @@ function readKiLive(kandownDir, commandsOf = processCommands, settings = loadKiS
     sleep: () => Promise.resolve()
   }).read();
   const commands = commandsOf([...runs.map((r) => r.pid), ...script ? [script.pid] : []]);
+  const alive = runs.filter((r) => /claude/i.test(commands.get(r.pid) ?? ""));
+  const rows = {};
+  if (alive.length) {
+    const eurPerUsd = loadConfig(kandownDir).agent?.eurPerUsd;
+    for (const id of logs.keys()) if (!alive.some((r) => r.sessionId === id)) logs.delete(id);
+    for (const r of alive) {
+      try {
+        const whole = sessionNumbers(settings.claudeProjectsDir, r.sessionId, eurPerUsd);
+        if (!whole) continue;
+        const written = parseSessions(readTaskFile(kandownDir, r.ticket)?.frontmatter.sessions);
+        rows[r.ticket] = rowOfRun(whole, written, { id: r.sessionId, run: r.started }, eurPerUsd);
+      } catch {
+      }
+    }
+  }
   return {
     script: !!script && /\bki\b/.test(commands.get(script.pid) ?? ""),
-    tickets: runs.filter((r) => /claude/i.test(commands.get(r.pid) ?? "")).map((r) => r.ticket)
+    tickets: alive.map((r) => r.ticket),
+    rows
   };
 }
 
@@ -14667,7 +14938,7 @@ function buildMentionSections(kandownDir, mentionedTaskIds) {
     const taskPath = findTaskPath(kandownDir, id);
     if (!taskPath) continue;
     try {
-      const content = readFileSync31(taskPath, "utf8");
+      const content = readFileSync32(taskPath, "utf8");
       const title2 = parseTaskFile(content).frontmatter.title || `Task ${id}`;
       sections += `## Task ${id}: ${title2}
 
@@ -14818,8 +15089,8 @@ function syncProjectKandownHtml(kandownDir) {
       copyFileSync3(distHtml, projectHtml);
       return true;
     }
-    const currentContent = readFileSync31(projectHtml, "utf8");
-    const newContent = readFileSync31(distHtml, "utf8");
+    const currentContent = readFileSync32(projectHtml, "utf8");
+    const newContent = readFileSync32(distHtml, "utf8");
     if (currentContent !== newContent) {
       atomicWriteFileSync(projectHtml, newContent);
       return true;
@@ -14830,7 +15101,7 @@ function syncProjectKandownHtml(kandownDir) {
 }
 function readDaemonPort(kandownDir) {
   try {
-    const raw = JSON.parse(readFileSync31(join40(kandownDir, "daemon.json"), "utf8"));
+    const raw = JSON.parse(readFileSync32(join40(kandownDir, "daemon.json"), "utf8"));
     return typeof raw.port === "number" && Number.isInteger(raw.port) ? raw.port : null;
   } catch {
     return null;
@@ -14900,7 +15171,7 @@ async function handleApi(req, res, url, kandownDir) {
       branch = null;
     }
     try {
-      worktree = statSync11(join40(projectRoot, ".git")).isFile();
+      worktree = statSync13(join40(projectRoot, ".git")).isFile();
     } catch {
       worktree = false;
     }
@@ -14985,7 +15256,7 @@ async function handleApi(req, res, url, kandownDir) {
     if (method === "GET") {
       const tasksDir = getTasksDir(kandownDir);
       const boardPath = join40(tasksDir, "board.md");
-      const text = existsSync32(boardPath) ? readFileSync31(boardPath, "utf8") : "";
+      const text = existsSync32(boardPath) ? readFileSync32(boardPath, "utf8") : "";
       return writeText(res, 200, text);
     }
     if (method === "PUT") {
@@ -15038,7 +15309,7 @@ async function handleApi(req, res, url, kandownDir) {
   }
   if (path === "/api/instructions") {
     const instructionsPath = join40(kandownDir, "kandown_work.md");
-    if (method === "GET") return writeText(res, 200, existsSync32(instructionsPath) ? readFileSync31(instructionsPath, "utf8") : "");
+    if (method === "GET") return writeText(res, 200, existsSync32(instructionsPath) ? readFileSync32(instructionsPath, "utf8") : "");
     if (method === "PUT") {
       try {
         atomicWriteFileSync(instructionsPath, await readRequestBody(req));
@@ -15516,7 +15787,7 @@ ${body.message}` : body.message;
       if (!/^[a-zA-Z0-9._\/-]+$/.test(rel) || rel.includes("..")) return writeText(res, 400, "Bad path");
       const file = join40(ext.dir, rel);
       if (!existsSync32(file)) return writeText(res, 404, "File not found");
-      return writeText(res, 200, readFileSync31(file, "utf8"));
+      return writeText(res, 200, readFileSync32(file, "utf8"));
     }
   }
   if (path === "/api/extensions/registry" && method === "GET") {
@@ -15637,7 +15908,7 @@ ${body.message}` : body.message;
     if (!hookUrl) {
       return writeJson(res, 400, { ok: false, error: "No agent hook is configured on this daemon (KANDOWN_AGENT_HOOK_URL is not set)." });
     }
-    const content = readFileSync31(taskPath, "utf8");
+    const content = readFileSync32(taskPath, "utf8");
     const parsed = parseTaskFile(content);
     const fm = parsed.frontmatter;
     const payload = {
@@ -15726,7 +15997,7 @@ ${body.message}` : body.message;
     if (!file) return writeText(res, 404, "Attachment not found");
     res.writeHead(200, {
       "Content-Type": contentTypeFor(name),
-      "Content-Length": statSync11(file).size,
+      "Content-Length": statSync13(file).size,
       "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(name)}`,
       // 📖 No scripts from attachments (HTML/SVG) with the board's rights.
       "Content-Security-Policy": "sandbox",
@@ -15827,7 +16098,7 @@ ${body.message}` : body.message;
     if (method === "GET") {
       const taskPath = findTaskPath(kandownDir, taskId);
       if (!taskPath) return writeText(res, 404, "Task not found");
-      return writeText(res, 200, readFileSync31(taskPath, "utf8"));
+      return writeText(res, 200, readFileSync32(taskPath, "utf8"));
     }
     if (method === "PUT") {
       try {
@@ -15840,7 +16111,7 @@ ${body.message}` : body.message;
           if (currentPath && existsSync32(currentPath)) {
             let currentContent = "";
             try {
-              currentContent = readFileSync31(currentPath, "utf8");
+              currentContent = readFileSync32(currentPath, "utf8");
             } catch (readError) {
               return writeJson(res, 500, {
                 error: `Failed to read current task before write: ${readError instanceof Error ? readError.message : String(readError)}`
@@ -15890,7 +16161,7 @@ function serveApp(res, kandownDir) {
   syncProjectKandownHtml(kandownDir);
   const htmlPath = join40(kandownDir, "kandown.html");
   if (existsSync32(htmlPath)) {
-    const html = readFileSync31(htmlPath, "utf8");
+    const html = readFileSync32(htmlPath, "utf8");
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
     res.end(injectServerRoot(html, kandownDir));
   } else {
@@ -16463,7 +16734,7 @@ var StatusLine = class {
 
 // src/cli/lib/ki/backup.ts
 import { spawn as spawn11, spawnSync as spawnSync4 } from "child_process";
-import { existsSync as existsSync34, mkdirSync as mkdirSync19, mkdtempSync, readFileSync as readFileSync32, rmSync as rmSync6, writeFileSync as writeFileSync13 } from "fs";
+import { existsSync as existsSync34, mkdirSync as mkdirSync19, mkdtempSync, readFileSync as readFileSync33, rmSync as rmSync6, writeFileSync as writeFileSync13 } from "fs";
 import { homedir as homedir17, tmpdir as tmpdir2 } from "os";
 import { basename as basename15, join as join43 } from "path";
 var BACKUP_MESSAGE = "updating organisational tickets and todos by ki-kandown-skript";
@@ -16527,7 +16798,7 @@ var DailyBackup = class {
   lastProblem = "";
   last() {
     try {
-      const at = new Date(JSON.parse(readFileSync32(this.stateFile, "utf8")).last);
+      const at = new Date(JSON.parse(readFileSync33(this.stateFile, "utf8")).last);
       return Number.isNaN(at.getTime()) ? null : at;
     } catch {
       return null;
@@ -16660,243 +16931,6 @@ var DailyBackup = class {
       this.deps.log(`Tickets gesichert: ${count} ${count === 1 ? "Datei" : "Dateien"}, Commit ${commit.slice(0, 7)} auf ${this.branch}, hochgeladen`);
     } finally {
       rmSync6(dir, { recursive: true, force: true });
-    }
-  }
-};
-
-// src/cli/lib/ki/board.ts
-init_comments();
-init_config();
-import { readFileSync as readFileSync33, statSync as statSync12 } from "fs";
-init_done_date();
-init_dependencies();
-init_elements();
-init_ki_limit();
-init_sessions();
-init_serializer();
-init_task_meta();
-init_atomic_write();
-init_board_reader();
-init_cli_shared();
-init_config2();
-
-// src/cli/lib/ki/states.ts
-init_ki_limit();
-init_sessions();
-var NOTES = {
-  running: SESSION_RUNNING_NOTE,
-  aborted: "abgebrochen",
-  questions: "beendet: R\xFCckfragen \u2192 Todo",
-  review: "beendet: fertig \u2192 Review",
-  notMerged: "beendet: nicht zusammengef\xFChrt \u2192 Todo",
-  // 📖 t143: both notes of a Backlog check start the same way, see isBacklogCheckNote.
-  checked: "beendet: gepr\xFCft",
-  checkedQuestions: "beendet: gepr\xFCft, R\xFCckfragen \u2192 Todo",
-  limit: LIMIT_NOTE,
-  noMove: "beendet: ohne Spaltenwechsel",
-  vmCrashed: `${SESSION_PAUSED_PREFIX}: VM abgest\xFCrzt`,
-  vmInUse: `${SESSION_PAUSED_PREFIX}: VM in Benutzung`
-};
-function isBacklogCheckNote(note) {
-  return (note ?? "").startsWith(NOTES.checked);
-}
-function modeMismatchNote(expected, actual) {
-  return `abgebrochen: Modus \u201E${expected}\u201C nicht \xFCbernommen (Claude Code meldet \u201E${actual}\u201C)`;
-}
-function vmBusyNote(holder) {
-  return `${SESSION_PAUSED_PREFIX}: VM belegt (${holder})`;
-}
-var FALLBACK_PAUSE_MINUTES = 30;
-function pausedNote(until) {
-  return until ? `${SESSION_PAUSED_PREFIX}: Nutzungslimit bis ${hhmm(until)}` : `${SESSION_PAUSED_PREFIX}: Nutzungslimit`;
-}
-var STATES = {
-  questions: { assignee: "Human", toReady: "never", again: "byChoice", colour: "green" },
-  review: { assignee: "Human", toReady: "never", again: "byChoice", colour: "green" },
-  moved: { assignee: "Human", toReady: "never", again: "byChoice", colour: "green" },
-  noMove: { assignee: "Human", toReady: "fromActive", again: "byChoice", colour: "green" },
-  // 📖 t143 Q.4 B: checked without a finding, it stays in the Backlog.
-  checked: { assignee: "Human", toReady: "never", again: "byChoice", colour: "green" },
-  limit: { assignee: "Money", toReady: "always", again: "byChoice", colour: "green" },
-  // 📖 t127 Q.2: a finished ticket stays in Review; the selection takes it again once its limit is raised.
-  limitReview: { assignee: "Money", toReady: "never", again: "byChoice", colour: "green" },
-  error: { assignee: "Human", toReady: "never", again: "afterRestart", colour: "green" },
-  paused: { assignee: null, toReady: "never", again: "afterWait", colour: "yellow" },
-  aborted: { assignee: null, toReady: "never", again: "afterPoll", colour: "yellow" },
-  vmBusy: { assignee: null, toReady: "never", again: "afterVmFree", colour: "yellow" },
-  vmCrashed: { assignee: null, toReady: "never", again: "afterPoll", colour: "yellow" },
-  vmInUse: { assignee: null, toReady: "never", again: "afterPoll", colour: "yellow" }
-};
-function endState(end, statusBefore, statusAfter, roleOf, now2) {
-  if (end.modeMismatch) return { kind: "error", note: modeMismatchNote(end.modeMismatch.expected, end.modeMismatch.actual) };
-  if (end.limitStop) return { kind: "limit", note: NOTES.limit };
-  if (end.vm?.kind === "crashed") return { kind: "vmCrashed", note: NOTES.vmCrashed };
-  const failed = end.resultError || end.code !== 0;
-  if (failed && end.usageLimit) {
-    const until = end.usageLimit.until;
-    const waitUntil = until ?? new Date(now2.getTime() + FALLBACK_PAUSE_MINUTES * 6e4);
-    return { kind: "paused", note: pausedNote(until), waitUntil };
-  }
-  const sameColumn = statusAfter.toLowerCase() === statusBefore.toLowerCase();
-  if (end.vm?.kind === "busy" && sameColumn) return { kind: "vmBusy", note: vmBusyNote(end.vm.holder), holder: end.vm.holder };
-  if (end.vm?.kind === "inUse" && sameColumn) return { kind: "vmInUse", note: NOTES.vmInUse };
-  if (failed) return { kind: "aborted", note: NOTES.aborted };
-  if (sameColumn) return { kind: "noMove", note: NOTES.noMove };
-  const role = roleOf(statusAfter);
-  if (role === "ready") return { kind: "questions", note: NOTES.questions };
-  if (role === "review") return { kind: "review", note: NOTES.review };
-  return { kind: "moved", note: `beendet: \u2192 ${statusAfter}` };
-}
-
-// src/cli/lib/ki/board.ts
-function rewriteTicketText(path, change) {
-  const text = readFileSync33(path, "utf8");
-  const next = change(text);
-  if (next === text) return false;
-  atomicWriteFileSync(path, next);
-  return true;
-}
-var Board = class {
-  constructor(kandownDir, claudeProjectsDir, deps) {
-    this.kandownDir = kandownDir;
-    this.claudeProjectsDir = claudeProjectsDir;
-    this.deps = deps;
-  }
-  kandownDir;
-  claudeProjectsDir;
-  deps;
-  config() {
-    return loadConfig(this.kandownDir);
-  }
-  roleOf(column) {
-    return resolveColumnRole(this.config(), column);
-  }
-  readTasks() {
-    const config = this.config();
-    const out = [];
-    for (const id of listTaskIds(this.kandownDir)) {
-      try {
-        const t = readTask(this.kandownDir, id, config.board.columns[0]);
-        const fm = t.frontmatter;
-        out.push({
-          id,
-          status: fm.status || config.board.columns[0] || "Backlog",
-          rank: typeof fm.rank === "string" ? fm.rank : void 0,
-          assignee: typeof fm.assignee === "string" ? fm.assignee : void 0,
-          archived: fm.archived === true,
-          elements: taskElements(fm.element),
-          dependsOn: normalizeDeps({ id, depends_on: fm.depends_on }, id),
-          sessions: typeof fm.sessions === "string" ? fm.sessions : void 0,
-          eurLimit: parseEurLimit(fm.eur_limit),
-          model: typeof fm.model === "string" && fm.model.trim() ? fm.model.trim() : void 0,
-          effort: parseEffort(fm.effort),
-          checklist: checklistState(t.body),
-          created: typeof fm.created === "string" ? fm.created.trim() : void 0,
-          changedAt: this.changedAt(id, fm),
-          backlogChecked: typeof fm.backlog_checked === "string" && fm.backlog_checked.trim() !== ""
-        });
-      } catch {
-      }
-    }
-    return out;
-  }
-  /** 📖 t143: the file's own time counts too, an editor outside the board does not write `updated`. */
-  changedAt(id, fm) {
-    const path = findTaskPath(this.kandownDir, id);
-    return Math.max(taskTimestamp(fm) ?? 0, path ? statSync12(path).mtimeMs : 0);
-  }
-  /** t143: the Backlog check has looked at the ticket; it is not taken for a check again. */
-  async markBacklogChecked(id) {
-    await this.changeTask(id, (fm) => {
-      fm.backlog_checked = this.deps.now().toISOString();
-    });
-  }
-  readTask(id) {
-    return this.readTasks().find((t) => t.id === id);
-  }
-  /** Read, change and write the frontmatter of one ticket; retried, the board may write at the same moment. */
-  async changeTask(id, change) {
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        const file = readTaskFile(this.kandownDir, id);
-        if (!file) return false;
-        const fm = { ...file.frontmatter, id };
-        change(fm);
-        atomicWriteFileSync(file.path, serializeTaskFile(stampUpdated(withDoneDate(fm, fm.status, this.config())), file.body));
-        return true;
-      } catch (e) {
-        this.deps.log(`${id}: Schreiben ins Ticket fehlgeschlagen (${e.message}), neuer Versuch`);
-        await this.deps.sleep(1e3);
-      }
-    }
-    return false;
-  }
-  async writeSession(id, record, assignee) {
-    await this.changeTask(id, (fm) => {
-      fm.sessions = upsertSession(fm.sessions, record);
-      if (assignee) fm.assignee = assignee;
-    });
-  }
-  /**
-   * The row of a run with fresh numbers: the session's log minus the rows of its
-   * earlier runs (Q.38 B). Without a log the old row, or an empty one.
-   */
-  sessionRecord(ticket, key, note) {
-    const rows = parseSessions(this.readTask(ticket)?.sessions);
-    const eurPerUsd = this.config().agent?.eurPerUsd;
-    const whole = readSessionRecord(this.claudeProjectsDir, key.id, { eurPerUsd, source: "claude-code", note });
-    if (!whole) return { ...rows.find((r) => isSameRun(r, key)) ?? this.emptyRow(key), note };
-    const share = runShare(whole, rows.filter((r) => r.id === key.id && !isSameRun(r, key)), eurPerUsd);
-    if (!key.run) return share;
-    return { ...share, run: key.run, last: share.last > key.run ? share.last : key.run };
-  }
-  emptyRow(key) {
-    return { ...key, last: this.deps.now().toISOString(), input: 0, cacheWrite: 0, cacheRead: 0, output: 0, source: "claude-code" };
-  }
-  /** State "läuft": assignee KI, a new row for this run with the note. */
-  async markRunning(id, key) {
-    await this.writeSession(id, { ...this.emptyRow(key), note: NOTES.running }, ASSIGNEE_KI);
-  }
-  /** Only the note of a run's row changes (usage-limit pause during a run); numbers from the log. */
-  async noteSession(id, key, note) {
-    await this.writeSession(id, this.sessionRecord(id, key, note));
-  }
-  /**
-   * Claude Code goes on under its own session id: the rows of the planned id
-   * belong to the new one. A row the new id already has for the same run stays.
-   */
-  async renameSession(id, from, to) {
-    await this.changeTask(id, (fm) => {
-      const rows = parseSessions(fm.sessions);
-      fm.sessions = serializeSessions(rows.filter((r) => r.id !== from || !rows.some((other) => isSameRun(other, { id: to, run: r.run }))).map((r) => r.id === from ? { ...r, id: to } : r));
-    });
-  }
-  /**
-   * t107 Q.34: a comment on the ticket (t149: before, a line in its report).
-   * Used when the AI stopped without moving the ticket, so the user sees why.
-   */
-  async addComment(id, text) {
-    await this.changeTask(id, (fm) => {
-      fm.comments = serializeComments([...parseComments(fm.comments), newComment(COMMENT_KI, text, this.deps.now())]);
-    });
-  }
-  /**
-   * Writes a state of the table (states.ts): the session row with the note,
-   * the assignee and, in the script's own cases, the move to Todo.
-   * `row` null = no session row (the ticket has none yet): only the assignee.
-   */
-  async applyState(id, outcome, row, fromActiveColumn) {
-    const rule = STATES[outcome.kind];
-    const names = { KI: ASSIGNEE_KI, Human: ASSIGNEE_HUMAN, Money: ASSIGNEE_MONEY };
-    const assignee = rule.assignee ? names[rule.assignee] : void 0;
-    if (row) await this.writeSession(id, { ...row, note: outcome.note }, assignee);
-    else if (assignee) await this.changeTask(id, (fm) => {
-      fm.assignee = assignee;
-    });
-    const move = rule.toReady === "always" || rule.toReady === "fromActive" && fromActiveColumn;
-    if (move) {
-      const ready = resolveColumnNameByRole(this.config(), "ready");
-      if (ready) moveTaskToColumnDetailed(this.kandownDir, id, ready);
     }
   }
 };
@@ -18270,7 +18304,7 @@ async function buildPlugin(dir) {
 }
 
 // src/cli/lib/plugin-check.ts
-import { existsSync as existsSync39, readFileSync as readFileSync37, statSync as statSync13 } from "fs";
+import { existsSync as existsSync39, readFileSync as readFileSync37, statSync as statSync14 } from "fs";
 import { basename as basename18, extname as extname4, join as join47 } from "path";
 init_parser();
 init_serializer();
@@ -18325,7 +18359,7 @@ function newestMtime(paths) {
   let newest = 0;
   for (const path of paths) {
     try {
-      newest = Math.max(newest, statSync13(path).mtimeMs);
+      newest = Math.max(newest, statSync14(path).mtimeMs);
     } catch {
     }
   }
@@ -18383,7 +18417,7 @@ async function checkPlugin(kandownDir, projectDir, id) {
   }
   const tasks = syntheticTasks();
   const writes = [];
-  const logs = [];
+  const logs2 = [];
   const env = {
     projectDir,
     kandownVersion: getCurrentVersion(),
@@ -18395,9 +18429,9 @@ async function checkPlugin(kandownDir, projectDir, id) {
       writes.push({ taskId, key, value });
     },
     log: {
-      info: (message) => logs.push(message),
-      warn: (message) => logs.push(`[warn] ${message}`),
-      error: (message) => logs.push(`[error] ${message}`)
+      info: (message) => logs2.push(message),
+      warn: (message) => logs2.push(`[warn] ${message}`),
+      error: (message) => logs2.push(`[error] ${message}`)
     }
   };
   const host = new ExtensionHost(env);
@@ -18496,7 +18530,7 @@ async function checkPlugin(kandownDir, projectDir, id) {
       if (target.sources.length > 0 || target.stem !== "index") missingBundles.push(`${target.stem}.js`);
       continue;
     }
-    if (target.sources.length > 0 && statSync13(out).mtimeMs < newestMtime(target.sources)) {
+    if (target.sources.length > 0 && statSync14(out).mtimeMs < newestMtime(target.sources)) {
       staleBundles.push(`${target.stem}.js`);
     }
   }

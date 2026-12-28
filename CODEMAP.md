@@ -128,6 +128,7 @@ source to edit instead.
 - **`ki-backup-t152.spec.ts`** · 269 lines — Real git with a bare repo as "GitHub": hour and catching up, only `tasks` and `.kandown`, the user's staged files, last name, refused upload, and what follows for ticket branches and the merge of PRs.
 - **`ki-blocks-t107.spec.ts`** · 191 lines — The state table, "only the board block writes into tickets", stopping the current run, and only one script per project.
 - **`ki-limit-t121.spec.ts`** · 217 lines — Real board files and real git in a temp folder; Claude Code is replaced by a function that prints stream-json lines and writes a session log.
+- **`ki-live-cost-t151.spec.ts`** · 49 lines — While a run is on, the daemon reads its share from the session log; the ticket file stays untouched.
 - **`ki-live-t129.spec.ts`** · 46 lines — Script and runs count only while their process lives and is really the script or Claude (a PID can be given to another program).
 - **`ki-merge-t127.spec.ts`** · 351 lines — Real board files, real git with a bare repo as "GitHub" and the shipped extension examples/extensions/nur-mensch-erledigt over the real MCP path.
 - **`ki-parallel-t130.spec.ts`** · 257 lines — The rule itself (crossingRun), the entry "max_parallel_sessions" of ki.json (Q.1), the same repo in two worktrees (Q.3) and the VM for only one run (Q.2), with real board files, real git and a stand-in for Claude Code.
@@ -182,13 +183,13 @@ source to edit instead.
 
 - **`activity.ts`** · 82 lines — The status line of the terminal, renewed every few seconds ("⏳ t99 läuft seit 0:48, 2.172 Output-Tokens, zuletzt: liest run.ts").
 - **`backup.ts`** · 259 lines — Once a day the script commits `tasks` and `.kandown` of the project to its main branch and uploads the commit (Q.1 A).
-- **`board.ts`** · 202 lines — Reads the tickets and writes what the script itself is responsible for: the assignee ("KI"/"Human"/"Money"), the session row with its note (numbers from the Claude Code log, t102) and the column, only in the script's own cases (table in…
+- **`board.ts`** · 210 lines — Reads the tickets and writes what the script itself is responsible for: the assignee ("KI"/"Human"/"Money"), the session row with its note (numbers from the Claude Code log, t102) and the column, only in the script's own cases (table in…
 - **`checks.ts`** · 30 lines — Decides, without writing anything, whether a ticket may start now.
 - **`control.ts`** · 451 lines — The only block that knows the others (picture t107-bausteine.png).
 - **`folders.ts`** · 209 lines — - In Progress: one git worktree per repo of the ticket (Q.2, Q.9 A, Q.16 A), branch = ticket id, rebased on the main branch before every run.
 - **`instance.ts`** · 134 lines — One script reads the board and gives the tickets to the AI.
 - **`live-run.ts`** · 35 lines — Answers `GET /api/tasks/<id>/run`: is a run of `kandown ki` on for this ticket, and what has it done so far.
-- **`live.ts`** · 65 lines — Answers the board's question "is the session marked „läuft“ really running?".
+- **`live.ts`** · 109 lines — Answers the board's question "is the session marked „läuft“ really running?".
 - **`progress.ts`** · 202 lines — Turns what the AI writes and does during a run of `kandown ki` into lines a person understands: its own messages ("message") and one line per tool ("step") with the description of the command or the name of the file instead of the bare…
 - **`run.ts`** · 495 lines — Starts or resumes the session of a ticket (`-p`, stream-json), with the board's MCP server pointed at this board and the permission mode of the script (Q.3).
 - **`selection.ts`** · 130 lines — Columns with the checkbox "AI works in this column" (t107 Q.13 A), from right to left (Q.11 A), inside a column by rank.
@@ -266,14 +267,14 @@ source to edit instead.
 - **`OnboardingTour.tsx`** · 293 lines — Centered dialog that introduces Kandown the first time a user opens a project, then disappears for good on that project.
 - **`PropertyPicker.tsx`** · 176 lines — Closed: the current value (or a dashed "+ Category" / "+ Element").
 - **`QuestionCard.tsx`** · 180 lines — Card in the Questions section: the fixed question text, an explanation, attached files, the lettered options as a single choice, and "Other" with an own text in the same frame.
-- **`SessionsSection.tsx`** · 221 lines — The section between attachments and report: one row per run of a KI session (oldest first, t107 Q.38 B), all twelve columns side by side (t102 Q.11 B), and a sum row.
+- **`SessionsSection.tsx`** · 227 lines — The section between attachments and report: one row per run of a KI session (oldest first, t107 Q.38 B), all twelve columns side by side (t102 Q.11 B), and a sum row.
 - **`SettingsPage.tsx`** · 412 lines — Dense settings workspace with an iOS-style sidebar, global option search, section navigation, and compact controls for kandown.json.
 - **`SideNav.tsx`** · 377 lines — Collapsed-by-default icon rail that expands to a full sidebar on click.
 - **`SubtaskEditor.tsx`** · 254 lines — Reusable checklist editor rendered below a task description in both the mobile drawer and desktop workspace.
 - **`SubtaskItem.tsx`** · 371 lines — Editable row for one markdown checklist item inside the task drawer, with toggle, text edit, enter-to-add, empty-backspace removal, and its comments.
 - **`TaskAgentRunControls.tsx`** · 363 lines — Shared launch-and-watch surface for agent runs, mounted by BOTH task editor shells (TaskWorkspace on desktop, Drawer on mobile), the same fan-out rule TaskExtensionSurface follows.
 - **`TaskComments.tsx`** · 64 lines — Last section of the open task, used by the desktop window and the mobile drawer.
-- **`TaskCounts.tsx`** · 101 lines — DODs and questions are counted apart everywhere a ticket shows a number, on cards and list rows each with its own bar.
+- **`TaskCounts.tsx`** · 131 lines — DODs and questions are counted apart everywhere a ticket shows a number, on cards and list rows each with its own bar.
 - **`TaskExtensionSurface.tsx`** · 384 lines — Shared mobile and desktop task-editor section for contributed fields and web panels.
 - **`TaskTitleEditor.tsx`** · 148 lines — The task title is plain text until the pencil button left of it is clicked, the same pattern as the subtask names (SubtaskItem.tsx).
 - **`TaskWorkspace.tsx`** · 1153 lines — Replaces the desktop task modal with a split workspace: a grouped task navigator on the left and the existing task editor surface on the right, including the shared markdown-backed subtask editor, while mobile keeps using the original…
@@ -408,6 +409,7 @@ source to edit instead.
 - **`comments.ts`** · 88 lines — Reads and writes comments with author and time, oldest first.
 - **`config.ts`** · 477 lines — Converts unknown kandown.json input into the canonical config contract used by browser and Node adapters.
 - **`confirm-remove.ts`** · 18 lines — Small browser dialog with the start of the text, so a slip on the × does not take a DOD with all its comments away.
+- **`cost-bar.ts`** · 50 lines — Three things in one bar: - its length is the budget, so a big ticket has a long bar and a small one a short bar; - its filling is the used share of that budget; - the colour of the filling goes from yellow (nothing used) to the colour…
 - **`demoBackend.ts`** · 418 lines — Implements the Kandown REST API against a `Map` instead of a disk, so the whole web UI can run in a browser tab with no CLI, no server and no storage.
 - **`demoSeed.ts`** · 448 lines — The starting contents of the in-memory project served by {@link ./demoBackend.ts} when the app runs in demo mode on the website.
 - **`dependencies.ts`** · 333 lines — Pure module that owns the single rule for moving tasks between board columns: a task may only enter the configured terminal status (and be archived) when every blocking dependency is resolved.
@@ -433,7 +435,7 @@ source to edit instead.
 - **`kandown-work.ts`** · 175 lines — Compiles the immutable Kandown safety core, project column semantics, extensions, workflow, tracking policy, skills, user instructions, and task or board context into one deterministic agent instruction document.
 - **`keep-scroll.ts`** · 63 lines — Switching a text field from "Write" to "Preview" mounted the read-only BlockNote view, which scrolled the task window by itself (about 27px).
 - **`ki-limit.ts`** · 144 lines — One calculation for three places: the € column of the Sessions table, the check before a run and the stop during a run.
-- **`ki-live.ts`** · 75 lines — Browser side of GET /api/agent/ki-live.
+- **`ki-live.ts`** · 100 lines — Browser side of GET /api/agent/ki-live.
 - **`live-run.ts`** · 21 lines — Shared by the daemon (src/cli/lib/ki/live-run.ts) and the open ticket (src/components/SessionsSection.tsx).
 - **`minimized-tasks.ts`** · 103 lines — The bar of minimized tasks at the bottom of the board frame.
 - **`motion-presets.ts`** · 81 lines — Single source of truth for every `motion.*` and `AnimatePresence` in the project.
@@ -498,6 +500,7 @@ source to edit instead.
 - **`column-scroll-t145.spec.ts`** · 119 lines — Board and open-task view build their own column lists.
 - **`comment-drafts-t153.spec.ts`** · 248 lines — → Enter saves, Shift+Enter does not, Esc drops the text and keeps the task open → every way out of the task writes the comments exactly once, blanks never → a refused save keeps the task open; renamed and deleted DODs keep drafts apart
 - **`config.spec.ts`** · 161 lines — Locks canonical defaults, legacy instruction density migration, malformed input handling, semantic column lookup, and optional agent config preservation into one suite shared by browser and CLI adapters.
+- **`cost-bar-t151.spec.ts`** · 99 lines — The three points the user has set, the mixing in between, the rounding on card and open ticket, and the row of a live run.
 - **`demoBackend.spec.ts`** · 72 lines — Locks the in-memory backend to the managed move protocol.
 - **`dependencies.spec.ts`** · 254 lines — Vitest suite that locks the policy decisions into tests (see docs/ARCHITECTURE.md invariant #2).
 - **`dependency-chip-format.spec.ts`** · 75 lines — Pins the two rendering rules: single dep → `↪ t234: <20 chars>`, multiple deps → `↪N id1, id2, …`.
@@ -616,6 +619,6 @@ source to edit instead.
 
 ## Coverage
 
-478 of 478 eligible files carry an `@description` header.
+481 of 481 eligible files carry an `@description` header.
 
 Every eligible file is documented. `scripts/build-codemap.js --check` keeps it that way.

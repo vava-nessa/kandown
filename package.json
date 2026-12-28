@@ -1,6 +1,6 @@
 {
   "name": "kandown",
-  "version": "0.59.90",
+  "version": "0.59.91",
   "description": "File-based Kanban engine backed by Markdown. Zero backend, AI-agent friendly.",
   "type": "module",
   "bin": {
