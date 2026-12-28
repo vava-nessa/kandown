@@ -237,10 +237,10 @@ describe('folder and branch of a finished ticket', () => {
 });
 
 describe('files of a ticket in the VM', () => {
-  it('finds a ticket by its number standing alone', () => {
+  it('finds a ticket by its whole number, also with letters behind it', () => {
     const done = (id: string) => id === 't11' || id === 't5';
-    expect(vmJunk(['./t11.sh', './DD-beatcut-t11', 'arbeit/t11', 'R/t11-ui.xcresult', './wache-t11-bau.puls', './t119', './xt11', './t5-t11', './t5-t119', './kd', './lauf.sh', './t11x'], done))
-      .toEqual(['./t11.sh', './DD-beatcut-t11', 'arbeit/t11', 'R/t11-ui.xcresult', './wache-t11-bau.puls', './t5-t11']);
+    expect(vmJunk(['./t11.sh', './DD-beatcut-t11', 'arbeit/t11', 'R/t11-ui.xcresult', './wache-t11-bau.puls', './t119', './xt11', './t5-t11', './t5-t119', './kd', './lauf.sh', './takt2.txt', './wache-t11a.log', './wache-t119a.log'], done))
+      .toEqual(['./t11.sh', './DD-beatcut-t11', 'arbeit/t11', 'R/t11-ui.xcresult', './wache-t11-bau.puls', './t5-t11', './wache-t11a.log']);
   });
 
   const TOOLS = ['lauf.sh', 'wache.sh', 'probe', 'kd', 'nodejs', '.local', 'R/alt.xcresult'];

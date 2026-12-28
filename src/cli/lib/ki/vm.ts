@@ -94,12 +94,13 @@ export function readServerEntry(projectRoot: string, name: string): McpServerEnt
 }
 
 /**
- * t123: the entries that belong to finished tickets only. The number must stand
- * alone ("t11" is not in "t119"); a name with a second, open ticket stays.
+ * t123: the entries that belong to finished tickets only. The whole number counts
+ * ("t119" is not t11), letters may follow (the AI writes wache-t44a, t23einzel);
+ * a name with a second, open ticket stays.
  */
 export function vmJunk(entries: string[], isFinished: (ticket: string) => boolean): string[] {
   return entries.filter(entry => {
-    const tickets = [...basename(entry).matchAll(/(?<![a-z0-9])t\d+(?![a-z0-9])/gi)].map(m => m[0].toLowerCase());
+    const tickets = [...basename(entry).matchAll(/(?<![a-z0-9])t\d+/gi)].map(m => m[0].toLowerCase());
     return tickets.length > 0 && tickets.every(isFinished);
   });
 }
@@ -299,7 +300,8 @@ export class VmResource {
       const junk = vmJunk((await bash(LIST_COMMAND)).split('\n').filter(Boolean), isFinished);
       if (!junk.length) return;
       const names = junk.map(name => `'${name.replace(/'/g, `'\\''`)}'`).join(' ');
-      const free = Number((await bash(`cd ~ && rm -rf -- ${names} && df -k / | tail -1 | awk '{print $4}'`)).trim());
+      // 📖 sync: `tart stop` follows at once; without it the deleted files were back after the next start (28.12.2026).
+      const free = Number((await bash(`cd ~ && rm -rf -- ${names} && sync && sleep 2 && df -k / | tail -1 | awk '{print $4}'`)).trim());
       this.deps.log(`VM ${this.vm.name} aufgeräumt: ${junk.map(name => name.replace(/^\.\//, '')).join(', ')} gelöscht${free ? `, ${(free / 1024 ** 2).toFixed(1).replace('.', ',')} GB frei` : ''}`);
     } catch (e) {
       this.deps.log(`VM ${this.vm.name} nicht aufgeräumt: ${(e as Error).message}`);
