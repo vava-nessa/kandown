@@ -9,7 +9,7 @@
  * as `[COMMENT] next line`. An edited comment keeps its time and carries
  * `edited=<time>` in the header.
  *
- * 📖 Only the newest comment can be changed, and only by its author: as soon
+ * 📖 Only the newest comment can be changed or deleted, and only by its author: as soon
  * as somebody has written below it, it is part of the record (t149 Q.6).
  *
  * @functions
@@ -19,8 +19,9 @@
  *  → newComment: comment with the current time
  *  → isEditable: true for the newest comment when it is by this author
  *  → editLastComment: new text for the newest comment
+ *  → removeLastComment: the list without the newest comment
  *
- * @exports COMMENT_HUMAN, COMMENT_KI, commentLines, readCommentLine, parseComments, serializeComments, newComment, isEditable, editLastComment
+ * @exports COMMENT_HUMAN, COMMENT_KI, commentLines, readCommentLine, parseComments, serializeComments, newComment, isEditable, editLastComment, removeLastComment
  * @see src/lib/parser.ts
  */
 
@@ -78,4 +79,9 @@ export function editLastComment(comments: TaskComment[], author: string, text: s
   const next = text.replace(/\r\n?/g, '\n').trim();
   if (!isEditable(comments, index, author) || !next || next === comments[index]!.text) return comments;
   return [...comments.slice(0, index), { ...comments[index]!, text: next, edited: now(date) }];
+}
+
+/** 📖 Unchanged when the newest comment is not by `author`. */
+export function removeLastComment(comments: TaskComment[], author: string): TaskComment[] {
+  return isEditable(comments, comments.length - 1, author) ? comments.slice(0, -1) : comments;
 }

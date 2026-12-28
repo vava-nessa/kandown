@@ -18,7 +18,8 @@ vi.mock('../../components/ui/BlockNoteMarkdownEditor', () => ({
 }));
 
 import { initI18n } from '../i18n';
-import { editLastComment, isEditable, newComment, parseComments, serializeComments } from '../comments';
+import { editLastComment, isEditable, newComment, parseComments, removeLastComment, serializeComments } from '../comments';
+import { emptyHistory, recordChange } from '../drawer-history';
 import { insertQuestion, parseQuestion, withQuestionAttachment } from '../questions';
 import { extractSubtasks, injectSubtasks, parseTaskFile, taskToBoardTask } from '../parser';
 import { serializeTaskFile } from '../serializer';
@@ -273,6 +274,49 @@ describe('DOD without description (second round)', () => {
     act(() => { $('[data-subtask-rename]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true })); });
     expect(current).toEqual([{ done: false, text: 'Name' }]);
     expect($('[data-subtask-name]').textContent).toBe('Name');
+  });
+});
+
+describe('deleting and Cmd+Z (third round)', () => {
+  const at = '2026-12-28T09:14:00Z';
+  const human = (text: string): TaskComment => ({ author: 'Human', at, text });
+
+  it('after deleting a DOD no field has the focus, so Cmd+Z reaches the window and not the typing in a field', () => {
+    vi.stubGlobal('confirm', () => true);
+    render([{ done: false, text: 'eins' }, { done: false, text: 'zwei' }, { done: false, text: 'drei' }]);
+    click(host.querySelectorAll('[aria-label="Remove subtask"]')[1]!);
+    expect(current.map(s => s.text)).toEqual(['eins', 'drei']);
+    expect($('[data-subtask-rename]')).toBeNull();
+    expect(document.activeElement?.closest('[data-kd-native-undo]') ?? null).toBeNull();
+  });
+
+  it('the own newest comment has a delete button that asks back; then the own one before it has it', () => {
+    const confirm = vi.fn((_message?: string) => false);
+    vi.stubGlobal('confirm', confirm);
+    render([{ done: false, text: 'Punkt', comments: [human('eins'), human('zwei\nZeilen')] }]);
+    expect(host.querySelectorAll('[data-comment-remove]')).toHaveLength(1);
+    click($('[data-comment-remove]'));
+    expect(confirm.mock.calls[0]![0]).toBe('Really delete this comment?\n\n"zwei Zeilen"');
+    expect(current[0]!.comments).toHaveLength(2);
+    confirm.mockReturnValue(true);
+    click($('[data-comment-remove]'));
+    expect(current[0]!.comments).toEqual([human('eins')]);
+    click($('[data-comment-remove]'));
+    expect(current[0]!.comments).toEqual([]);
+  });
+
+  it('comments of the KI, and own ones with an answer below, have no delete button', () => {
+    render([{ done: false, text: 'Punkt', comments: [human('eins'), { author: 'KI', at, text: 'Antwort' }] }]);
+    expect($('[data-comment-remove]')).toBeNull();
+    const answered = [human('eins'), { author: 'KI', at, text: 'Antwort' }];
+    expect(removeLastComment(answered, 'Human')).toBe(answered);
+  });
+
+  it('a sent and at once deleted comment of the task are two undo steps', () => {
+    const state = (comments: string) => ({ frontmatter: { comments } });
+    let history = recordChange(emptyHistory<ReturnType<typeof state>>(), state(''), state('a'), 1000);
+    history = recordChange(history, state('a'), state(''), 1100);
+    expect(history.past).toEqual([state(''), state('a')]);
   });
 });
 

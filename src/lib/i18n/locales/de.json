@@ -310,6 +310,8 @@
     "save": "Speichern",
     "cancel": "Abbrechen",
     "edit": "Kommentar bearbeiten",
+    "remove": "Kommentar löschen",
+    "confirmRemove": "Diesen Kommentar wirklich löschen?",
     "edited": "bearbeitet"
   },
   "question": {

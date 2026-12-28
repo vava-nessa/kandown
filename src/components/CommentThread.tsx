@@ -2,7 +2,7 @@
  * @file Comments with author and time, oldest first (t149)
  * @description Shows the comments of a DOD or of the task itself and a field
  * for a new one. The user writes as "Human"; the newest comment has a pencil
- * as long as it is the user's own (src/lib/comments.ts). The parent saves the
+ * and an × (with a question back) as long as it is the user's own (src/lib/comments.ts). The parent saves the
  * changed list with the normal autosave.
  *
  * 📖 A text that was not sent yet survives closing the task window: drafts are
@@ -19,7 +19,8 @@
 
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { COMMENT_HUMAN, editLastComment, isEditable, newComment } from '../lib/comments';
+import { COMMENT_HUMAN, editLastComment, isEditable, newComment, removeLastComment } from '../lib/comments';
+import { confirmRemove } from '../lib/confirm-remove';
 import type { TaskComment } from '../lib/types';
 import { MarkdownContent } from './agent/MarkdownContent';
 import { Icon } from './Icons';
@@ -132,16 +133,30 @@ export function CommentThread({ comments, onChange, draftKey, readOnly = false }
                 <span title={formatTime(comment.edited, i18n.language)}>({t('comments.edited', 'edited')})</span>
               )}
               {editable && editing !== comment.at && (
-                <button
-                  type="button"
-                  data-comment-edit
-                  onClick={() => setEditing(comment.at)}
-                  title={t('comments.edit', 'Edit comment')}
-                  aria-label={t('comments.edit', 'Edit comment')}
-                  className="flex h-[18px] w-[18px] items-center justify-center rounded-[3px] hover:bg-bg-3 hover:text-fg"
-                >
-                  <Icon.Pencil size={12} />
-                </button>
+                <>
+                  <button
+                    type="button"
+                    data-comment-edit
+                    onClick={() => setEditing(comment.at)}
+                    title={t('comments.edit', 'Edit comment')}
+                    aria-label={t('comments.edit', 'Edit comment')}
+                    className="flex h-[18px] w-[18px] items-center justify-center rounded-[3px] hover:bg-bg-3 hover:text-fg"
+                  >
+                    <Icon.Pencil size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    data-comment-remove
+                    onClick={() => {
+                      if (confirmRemove(comment.text, t('comments.confirmRemove', 'Really delete this comment?'))) onChange(removeLastComment(comments, COMMENT_HUMAN));
+                    }}
+                    title={t('comments.remove', 'Delete comment')}
+                    aria-label={t('comments.remove', 'Delete comment')}
+                    className="flex h-[18px] w-[18px] items-center justify-center rounded-[3px] hover:bg-bg-3 hover:text-danger"
+                  >
+                    <Icon.X size={12} />
+                  </button>
+                </>
               )}
             </div>
             {editable && editing === comment.at ? (

@@ -109,7 +109,10 @@ export function SubtaskEditor({ subtasks, onSubtasksChange, kind = 'subtasks', q
     if (index < 0 || index >= subtasks.length) return;
     const next = subtasks.filter((_, currentIndex) => currentIndex !== index);
     onSubtasksChange(next);
-    // 📖 Focus the row that took its place in this list (same kind), if any.
+    // 📖 After a named row no field gets the focus: in a rename field Cmd+Z only
+    // undoes typing, so the deleted row did not come back (t149).
+    if (subtasks[index]!.text !== '') return;
+    // 📖 A row that never got a name: go on in the row that took its place, if any.
     const sameKind = (item: Subtask) => typeof item.question !== 'number';
     const following = next.findIndex((item, currentIndex) => currentIndex >= index && sameKind(item));
     const previous = next.map((item, currentIndex) => (sameKind(item) ? currentIndex : -1)).filter(i => i >= 0 && i < index).pop();

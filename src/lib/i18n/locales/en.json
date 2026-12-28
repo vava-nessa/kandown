@@ -253,6 +253,8 @@
     "save": "Save",
     "cancel": "Cancel",
     "edit": "Edit comment",
+    "remove": "Delete comment",
+    "confirmRemove": "Really delete this comment?",
     "edited": "edited"
   },
   "question": {
