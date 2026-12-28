@@ -8,6 +8,8 @@
  * (src/lib/sessions.ts, src/cli/lib/ki/session-log.ts). Hidden when the task
  * has no sessions.
  *
+ * Above the table stands the cost bar of the card, here to the cent (t151).
+ *
  * While a run of the KI script is on, an hourglass turns in the row of its
  * session; a click shows live what the run does (t128 Q.1). The daemon is only
  * asked while the note says that a run may be on.
@@ -25,8 +27,10 @@ import { useTranslation } from 'react-i18next';
 import { readLiveRun } from '../lib/filesystem';
 import type { LiveRun } from '../lib/live-run';
 import { formatEuro, parseEurLimit, shownEur } from '../lib/ki-limit';
+import { useLiveSessions } from '../lib/ki-live';
 import type { Column } from '../lib/types';
-import { formatModelName, formatTokenCount, parseSessions, sumSessions } from '../lib/sessions';
+import { formatModelName, formatTokenCount, sumSessions } from '../lib/sessions';
+import { EurBar } from './TaskCounts';
 
 interface SessionsSectionProps {
   taskId: string;
@@ -83,7 +87,8 @@ function useLiveRun(taskId: string, maybe: boolean): LiveRun | null {
 
 export function SessionsSection({ taskId, value, limit, eurPerUsd }: SessionsSectionProps) {
   const { t, i18n } = useTranslation();
-  const sessions = parseSessions(value);
+  // 📖 t151: the row of a run that is on counts live.
+  const sessions = useLiveSessions(taskId, value);
   // 📖 The script works on the newest session; "läuft" and "pausiert" are its notes during a run (states.ts).
   const newest = sessions[sessions.length - 1];
   const run = useLiveRun(taskId, /^(läuft|pausiert)/.test(newest?.note ?? ''));
@@ -119,6 +124,7 @@ export function SessionsSection({ taskId, value, limit, eurPerUsd }: SessionsSec
         </div>
         <span className="font-mono text-[11px] text-fg-muted tabular-nums">{sessions.length}</span>
       </div>
+      <EurBar taskId={taskId} frontmatter={{ sessions: value, eur_limit: limit }} view="ticket" className="mb-2" />
       <div className="overflow-x-auto" data-sessions-scroll>
         <table className="min-w-full border-collapse text-[12.5px] text-fg" data-sessions-table>
           <thead>

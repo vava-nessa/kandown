@@ -40,7 +40,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CountBars, EurBadge } from './TaskCounts';
+import { CountBars, EurBar } from './TaskCounts';
 import { Icon } from './Icons';
 import { AssigneeAvatar } from './agentIcons';
 import type { BoardTask, Density, SearchMatch } from '../lib/types';
@@ -426,7 +426,7 @@ export function ListRow({
               )}
 
               {/* 📖 t126: used € / limit, then DODs and questions as two counts. */}
-              <EurBadge frontmatter={task.frontmatter} />
+              <EurBar taskId={task.id} frontmatter={task.frontmatter} view="row" />
               <CountBars row progress={task.progress} questions={task.questions} />
             </div>
           )}
@@ -473,7 +473,7 @@ export function ListRow({
               mode (in wide layout it sits on the title line). Compact,
               no progress bar, just the digits. */}
           {inline && <CountBars row progress={task.progress} questions={task.questions} />}
-          {inline && <EurBadge frontmatter={task.frontmatter} />}
+          {inline && <EurBar taskId={task.id} frontmatter={task.frontmatter} view="row" />}
 
           {/* Epic badge */}
           {task.frontmatter.epic ? (

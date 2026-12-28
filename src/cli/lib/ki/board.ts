@@ -7,7 +7,7 @@
  * (questions, comments, checks, attachments, the AI's own moves) the AI writes
  * itself during the run, through the board's MCP tools (t107 Q.27 note).
  *
- * @exports RunKey, Board, rewriteTicketText
+ * @exports RunKey, rowOfRun, Board, rewriteTicketText
  */
 
 import { readFileSync, statSync } from 'node:fs';
@@ -32,6 +32,17 @@ import { ASSIGNEE_HUMAN, ASSIGNEE_KI, ASSIGNEE_MONEY, type KiDeps, type KiTask }
 
 /** One run of a session: its row in the ticket (t107 Q.38 B). */
 export type RunKey = Pick<SessionRecord, 'id' | 'run'>;
+
+/**
+ * The row of one run out of the numbers of its whole session: minus the rows of
+ * the session's earlier runs (Q.38 B). The daemon uses it too, while the run is on (t151).
+ */
+export function rowOfRun(whole: SessionRecord, rows: SessionRecord[], key: RunKey, eurPerUsd: number | undefined): SessionRecord {
+  const share = runShare(whole, rows.filter(r => r.id === key.id && !isSameRun(r, key)), eurPerUsd);
+  if (!key.run) return share;
+  // 📖 A run that ended before its first answer: its start, not the last answer of the run before.
+  return { ...share, run: key.run, last: share.last > key.run ? share.last : key.run };
+}
 
 /**
  * t152 Q.3: changes the text of a ticket file as it is, without a new `updated`.
@@ -138,10 +149,7 @@ export class Board {
     const eurPerUsd = this.config().agent?.eurPerUsd;
     const whole = readSessionRecord(this.claudeProjectsDir, key.id, { eurPerUsd, source: 'claude-code', note });
     if (!whole) return { ...(rows.find(r => isSameRun(r, key)) ?? this.emptyRow(key)), note };
-    const share = runShare(whole, rows.filter(r => r.id === key.id && !isSameRun(r, key)), eurPerUsd);
-    if (!key.run) return share;
-    // 📖 A run that ended before its first answer: its start, not the last answer of the run before.
-    return { ...share, run: key.run, last: share.last > key.run ? share.last : key.run };
+    return rowOfRun(whole, rows, key, eurPerUsd);
   }
 
   emptyRow(key: RunKey): SessionRecord {

@@ -19,12 +19,12 @@ const kandownDir = '/p/board/.kandown';
 const key = claudeProjectKey('/p/board');
 const run = (ticket: string, pid: number) =>
   writeFileSync(join(dir, `${key}-${ticket}.json`), JSON.stringify({ pid, ticket, sessionId: 's', kandownDir, started: '' }));
-const live = (commands: Array<[number, string]>) => readKiLive(kandownDir, () => new Map(commands), { stateDir: dir });
+const live = (commands: Array<[number, string]>) => readKiLive(kandownDir, () => new Map(commands), { stateDir: dir, claudeProjectsDir: join(dir, 'claude') });
 
 describe('readKiLive', () => {
   it('lists the tickets whose Claude process lives', () => {
     run('t1', 11); run('t2', 12); run('t3', 13);
-    expect(live([[11, '/x/claude -p …'], [13, '/usr/bin/vim']])).toEqual({ script: false, tickets: ['t1'] });
+    expect(live([[11, '/x/claude -p …'], [13, '/usr/bin/vim']])).toEqual({ script: false, tickets: ['t1'], rows: {} });
   });
 
   it('says whether the script runs', () => {
@@ -35,7 +35,7 @@ describe('readKiLive', () => {
   });
 
   it('answers empty without any run', () => {
-    expect(live([])).toEqual({ script: false, tickets: [] });
+    expect(live([])).toEqual({ script: false, tickets: [], rows: {} });
   });
 
   it('reads real processes', () => {
