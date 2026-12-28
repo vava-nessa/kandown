@@ -196,7 +196,7 @@
     },
     {
       "path": "src/cli/commands/ki.ts",
-      "lines": 307,
+      "lines": 315,
       "title": "kandown ki — the script of t107",
       "summary": "`kandown ki --modus vorsichtig|auto|alles [--ersetzen] [--path .kandown]`.",
       "exports": "cmdKi, realKiDeps, realVmDeps, tartRunArgs, spawnMcpClient"
@@ -465,6 +465,12 @@
       "lines": 213,
       "title": "The Backlog check of `kandown ki` (t143)",
       "summary": "Which tickets it takes (new, unchecked, quiet for ten minutes), how each end is written into the ticket, and how the answers are carried out from In Progress."
+    },
+    {
+      "path": "src/cli/lib/__tests__/ki-backup-t152.spec.ts",
+      "lines": 269,
+      "title": "Daily backup of `kandown ki` (t152)",
+      "summary": "Real git with a bare repo as \"GitHub\": hour and catching up, only `tasks` and `.kandown`, the user's staged files, last name, refused upload, and what follows for ticket branches and the merge of PRs."
     },
     {
       "path": "src/cli/lib/__tests__/ki-blocks-t107.spec.ts",
@@ -1447,11 +1453,32 @@
       "exports": "formatDuration, runStatusLine, RunActivity, StatusLineOut, StatusLine"
     },
     {
+      "path": "src/cli/lib/ki/backup.ts",
+      "lines": 259,
+      "title": "Tägliche Sicherung (building block 8 of `kandown ki`, t152)",
+      "summary": "Once a day the script commits `tasks` and `.kandown` of the project to its main branch and uploads the commit (Q.1 A).",
+      "functions": [
+        {
+          "name": "backupDue: is a backup due now?",
+          "summary": null
+        },
+        {
+          "name": "shortenHome: home folder paths in a text become `~`",
+          "summary": null
+        },
+        {
+          "name": "realBackupDeps: git as its own process, name from macOS",
+          "summary": null
+        }
+      ],
+      "exports": "BACKUP_MESSAGE, BackupDeps, DailyBackup, backupDue, shortenHome, realBackupDeps"
+    },
+    {
       "path": "src/cli/lib/ki/board.ts",
-      "lines": 190,
+      "lines": 202,
       "title": "Board (building block 7 of `kandown ki`, t107): the only place of the script that writes into a ticket",
       "summary": "Reads the tickets and writes what the script itself is responsible for: the assignee (\"KI\"/\"Human\"/\"Money\"), the session row with its note (numbers from the Claude Code log, t102) and the column, only in the script's own cases (table in…",
-      "exports": "RunKey, Board"
+      "exports": "RunKey, Board, rewriteTicketText"
     },
     {
       "path": "src/cli/lib/ki/checks.ts",
@@ -1462,14 +1489,14 @@
     },
     {
       "path": "src/cli/lib/ki/control.ts",
-      "lines": 446,
+      "lines": 451,
       "title": "Steuerung (building block 1 of `kandown ki`, t107): starts the runs and turns their ends into states",
       "summary": "The only block that knows the others (picture t107-bausteine.png).",
       "exports": "RunInfo, RunnerStatus, StepResult, KiRunner"
     },
     {
       "path": "src/cli/lib/ki/folders.ts",
-      "lines": 196,
+      "lines": 209,
       "title": "Arbeitsordner (building block 5 of `kandown ki`, t107)",
       "summary": "- In Progress: one git worktree per repo of the ticket (Q.2, Q.9 A, Q.16 A), branch = ticket id, rebased on the main branch before every run.",
       "exports": "Folders"
@@ -1555,10 +1582,10 @@
     },
     {
       "path": "src/cli/lib/ki/settings.ts",
-      "lines": 201,
+      "lines": 236,
       "title": "Settings of the script `kandown ki` (t107)",
       "summary": "Read from `.kandown/ki.json` next to kandown.json.",
-      "exports": "KiRepo, KiVm, KiSettings, SUPPORTED_SOURCES, DEFAULT_BACKLOG_SINCE, expandHome, loadKiSettings, reposForElements"
+      "exports": "KiRepo, KiVm, KiBackup, KiSettings, SUPPORTED_SOURCES, DEFAULT_BACKLOG_SINCE, BACKUP_PATHS, expandHome, loadKiSettings, reposForElements"
     },
     {
       "path": "src/cli/lib/ki/states.ts",
@@ -1594,7 +1621,7 @@
     },
     {
       "path": "src/cli/lib/ki/types.ts",
-      "lines": 99,
+      "lines": 100,
       "title": "Shared types of the script `kandown ki` (t107)",
       "summary": "Used by every building block (t107 Q.27, picture t107-bausteine.png): 1 control.ts Steuerung: one pass after the other, the only block that knows the others 2 selection.ts Auswahl: which ticket next 3 checks.ts Prüfungen vor dem Start:…",
       "exports": "KiMode, PERMISSION_MODE, ASSIGNEE_KI, ASSIGNEE_HUMAN, ASSIGNEE_MONEY, SpawnedRun, KiDeps, KiTask, KiFolder, claudeProjectKey, hhmm"
