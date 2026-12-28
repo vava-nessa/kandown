@@ -34,6 +34,7 @@ import { useTranslation } from 'react-i18next';
 import { KbdButton } from './KbdButton';
 import { SubtaskItem } from './SubtaskItem';
 import { MOTION } from '../lib/motion-presets';
+import { rekeyCommentDrafts, subtaskDraftKeys } from '../lib/comment-drafts';
 import { useStore } from '../lib/store';
 import { insertQuestion, questionLabel } from '../lib/questions';
 import { singleLine } from '../lib/single-line';
@@ -64,7 +65,8 @@ export function SubtaskEditor({ subtasks, onSubtasksChange, kind = 'subtasks', q
   const total = shown.length;
   const done = shown.filter(entry => entry.subtask.done).length;
   const newRow = (): Subtask => ({ done: false, text: '' });
-  const taskId = useStore(s => s.drawerTaskId);
+  const taskId = useStore(s => s.drawerTaskId) ?? '';
+  const draftKeys = subtaskDraftKeys(taskId, subtasks);
   // 📖 Text of a question being added; null = the field is closed.
   const [newQuestion, setNewQuestion] = useState<string | null>(null);
   const addQuestion = () => {
@@ -94,8 +96,10 @@ export function SubtaskEditor({ subtasks, onSubtasksChange, kind = 'subtasks', q
   }, [updateAt]);
 
   const changeSubtask = useCallback((index: number, text: string) => {
+    // 📖 A comment being written stays with its DOD when that is renamed.
+    rekeyCommentDrafts(taskId, subtasks, subtasks.map((subtask, i) => (i === index ? { ...subtask, text } : subtask)));
     updateAt(index, subtask => ({ ...subtask, text }));
-  }, [updateAt]);
+  }, [subtasks, taskId, updateAt]);
 
   const changeAssignee = useCallback((index: number, assignee: Subtask['assignee']) => {
     updateAt(index, subtask => ({ ...subtask, assignee }));
@@ -108,6 +112,7 @@ export function SubtaskEditor({ subtasks, onSubtasksChange, kind = 'subtasks', q
   const removeSubtask = useCallback((index: number) => {
     if (index < 0 || index >= subtasks.length) return;
     const next = subtasks.filter((_, currentIndex) => currentIndex !== index);
+    rekeyCommentDrafts(taskId, subtasks, subtasks.map((subtask, i) => (i === index ? null : subtask)));
     onSubtasksChange(next);
     // 📖 After a named row no field gets the focus: in a rename field Cmd+Z only
     // undoes typing, so the deleted row did not come back (t149).
@@ -117,7 +122,7 @@ export function SubtaskEditor({ subtasks, onSubtasksChange, kind = 'subtasks', q
     const following = next.findIndex((item, currentIndex) => currentIndex >= index && sameKind(item));
     const previous = next.map((item, currentIndex) => (sameKind(item) ? currentIndex : -1)).filter(i => i >= 0 && i < index).pop();
     setFocusedIndex(following !== -1 ? following : previous ?? null);
-  }, [onSubtasksChange, subtasks]);
+  }, [onSubtasksChange, subtasks, taskId]);
 
   // 📖 `renamedText`: the subtask at `index` was just renamed (Enter in a new
   // subtask). Rename and insert go out as ONE change, otherwise the insert
@@ -128,6 +133,7 @@ export function SubtaskEditor({ subtasks, onSubtasksChange, kind = 'subtasks', q
     const base = renamedText === undefined
       ? subtasks
       : subtasks.map((subtask, currentIndex) => (currentIndex === index ? { ...subtask, text: renamedText } : subtask));
+    rekeyCommentDrafts(taskId, subtasks, base);
     const next = [
       ...base.slice(0, insertionIndex),
       newRow(),
@@ -135,7 +141,7 @@ export function SubtaskEditor({ subtasks, onSubtasksChange, kind = 'subtasks', q
     ];
     onSubtasksChange(next);
     setFocusedIndex(insertionIndex);
-  }, [onSubtasksChange, subtasks]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [onSubtasksChange, subtasks, taskId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const addSubtask = useCallback(() => {
     const next = [...subtasks, newRow()];
@@ -199,7 +205,7 @@ export function SubtaskEditor({ subtasks, onSubtasksChange, kind = 'subtasks', q
               onEnterAtEnd={insertSubtaskAfter}
               onAssigneeChange={changeAssignee}
               onCommentsChange={changeComments}
-              draftKey={`${taskId}:${subtask.text}`}
+              draftKey={draftKeys[index]!}
             />
           ))}
         </AnimatePresence>
