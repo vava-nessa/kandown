@@ -290,6 +290,7 @@ export async function cmdKi(rawArgs: string[]): Promise<void> {
   info(`kandown ki läuft im Modus „${mode}“ (Läufe gleichzeitig: höchstens ${runner.maxParallel}, ki.json "max_parallel_sessions"; Quellen: ${places}). Beenden mit Ctrl+C. Ordner der KI: ${settings.worktreeRoot}`);
   info(`Claude Code: ${claudeBin} (${claudeVersion(claudeBin) || 'Version unbekannt'})`);
   let stop = false;
+  let replaced = false;
   process.on('SIGINT', () => {
     if (stop) { terminal.update([]); instance.release(); process.exit(130); }
     stop = true;
@@ -299,6 +300,7 @@ export async function cmdKi(rawArgs: string[]): Promise<void> {
   process.on('SIGTERM', () => {
     // 📖 Ended by `--ersetzen`: stop the run now; the session stays and the new script resumes it.
     stop = true;
+    replaced = true;
     runner.stopRuns();
     wakeAll();
     terminal.print(() => info('Wird von einer neuen Instanz ersetzt.'));
@@ -306,6 +308,8 @@ export async function cmdKi(rawArgs: string[]): Promise<void> {
   const statusTimer = setInterval(showStatus, STATUS_LINE_MS);
   try {
     await runner.run(() => stop);
+    // 📖 t123 Q.3: nobody else would shut the VM down; a new instance does it itself.
+    if (!replaced) await runner.stopVmAtExit();
   } finally {
     clearInterval(statusTimer);
     terminal.update([]);

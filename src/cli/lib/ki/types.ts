@@ -5,7 +5,7 @@
  *  2 selection.ts  Auswahl: which ticket next
  *  3 checks.ts     Prüfungen vor dem Start: € limit (later: resources such as the VM)
  *  4 (resources)   Betriebsmittel: not built yet (t107 Q.28, Q.31)
- *  5 folders.ts    Arbeitsordner: worktrees, reading folders, memory link, cleanup, main branch after a merge
+ *  5 folders.ts    Arbeitsordner: worktrees, reading folders, memory link, main branch after a merge, clean-up of finished tickets (t123)
  *  6 run.ts        Lauf: start or resume Claude Code, count tokens, detect limit and end
  *  7 board.ts      Board: the only place of the script that writes into a ticket
  *  8 backup.ts     Sicherung: once a day a commit of tickets and attachments (t152)

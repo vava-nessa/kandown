@@ -8,18 +8,20 @@
  *  - The AI's memory of every folder is linked to the project's memory (Q.17 A).
  *  - Review (t127): the ticket's worktree as it was reviewed, without rebase;
  *    after the run the local main branch is moved forward to its upstream.
- *  - Done/archived: worktree and merged branch away; back in Backlog: only the worktree (Q.9 A).
+ *  - Done, everything checked and merged: worktree and branch away (t123); archived or back in Backlog: only the worktree (Q.9 A).
  * Writes nothing into tickets.
  *
  * @exports Folders
  */
 
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, symlinkSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join, sep } from 'node:path';
 import { BACKUP_PATHS, reposForElements, type KiRepo, type KiSettings } from './settings.js';
 import { claudeProjectKey, type KiDeps, type KiFolder, type KiTask } from './types.js';
 
 export class Folders {
+  private readonly logged = new Set<string>();
+
   constructor(
     readonly projectRoot: string,
     readonly settings: KiSettings,
@@ -100,6 +102,13 @@ export class Folders {
     const out: KiFolder[] = [];
     for (const repo of reposForElements(this.settings.repos, task.elements)) {
       const path = this.worktreePath(repo, task.id);
+      if (existsSync(path) && !this.isWorktree(path)) {
+        // 📖 t123: half deleted after Done, then the ticket came back (t129, 23.12.2026). Set aside, not deleted: nobody can ask git what is in it.
+        const rest = `${path}-rest-${Date.now()}`;
+        renameSync(path, rest);
+        this.deps.log(`${task.id}: Ordner ${path} war nur noch ein Rest ohne Git, verschoben nach ${rest}`);
+        this.deps.git(['worktree', 'prune'], repo.path);
+      }
       if (!existsSync(path)) {
         mkdirSync(this.settings.worktreeRoot, { recursive: true });
         const branchExists = this.deps.git(['rev-parse', '--verify', '--quiet', `refs/heads/${task.id}`], repo.path).status === 0;
@@ -174,33 +183,126 @@ export class Folders {
     return problems;
   }
 
-  /** Q.9 A: Done or archived → worktree and merged branch away; back in Backlog → only the worktree. */
+  /**
+   * t123 Q.1, Q.2 D: the ticket is through. In the terminal column, every DOD and
+   * question checked, and its branch (where there is one) is in the main branch.
+   * Only then its folders, its branch and its files in the VM may go.
+   */
+  isFinished(task: KiTask, roleOf: (column: string) => string | undefined): boolean {
+    if (roleOf(task.status) !== 'terminal' || (task.checklist?.open ?? 0) > 0) return false;
+    return this.settings.repos.every(repo => this.branchState(repo, task.id) !== 'open');
+  }
+
+  private branchState(repo: KiRepo, id: string): 'none' | 'merged' | 'open' {
+    const ref = `refs/heads/${id}`;
+    if (this.deps.git(['rev-parse', '--verify', '--quiet', ref], repo.path).status !== 0) return 'none';
+    // 📖 The upstream counts too: the local main branch may wait behind changed files of the user.
+    return [repo.mainBranch, `${repo.mainBranch}@{upstream}`]
+      .some(main => this.deps.git(['merge-base', '--is-ancestor', ref, main], repo.path).status === 0) ? 'merged' : 'open';
+  }
+
+  /** The clean-up runs on every pass: the same message only once per start of the script (t123). */
+  private logOnce(message: string): void {
+    if (this.logged.has(message)) return;
+    this.logged.add(message);
+    this.deps.log(message);
+  }
+
+  /** False when git no longer knows the folder: its entry under .git/worktrees is gone. */
+  private isWorktree(path: string): boolean {
+    return existsSync(join(path, '.git')) && this.deps.git(['rev-parse', '--git-dir'], path).status === 0;
+  }
+
+  /**
+   * t123: the script was started from this ticket folder (28.12.2026: kandown-t152).
+   * 📖 Every run starts the VM's go-between from the same program file; with the
+   * folder gone, no run gets the VM any more.
+   */
+  private holdsScript(path: string): boolean {
+    try {
+      return realpathSync(process.argv[1]).startsWith(realpathSync(path) + sep);
+    } catch {
+      // 📖 The file is already gone (half deleted folder): the path as it was given still tells.
+      return (process.argv[1] ?? '').startsWith(path + sep);
+    }
+  }
+
+  /**
+   * Files that would be lost with the folder. 📖 The main branch's .gitignore
+   * decides what is junk (.DS_Store, xcuserdata, log.txt): an old ticket
+   * branch may not have one yet, and then git calls all of that a change.
+   * .vm-austausch only hands photos from the VM to the Mac; what is to stay is
+   * attached to the ticket (Q.1).
+   */
+  private uncommitted(repo: KiRepo, path: string): string[] {
+    const ignore = this.deps.git(['show', `${repo.mainBranch}:.gitignore`], repo.path);
+    const file = join(this.settings.stateDir, `ignoriert-${repo.key}`);
+    mkdirSync(this.settings.stateDir, { recursive: true });
+    writeFileSync(file, `${ignore.status === 0 ? ignore.stdout : ''}\n.DS_Store\n.vm-austausch/\n`);
+    const status = this.deps.git(['-c', `core.excludesFile=${file}`, 'status', '--porcelain', '--untracked-files=all'], path);
+    // 📖 Fail closed: without an answer from git nothing is deleted.
+    if (status.status !== 0) return ['(git status antwortet nicht)'];
+    return status.stdout.split('\n').filter(Boolean).map(line => line.slice(3));
+  }
+
+  /**
+   * Removes a folder. 📖 The Finder writes a new .DS_Store while git deletes; git
+   * then stops half way ("Directory not empty") but has already forgotten the
+   * worktree, and no later `worktree remove` works. The rest is deleted here.
+   */
+  private removeFolder(repo: KiRepo, path: string, force: boolean): boolean {
+    if (this.isWorktree(path)) {
+      const removed = this.deps.git(['worktree', 'remove', ...(force ? ['--force'] : []), path], repo.path);
+      if (removed.status === 0) return true;
+      if (this.isWorktree(path)) return false;
+    } else if (!force) return false;
+    try {
+      rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      return true;
+    } catch { return false; }
+  }
+
+  /**
+   * t123: a finished ticket (isFinished) loses folder and branch; archived (Q.9 A)
+   * or back in Backlog only the folder, and only when git finds nothing in it.
+   */
   cleanup(tasks: KiTask[], roleOf: (column: string) => string | undefined): void {
-    if (!existsSync(this.settings.worktreeRoot)) return;
-    const entries = readdirSync(this.settings.worktreeRoot);
     for (const repo of this.settings.repos) {
-      const pattern = new RegExp(`^${repo.key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-(t\\d+)$`);
-      for (const entry of entries) {
-        const m = entry.match(pattern);
-        if (!m) continue;
-        const task = tasks.find(t => t.id === m[1]);
-        if (!task) continue;
+      const listed = this.deps.git(['for-each-ref', '--format=%(refname:short)', 'refs/heads/'], repo.path);
+      const branches = new Set(listed.stdout.split('\n'));
+      for (const task of tasks) {
+        const path = this.worktreePath(repo, task.id);
+        const folder = existsSync(path);
+        if (!folder && !branches.has(task.id)) continue;
         const role = roleOf(task.status);
-        const done = task.archived || role === 'terminal';
-        if (!done && role !== 'backlog') continue;
-        const path = join(this.settings.worktreeRoot, entry);
-        this.dropGenerated(path);
-        const removed = this.deps.git(['worktree', 'remove', path], repo.path);
-        if (removed.status !== 0) {
-          this.deps.log(`${task.id}: Ordner ${path} nicht gelöscht (nicht committete Änderungen?)`);
+        if (role !== 'terminal' && role !== 'backlog' && !task.archived) continue;
+        const finished = this.isFinished(task, roleOf);
+        if (!finished && role === 'terminal' && !task.archived) {
+          this.logOnce(`${task.id}: ${folder ? `Ordner ${path}` : `Zweig ${task.id} in ${repo.key}`} bleibt (${(task.checklist?.open ?? 0) > 0 ? 'DODs oder Fragen offen' : 'Zweig noch nicht im Hauptzweig'})`);
           continue;
         }
-        this.deps.log(`${task.id}: Ordner ${path} gelöscht`);
-        if (done) {
-          const branch = this.deps.git(['branch', '-d', task.id], repo.path);
-          this.deps.log(branch.status === 0
-            ? `${task.id}: Zweig ${task.id} in ${repo.key} gelöscht`
-            : `${task.id}: Zweig ${task.id} in ${repo.key} bleibt (noch nicht im Hauptzweig)`);
+        if (folder) {
+          if (this.holdsScript(path)) {
+            this.logOnce(`${task.id}: Ordner ${path} bleibt, das Skript läuft gerade aus diesem Ordner (nach einem Neustart aus dem Hauptordner wird er gelöscht)`);
+            continue;
+          }
+          if (this.isWorktree(path)) this.dropGenerated(path);
+          const lost = finished && this.isWorktree(path) ? this.uncommitted(repo, path) : [];
+          if (lost.length) {
+            this.logOnce(`${task.id}: Ordner ${path} bleibt, nicht committet: ${lost.slice(0, 3).join(', ')}${lost.length > 3 ? ` und ${lost.length - 3} weitere` : ''}`);
+            continue;
+          }
+          if (!this.removeFolder(repo, path, finished)) {
+            this.logOnce(`${task.id}: Ordner ${path} nicht gelöscht (nicht committete Änderungen?)`);
+            continue;
+          }
+          this.deps.log(`${task.id}: Ordner ${path} gelöscht`);
+        }
+        if (finished && branches.has(task.id)) {
+          // 📖 -D: `-d` compares with the branch's own upstream or HEAD, not with the main branch; branchState did.
+          const branch = this.deps.git(['branch', '-D', task.id], repo.path);
+          if (branch.status === 0) this.deps.log(`${task.id}: Zweig ${task.id} in ${repo.key} gelöscht`);
+          else this.logOnce(`${task.id}: Zweig ${task.id} in ${repo.key} nicht gelöscht: ${(branch.stderr || branch.stdout).trim().split('\n')[0]}`);
         }
       }
     }
