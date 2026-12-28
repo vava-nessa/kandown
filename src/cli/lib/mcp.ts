@@ -340,7 +340,7 @@ export function handleJsonRpc(kandownDir: string, req: JsonRpcRequest): void | P
               properties: {
                 id: { type: 'string', description: 'Task ID' },
                 text: { type: 'string', description: 'Item text (one line)' },
-                description: { type: 'string', description: 'Optional details for the item' },
+                description: { type: 'string', description: 'Optional details, e.g. what exactly to check; they become the first comment of the item' },
                 assignee: { type: 'string', enum: ['human', 'ki'], description: 'Who does it and decides whether it is good (default: nobody)' },
                 done: { type: 'boolean', description: 'Add it already checked (default false); not for assignee "human"' },
               },
@@ -556,7 +556,7 @@ export function handleJsonRpc(kandownDir: string, req: JsonRpcRequest): void | P
         const description = typeof args.description === 'string' && args.description.trim() ? args.description.trim() : undefined;
         if (args.assignee !== undefined && args.assignee !== 'human' && args.assignee !== 'ki') throw new McpToolError('assignee must be "human" or "ki"');
         if (args.assignee === 'human' && args.done === true) throw new McpToolError('An item of the human is checked by the user only');
-        subtasks.push({ done: args.done === true, text, ...(args.assignee ? { assignee: args.assignee as 'human' | 'ki' } : {}), ...(description ? { description } : {}) });
+        subtasks.push({ done: args.done === true, text, ...(args.assignee ? { assignee: args.assignee as 'human' | 'ki' } : {}), ...(description ? { comments: [newComment(COMMENT_KI, description)] } : {}) });
         saveEditedTask(kandownDir, task.id, task.frontmatter, injectSubtasks(task.body, subtasks));
         return `Added subtask ${subtasks.filter(item => !isQuestion(item)).length} to ${task.id}`;
       });

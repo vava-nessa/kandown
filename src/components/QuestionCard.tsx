@@ -20,6 +20,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { attachmentName } from '../lib/attachments';
+import { confirmRemove } from '../lib/confirm-remove';
 import { choose, chosenOption, OTHER, parseQuestion, questionLabel } from '../lib/questions';
 import type { Subtask } from '../lib/types';
 import { AssigneeSelect } from './AssigneeSelect';
@@ -59,8 +60,7 @@ export function QuestionCard({ question, files, onChange, onRemove }: QuestionCa
   }, [ownText, other]);
 
   const remove = () => {
-    const short = question.text.length > 50 ? `${question.text.slice(0, 50)}...` : question.text;
-    if (window.confirm(t('question.confirmRemove', { question: short, defaultValue: 'Really delete this question?\n\n"{{question}}"', interpolation: { escapeValue: false } }))) onRemove();
+    if (confirmRemove(question.text, t('question.confirmRemove', 'Really delete this question?'))) onRemove();
   };
 
   const optionRow = (choice: string, letter: string, content: ReactNode, below?: ReactNode) => {

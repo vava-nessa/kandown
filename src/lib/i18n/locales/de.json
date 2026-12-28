@@ -291,6 +291,7 @@
     "step3Desc": "Drücke jederzeit Cmd/Ctrl + K für die Kommandopalette. Starte KI-Agenten direkt auf Aufgaben."
   },
   "dod": {
+    "confirmRemove": "Diesen DOD wirklich löschen?",
     "heading": "DOD",
     "add": "DOD hinzufügen",
     "placeholder": "DOD...",
@@ -321,9 +322,10 @@
     "other": "Andere (eigene Antwort)",
     "answerPlaceholder": "Antwort...",
     "remove": "Frage entfernen",
-    "confirmRemove": "Diese Frage wirklich löschen?\n\n\"{{question}}\""
+    "confirmRemove": "Diese Frage wirklich löschen?"
   },
   "subtask": {
+    "confirmRemove": "Diese Unteraufgabe wirklich löschen?",
     "assignee": "Zuständig",
     "nobody": "<keiner>",
     "placeholder": "Unteraufgabe...",

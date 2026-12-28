@@ -234,6 +234,7 @@
     "empty": "No archived tasks."
   },
   "dod": {
+    "confirmRemove": "Really delete this DOD?",
     "heading": "DOD",
     "add": "Add DOD",
     "placeholder": "DOD...",
@@ -264,9 +265,10 @@
     "other": "Other (own answer)",
     "answerPlaceholder": "Answer...",
     "remove": "Remove question",
-    "confirmRemove": "Really delete this question?\n\n\"{{question}}\""
+    "confirmRemove": "Really delete this question?"
   },
   "subtask": {
+    "confirmRemove": "Really delete this subtask?",
     "assignee": "Assignee",
     "nobody": "<none>",
     "placeholder": "Subtask...",

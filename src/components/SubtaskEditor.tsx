@@ -97,14 +97,6 @@ export function SubtaskEditor({ subtasks, onSubtasksChange, kind = 'subtasks', q
     updateAt(index, subtask => ({ ...subtask, text }));
   }, [updateAt]);
 
-  const changeDescription = useCallback((index: number, description: string) => {
-    updateAt(index, subtask => ({ ...subtask, description }));
-  }, [updateAt]);
-
-  const changeReport = useCallback((index: number, report: string) => {
-    updateAt(index, subtask => ({ ...subtask, report }));
-  }, [updateAt]);
-
   const changeAssignee = useCallback((index: number, assignee: Subtask['assignee']) => {
     updateAt(index, subtask => ({ ...subtask, assignee }));
   }, [updateAt]);
@@ -202,8 +194,6 @@ export function SubtaskEditor({ subtasks, onSubtasksChange, kind = 'subtasks', q
               onChange={changeSubtask}
               onRemove={removeSubtask}
               onEnterAtEnd={insertSubtaskAfter}
-              onDescriptionChange={changeDescription}
-              onReportChange={changeReport}
               onAssigneeChange={changeAssignee}
               onCommentsChange={changeComments}
               draftKey={`${taskId}:${subtask.text}`}

@@ -265,7 +265,8 @@ describe('MCP editing tools', () => {
     await callTool('add_subtask', { id: 't1', text: 'Second criterion' });
     const checked = await callTool('check_subtask', { id: 't1', index: 2 });
     expect(checked.result?.content[0].text).toBe('Checked subtask 2 of t1');
-    expect(body('t1')).toContain('- [ ] First criterion\n  [DESC] How to test it\n- [x] Second criterion');
+    expect(body('t1')).toContain('- [ ] First criterion\n  [COMMENT KI ');
+    expect(body('t1')).toMatch(/Z\] How to test it\n- \[x\] Second criterion/);
     const shown = JSON.parse((await callTool('get_task', { id: 't1' })).result?.content[0].text);
     expect(shown.subtasks.map((s: any) => [s.index, s.done, s.text])).toEqual([[1, false, 'First criterion'], [2, true, 'Second criterion']]);
     const outOfRange = await callTool('check_subtask', { id: 't1', index: 3 });

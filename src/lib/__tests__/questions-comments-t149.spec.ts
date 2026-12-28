@@ -231,6 +231,51 @@ describe('DOD', () => {
   });
 });
 
+describe('DOD without description (second round)', () => {
+  const pin = () => act(() => { $('[data-task-section="subtasks"] .group').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); });
+
+  it('has no description field and no chevron; old texts stay readable, not editable', () => {
+    render([{ done: false, text: 'Neu' }]);
+    pin();
+    expect($('[data-subtask-detail]')).toBeNull();
+    expect($('[data-subtask-chevron]')).toBeNull();
+    expect(host.textContent).not.toContain('Description');
+    act(() => root.unmount());
+    root = createRoot(host);
+    render([{ done: true, text: 'Alt', description: 'Wie geprüft', report: 'Damals ok' }]);
+    pin();
+    expect($('[data-subtask-chevron]')).not.toBeNull();
+    expect($('[data-subtask-detail]').textContent).toBe('DescriptionWie geprüftReportDamals ok');
+    expect($('[data-subtask-detail]').querySelector('textarea, [data-editor-stub]')).toBeNull();
+  });
+
+  it('deleting asks back with the first 50 characters; an unnamed row goes at once', () => {
+    const confirm = vi.fn((_message?: string) => false);
+    vi.stubGlobal('confirm', confirm);
+    render([{ done: false, text: 'y'.repeat(60) }, { done: false, text: '' }]);
+    const remove = () => Array.from(host.querySelectorAll('[aria-label="Remove subtask"]'));
+    click(remove()[0]!);
+    expect(confirm.mock.calls[0]![0]).toBe(`Really delete this subtask?\n\n"${'y'.repeat(50)}..."`);
+    expect(current).toHaveLength(2);
+    click(remove()[1]!);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(current).toHaveLength(1);
+    confirm.mockReturnValue(true);
+    click(remove()[0]!);
+    expect(current).toEqual([]);
+  });
+
+  it('Backspace on an emptied name asks too; "no" keeps the name', () => {
+    vi.stubGlobal('confirm', () => false);
+    render([{ done: false, text: 'Name' }]);
+    click($('[aria-label="Rename subtask"]'));
+    type($('[data-subtask-rename]'), '');
+    act(() => { $('[data-subtask-rename]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true })); });
+    expect(current).toEqual([{ done: false, text: 'Name' }]);
+    expect($('[data-subtask-name]').textContent).toBe('Name');
+  });
+});
+
 describe('comments of the task', () => {
   const show = (frontmatter: Partial<TaskFrontmatter>, onChange = vi.fn()) => {
     act(() => root.render(h(TaskComments, { frontmatter: { id: 't1', title: 'x', status: 'Todo', ...frontmatter } as TaskFrontmatter, readOnly: false, onChange })));
