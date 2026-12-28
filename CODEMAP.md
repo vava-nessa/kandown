@@ -88,7 +88,7 @@ source to edit instead.
 - **`plugin-cli.ts`** · 296 lines — The agent-first façade over the extension system.
 - **`plugin-dev.ts`** · 154 lines — Watches one plugin directory and, on every save, rebuilds the browser bundles, re-runs the validator and asks the running daemon to hot reload the board.
 - **`plugin-scaffold.ts`** · 342 lines — Generates a ready-to-run plugin directory for `kandown plugin create`.
-- **`server.ts`** · 1653 lines — Provides the REST API, SSE live reload, auto-html bundling refresh, and remote auto-updater routes (/api/update/check & /api/update/apply) for the Web application.
+- **`server.ts`** · 1703 lines — Provides the REST API, SSE live reload, auto-html bundling refresh, and remote auto-updater routes (/api/update/check & /api/update/apply) for the Web application.
 - **`skills.ts`** · 152 lines — Discovers immutable built-in, global, and project data-only Markdown skill packages with deterministic override precedence.
 - **`task-move.ts`** · 214 lines — Runs the shared dependency policy and enabled extension gates before persisting a web move.
 - **`themes-cli.ts`** · 255 lines — Implements the `kandown theme <subcommand>` verb: list installed themes, install from the registry or a pasted URL, scaffold a starter theme, and emit the prefilled GitHub URL the user clicks to propose their theme via a one-click PR.
@@ -113,6 +113,7 @@ source to edit instead.
 - **`cli-lifecycle.spec.ts`** · 228 lines — Spawns the published bundle (`bin/kandown.js`) in a throwaway tmpdir and drives one full task lifecycle the way a user or an agent would: `init` → `create` → `list --json` → `show` → `assign` → `move` → archive.
 - **`daemon-auth.spec.ts`** · 142 lines — Pins the contract of token generation, extraction and verification.
 - **`daemon-http-auth.spec.ts`** · 203 lines — Spins up a real `createServeServer` instance with `setActiveToken` configured, then pins the contract: 1.
+- **`daemon-http-hardening.spec.ts`** · 158 lines — Drives a real `createServeServer` instance to pin what happens to hostile or malformed writes: oversized bodies answer 413, invalid config and task payloads answer 400, and in every case the file on disk is untouched.
 - **`daemon-lifecycle.spec.ts`** · 211 lines — Two layers of the same story, both against real sockets and a real detached process, nothing mocked, because everything that goes wrong here (a port already taken, a daemon that outlives its metadata, a stale `daemon.json` pointing at a…
 - **`daemon-self-upgrade.spec.ts`** · 124 lines — The daemon restarts itself when the package on disk moves ahead of the code it is running, so a user with the web UI open never has to be told to run a command.
 - **`home-workspace.spec.ts`** · 83 lines — Pins down `detectHomeWorkspace`: 1.
@@ -329,11 +330,12 @@ source to edit instead.
 - **`agent-chat-events.ts`** · 530 lines — Pure, framework-free model of the JSON events the daemon streams on GET /api/agent/sessions/:id/events, plus the reducer that folds them into the chat message list rendered by the agent chat sidebar.
 - **`agent-chat-options.ts`** · 206 lines — Pure, framework-free parsing of the two interactive answer conventions the Kandown agent charter teaches every chat session (see CHAT_AFFORDANCES_PROMPT in the daemon server): → an ```options fenced code block, one choice per line,…
 - **`agent-chat-skills.ts`** · 133 lines — Pure parsing/formatting for the interactive skill flow in the agent chat sidebar: when an interactive skill (grill-me) runs, the daemon's first assistant turn contains numbered questions (optionally each followed by short…
+- **`api-validation.ts`** · 58 lines — Shape checks the local HTTP API runs before it overwrites a file the user owns.
 - **`category-color.ts`** · 187 lines — Maps a category name (WEB, CLI, ARCHITECTURE, THEMES...) to a stable accent color and a stable icon by hashing the name: the same string always yields the same color and icon, nothing is stored, nothing to maintain.
 - **`chat-mentions.ts`** · 88 lines — All the caret-level text surgery the PromptBar needs to detect what the user is typing right before the caret: an unfinished `@task` mention (opens the task picker), an unfinished `/skill` token (opens the skill picker), and the list of…
 - **`columnUtils.ts`** · 223 lines — Provides column color maps, color swatches, and tabler icon resolvers shared across Board and List views.
 - **`config.ts`** · 452 lines — Converts unknown kandown.json input into the canonical config contract used by browser and Node adapters.
-- **`demoBackend.ts`** · 397 lines — Implements the Kandown REST API against a `Map` instead of a disk, so the whole web UI can run in a browser tab with no CLI, no server and no storage.
+- **`demoBackend.ts`** · 403 lines — Implements the Kandown REST API against a `Map` instead of a disk, so the whole web UI can run in a browser tab with no CLI, no server and no storage.
 - **`demoSeed.ts`** · 448 lines — The starting contents of the in-memory project served by {@link ./demoBackend.ts} when the app runs in demo mode on the website.
 - **`dependencies.ts`** · 333 lines — Pure module that owns the single rule for moving tasks between board columns: a task may only enter the configured terminal status (and be archived) when every blocking dependency is resolved.
 - **`dependency-chip-format.ts`** · 54 lines — Shared text formatter for the "depends on" chip shown on task cards (web board view) and TUI list rows.
@@ -371,6 +373,7 @@ source to edit instead.
 - **`agent-chat-skills.spec.ts`** · 134 lines — Locks the pure interactive-skill contract (t310): the numbered question parser the answer form is built from (including the candidate answer bullets grill-me v2 asks agents to propose), and the answer formatter the sidebar sends back as…
 - **`agent-edits.spec.ts`** · 237 lines — Covers the event fold (applyAgentEditsEvent), the permission queue helpers, diff pruning and the LCS-free line diff exported by src/lib/store/agentEditsSlice.ts, plus the board-event type guards exported by src/lib/watcher.ts (the…
 - **`agent-runs.spec.ts`** · 371 lines — Covers the pure core exported by src/lib/store/agentRunsSlice.ts (most-active-run pick, badge tone mapping, terminal-state set, PTY panel decisions, wire guards) and the transport behavior of the slice actions (poll merge with stable…
+- **`api-validation.spec.ts`** · 52 lines — Pins which config and task payloads the API refuses, and that the ones the app really produces (default config, serialized tasks) still pass.
 - **`autopilot.spec.ts`** · 246 lines — Covers the snapshot fold (ingestAutopilotSnapshot), the board event fold (applyAutopilotEvent), the failed kill-switch rollback (rollbackAutopilotStop) and the per-task lookups (autopilotTaskStatus, activeSessionForTask) exported by…
 - **`browser-extension-runtime.spec.ts`** · 207 lines — Uses a minimal in-memory File System Access implementation to prove project-local discovery, bundled index.js activation, typed badge rendering, web module loading, failure isolation and persistent quarantine.
 - **`build-columns.spec.ts`** · 106 lines — `buildColumnsFromTasks` is the single function that turns a flat list of parsed task files into the column layout every surface renders (web board, TUI board, demo backend).
@@ -467,6 +470,6 @@ source to edit instead.
 
 ## Coverage
 
-332 of 332 eligible files carry an `@description` header.
+335 of 335 eligible files carry an `@description` header.
 
 Every eligible file is documented. `scripts/build-codemap.js --check` keeps it that way.

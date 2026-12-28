@@ -14,6 +14,7 @@ import { promisify } from 'node:util';
 import { getProjectRoot, getTasksDir, findTaskPath, listTaskFilenames, newTaskFilePath, readTask, listTaskIds, writeTaskContent } from './board-reader';
 import { resolveTaskFilename } from '../../lib/task-filename';
 import { parseTaskFile } from '../../lib/parser';
+import { configPayloadError, taskContentError } from '../../lib/api-validation';
 import { loadConfig, saveConfig } from './config';
 import { detectCatalogJSON } from './agents';
 import { detectHarnessesJSON } from './agent/detect';
@@ -338,15 +339,56 @@ function writeText(res: ServerResponse, status: number, text: string): void {
   res.end(text);
 }
 
-/** 📖 Reads a request body once for task writes and archive moves. */
-function readRequestBody(req: IncomingMessage): Promise<string> {
-  return new Promise((resolveBody, rejectBody) => {
-    let body = '';
-    req.setEncoding('utf8');
-    req.on('data', chunk => { body += chunk; });
-    req.on('end', () => resolveBody(body));
-    req.on('error', rejectBody);
+/** 📖 Largest request body the API accepts. Far above any real task file or
+ * config, low enough that one request cannot exhaust the daemon's memory. */
+export const MAX_REQUEST_BODY_BYTES = 10 * 1024 * 1024;
+
+/** 📖 Bodies already read by `bufferRequestBody`, keyed by their request so
+ * they are released with it. */
+const requestBodies = new WeakMap<IncomingMessage, string>();
+
+/**
+ * 📖 Reads the whole body before routing, and gives up past the cap. Doing it in
+ * one place means every route is covered, including future ones, and no route's
+ * own `catch` can turn the 413 into a generic 400 or 500.
+ *
+ * 📖 `Content-Length` is only a fast path: chunked requests do not send it, so
+ * received bytes are counted as well. Past the cap the rest of the upload is
+ * drained and discarded instead of destroying the socket, because a reset
+ * connection would usually hide the 413 from the client.
+ */
+function bufferRequestBody(req: IncomingMessage): Promise<'ok' | 'too-large' | 'aborted'> {
+  return new Promise(resolveRead => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let tooLarge = false;
+    const reject = (): void => {
+      tooLarge = true;
+      chunks.length = 0;
+      resolveRead('too-large');
+    };
+    req.on('data', (chunk: Buffer) => {
+      if (tooLarge) return;
+      size += chunk.length;
+      if (size > MAX_REQUEST_BODY_BYTES) return reject();
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (tooLarge) return;
+      requestBodies.set(req, Buffer.concat(chunks).toString('utf8'));
+      resolveRead('ok');
+    });
+    // 📖 The client went away mid-upload: there is nobody left to answer. Both
+    // events are no-ops once the read has settled.
+    req.on('error', () => resolveRead('aborted'));
+    req.on('close', () => resolveRead('aborted'));
+    if (Number(req.headers['content-length']) > MAX_REQUEST_BODY_BYTES) reject();
   });
+}
+
+/** 📖 Returns the body `handleApi` buffered for this request. */
+async function readRequestBody(req: IncomingMessage): Promise<string> {
+  return requestBodies.get(req) ?? '';
 }
 
 /**
@@ -451,6 +493,16 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, ka
   }
 
   if (!authenticateHttp(req, url, res)) return;
+
+  // 📖 After the token check, so an unauthenticated caller cannot make the
+  // daemon buffer anything.
+  if (method !== 'GET' && method !== 'HEAD') {
+    const read = await bufferRequestBody(req);
+    if (read === 'aborted') return;
+    if (read === 'too-large') {
+      return writeJson(res, 413, { error: `Request body exceeds the ${MAX_REQUEST_BODY_BYTES} byte limit.` });
+    }
+  }
 
   if (path === '/api/version' && method === 'GET') {
     return writeJson(res, 200, {
@@ -579,16 +631,15 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, ka
       return writeText(res, 200, text);
     }
     if (method === 'PUT') {
-      let body = '';
-      req.on('data', chunk => { body += chunk; });
-      req.on('end', () => {
+      try {
         const tasksDir = getTasksDir(kandownDir);
         if (!existsSync(tasksDir)) mkdirSync(tasksDir, { recursive: true });
-        atomicWriteFileSync(join(tasksDir, 'board.md'), body);
+        atomicWriteFileSync(join(tasksDir, 'board.md'), await readRequestBody(req));
         broadcastSseEvent({ type: 'board' });
-        writeJson(res, 200, { ok: true });
-      });
-      return;
+        return writeJson(res, 200, { ok: true });
+      } catch (error) {
+        return writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) });
+      }
     }
   }
 
@@ -597,23 +648,20 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, ka
       return writeJson(res, 200, loadConfig(kandownDir));
     }
     if (method === 'PUT') {
-      let body = '';
-      req.on('data', chunk => { body += chunk; });
-      req.on('end', () => {
-        try {
-          const parsed = JSON.parse(body);
-          saveConfig(kandownDir, parsed);
-          if (extensionHostDir === kandownDir) {
-            extensionHost = null;
-            extensionHostDir = null;
-          }
-          broadcastSseEvent({ type: 'config' });
-          writeJson(res, 200, { ok: true });
-        } catch (error) {
-          writeJson(res, 400, { error: error instanceof Error ? error.message : String(error) });
+      try {
+        const parsed = JSON.parse(await readRequestBody(req));
+        const invalid = configPayloadError(parsed);
+        if (invalid) return writeJson(res, 400, { error: invalid });
+        saveConfig(kandownDir, parsed);
+        if (extensionHostDir === kandownDir) {
+          extensionHost = null;
+          extensionHostDir = null;
         }
-      });
-      return;
+        broadcastSseEvent({ type: 'config' });
+        return writeJson(res, 200, { ok: true });
+      } catch (error) {
+        return writeJson(res, 400, { error: error instanceof Error ? error.message : String(error) });
+      }
     }
   }
 
@@ -1513,8 +1561,10 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, ka
 
     if (method === 'PUT') {
       try {
-        if (!existsSync(tasksDir)) mkdirSync(tasksDir, { recursive: true });
         const body = await readRequestBody(req);
+        const invalid = taskContentError(body);
+        if (invalid) return writeJson(res, 400, { error: invalid });
+        if (!existsSync(tasksDir)) mkdirSync(tasksDir, { recursive: true });
         // 📖 Optimistic concurrency: when the client sends the hash of the
         // content it loaded before editing (X-Kandown-Base-Hash) and the file
         // on disk no longer matches, refuse with 409 and hand back the current

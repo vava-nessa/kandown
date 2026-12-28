@@ -1,14 +1,14 @@
 ---
 id: t231
 title: Harden the local HTTP API (body size limit, config shape validation)
-status: In Progress
+status: Review
 assignee: claude
 priority: P2
 tags: [cli, daemon, security]
 ownerType: agent
 created: 2026-07-25
 order: 4
-updated: 2026-09-04T10:46:16Z
+updated: 2026-12-28T09:20:00Z
 category: CLI
 ---
 
@@ -29,15 +29,34 @@ is done. Two smaller holes from `FABLE_CODEQUALITY` §Serveur HTTP remain open i
 
 ## Subtasks
 
-- [ ] Cap `readBody` at ~10 MB and respond `413` past it
-- [ ] Validate the minimal config shape on `PUT /api/config`: object, `board.columns`
-- [ ] Validate on `PUT /api/tasks/:id` that the body parses as a task file
-- [ ] Cover all three with integration tests once [[t227]] lands
+- [x] Cap `readBody` at ~10 MB and respond `413` past it
+- [x] Validate the minimal config shape on `PUT /api/config`: object, `board.columns`
+- [x] Validate on `PUT /api/tasks/:id` that the body parses as a task file
+- [x] Cover all three with integration tests once [[t227]] lands
 
-      an array of non-empty strings — reject with `400` and a reason otherwise
+      an array of non-empty strings: reject with `400` and a reason otherwise
       (frontmatter delimiters present, non-empty) before writing
 
 ## Notes
 
 Path traversal from the same audit is already fixed — `findTaskPath`
 (`src/cli/lib/board-reader.ts`) rejects any id that is not `^[a-zA-Z0-9_-]+$`.
+
+## Report
+
+- **Body limit.** `handleApi` now reads the body once, right after the token check,
+  and answers `413` past 10 MB. Every route is covered, including `/api/board` and
+  `/api/config`, which had their own uncapped readers. Bytes are counted, so a
+  chunked upload without `Content-Length` is stopped too.
+- **Payload checks.** `src/lib/api-validation.ts` holds both checks. The daemon, the
+  Vite dev backend and the demo backend share it. A refused write answers `400` with
+  a reason and leaves the file untouched.
+- **Empty `board.columns` stays accepted.** Deleting the last column from the board
+  sends exactly that, after its tasks are already deleted.
+- **Tests.** `daemon-http-hardening.spec.ts` (21 tests, real server) and
+  `api-validation.spec.ts` (16 tests). 15 of the 21 fail on the previous server.
+
+### Not covered, on purpose
+
+- `POST /api/tasks/:id/archive` and `/unarchive` still write the body unchecked.
+- The size cap is not mirrored in `vite.config.ts` (development only).

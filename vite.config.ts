@@ -9,6 +9,7 @@ import type { PermissionQueue } from './src/cli/lib/agent/permission-queue';
 // (round 4 optimistic concurrency). The same 16-char digest must be computed
 // by both backends or the 409 guard would misfire, so both import it.
 import { contentHash } from './src/lib/task-content-hash';
+import { configPayloadError, taskContentError } from './src/lib/api-validation';
 
 const CLOSING_HEAD_TAG = '</head>';
 // 📖 Keep the local web UI dev server predictable so agents and humans can share the same URL.
@@ -858,7 +859,12 @@ function kandownDevPlugin() {
                 req.on('error', reject);
               });
               const body = Buffer.concat(chunks).toString('utf8');
-              JSON.parse(body);
+              const invalid = configPayloadError(JSON.parse(body));
+              if (invalid) {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ error: invalid }));
+                return;
+              }
               const { writeFileSync } = await import('node:fs');
               writeFileSync(configPath, body, 'utf8');
               extensionHost = null;
@@ -1031,6 +1037,12 @@ function kandownDevPlugin() {
                 req.on('error', reject);
               });
               const body = Buffer.concat(chunks).toString('utf8');
+              const invalid = taskContentError(body);
+              if (invalid) {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ error: invalid }));
+                return;
+              }
               // 📖 Optimistic concurrency (round 4), same contract as the
               // daemon: a base hash header that no longer matches the file on
               // disk answers 409 with the current text and writes nothing.

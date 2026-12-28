@@ -399,6 +399,12 @@
       "summary": "Spins up a real `createServeServer` instance with `setActiveToken` configured, then pins the contract: 1."
     },
     {
+      "path": "src/cli/lib/__tests__/daemon-http-hardening.spec.ts",
+      "lines": 158,
+      "title": "Daemon HTTP hardening integration tests",
+      "summary": "Drives a real `createServeServer` instance to pin what happens to hostile or malformed writes: oversized bodies answer 413, invalid config and task payloads answer 400, and in every case the file on disk is untouched."
+    },
+    {
       "path": "src/cli/lib/__tests__/daemon-lifecycle.spec.ts",
       "lines": 211,
       "title": "Port allocation and daemon start/stop lifecycle",
@@ -1538,7 +1544,7 @@
     },
     {
       "path": "src/cli/lib/server.ts",
-      "lines": 1653,
+      "lines": 1703,
       "title": "Kandown Daemon HTTP Server & API Router",
       "summary": "Provides the REST API, SSE live reload, auto-html bundling refresh, and remote auto-updater routes (/api/update/check & /api/update/apply) for the Web application."
     },
@@ -3493,6 +3499,12 @@
       "summary": "Covers the pure core exported by src/lib/store/agentRunsSlice.ts (most-active-run pick, badge tone mapping, terminal-state set, PTY panel decisions, wire guards) and the transport behavior of the slice actions (poll merge with stable…"
     },
     {
+      "path": "src/lib/__tests__/api-validation.spec.ts",
+      "lines": 52,
+      "title": "Local API payload validation tests",
+      "summary": "Pins which config and task payloads the API refuses, and that the ones the app really produces (default config, serialized tasks) still pass."
+    },
+    {
       "path": "src/lib/__tests__/autopilot.spec.ts",
       "lines": 246,
       "title": "Unit tests for the autopilot orchestration pure core (t311)",
@@ -3723,6 +3735,23 @@
       "exports": "parseSkillQuestions, parseNumberedQuestions, formatAnswers, ChatSkillQuestion, MAX_QUESTIONS"
     },
     {
+      "path": "src/lib/api-validation.ts",
+      "lines": 58,
+      "title": "Local API payload validation",
+      "summary": "Shape checks the local HTTP API runs before it overwrites a file the user owns.",
+      "functions": [
+        {
+          "name": "configPayloadError: reason a parsed kandown.json payload is unusable, or null",
+          "summary": null
+        },
+        {
+          "name": "taskContentError: reason a raw task file is unusable, or null",
+          "summary": null
+        }
+      ],
+      "exports": "configPayloadError, taskContentError"
+    },
+    {
       "path": "src/lib/category-color.ts",
       "lines": 187,
       "title": "Deterministic category colors and icons",
@@ -3806,7 +3835,7 @@
     },
     {
       "path": "src/lib/demoBackend.ts",
-      "lines": 397,
+      "lines": 403,
       "title": "In-memory backend for the website demo",
       "summary": "Implements the Kandown REST API against a `Map` instead of a disk, so the whole web UI can run in a browser tab with no CLI, no server and no storage.",
       "functions": [
