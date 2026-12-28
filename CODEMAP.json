@@ -3002,7 +3002,7 @@
     },
     {
       "path": "src/components/TaskCounts.tsx",
-      "lines": 131,
+      "lines": 133,
       "title": "The two counts and the € amount of a ticket (t126)",
       "summary": "DODs and questions are counted apart everywhere a ticket shows a number, on cards and list rows each with its own bar.",
       "functions": [

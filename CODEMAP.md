@@ -275,7 +275,7 @@ source to edit instead.
 - **`SubtaskItem.tsx`** · 371 lines — Editable row for one markdown checklist item inside the task drawer, with toggle, text edit, enter-to-add, empty-backspace removal, and its comments.
 - **`TaskAgentRunControls.tsx`** · 363 lines — Shared launch-and-watch surface for agent runs, mounted by BOTH task editor shells (TaskWorkspace on desktop, Drawer on mobile), the same fan-out rule TaskExtensionSurface follows.
 - **`TaskComments.tsx`** · 64 lines — Last section of the open task, used by the desktop window and the mobile drawer.
-- **`TaskCounts.tsx`** · 131 lines — DODs and questions are counted apart everywhere a ticket shows a number, on cards and list rows each with its own bar.
+- **`TaskCounts.tsx`** · 133 lines — DODs and questions are counted apart everywhere a ticket shows a number, on cards and list rows each with its own bar.
 - **`TaskExtensionSurface.tsx`** · 384 lines — Shared mobile and desktop task-editor section for contributed fields and web panels.
 - **`TaskTitleEditor.tsx`** · 148 lines — The task title is plain text until the pencil button left of it is clicked, the same pattern as the subtask names (SubtaskItem.tsx).
 - **`TaskWorkspace.tsx`** · 1153 lines — Replaces the desktop task modal with a split workspace: a grouped task navigator on the left and the existing task editor surface on the right, including the shared markdown-backed subtask editor, while mobile keeps using the original…
