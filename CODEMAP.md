@@ -233,7 +233,7 @@ source to edit instead.
 - **`CategoryChip.tsx`** · 90 lines — Renders a category name as a chip.
 - **`CategoryFilterRow.tsx`** · 336 lines — One pill per property: → Category: every category on the board, plus None.
 - **`Cheatsheet.tsx`** · 182 lines — Centered modal that lists every keyboard shortcut in Kandown, grouped by context (Global, Board, Drawer, Command Palette).
-- **`Column.tsx`** · 418 lines — Renders a single kanban column, accepts dropped cards, shows the filtered task count, and creates new tasks directly in the column.
+- **`Column.tsx`** · 429 lines — Renders a single kanban column, accepts dropped cards, shows the filtered task count, and creates new tasks directly in the column.
 - **`ColumnColorMenu.tsx`** · 97 lines — 3-dot dropdown menu for selecting column background tint color.
 - **`ColumnHeaderActions.tsx`** · 165 lines — Standardized action buttons (Add Task, Color Picker, Rename, Delete, bulk terminal-task actions, Add to Settings) shared across Board and List view column headers.
 - **`ColumnPicker.tsx`** · 89 lines — In the line under the title the open task shows its column ("· Backlog").
@@ -393,6 +393,7 @@ source to edit instead.
 - **`chip-order.ts`** · 35 lines — The color step of a value (src/lib/chip-styles.ts) is its position in the A–Z list of all values of that property on the board.
 - **`chip-style-config.ts`** · 69 lines — Validates `board.categoryStyles` / `board.elementStyles` (Settings → Colors, src/lib/chip-styles.ts): only known column colors and symbol names are kept.
 - **`chip-styles.ts`** · 104 lines — Each property has a color family (Settings → Colors; defaults: Category blue, Element green, Priority red).
+- **`column-scroll.ts`** · 35 lines — Opening a task replaces the board by the open-task view, whose left side builds the same columns again.
 - **`columnUtils.ts`** · 245 lines — Provides column color maps, color swatches, and tabler icon resolvers shared across Board and List views.
 - **`config.ts`** · 477 lines — Converts unknown kandown.json input into the canonical config contract used by browser and Node adapters.
 - **`demoBackend.ts`** · 418 lines — Implements the Kandown REST API against a `Map` instead of a disk, so the whole web UI can run in a browser tab with no CLI, no server and no storage.
@@ -481,6 +482,7 @@ source to edit instead.
 - **`code-block-tokens.spec.ts`** · 157 lines — Locks the four invariants that keep markdown code blocks readable on every theme: 1.
 - **`column-ai-works-t107.spec.ts`** · 141 lines — Under each column's instruction field; on and off write `aiWorks` into the column's settings, nothing else changes.
 - **`column-colors.spec.ts`** · 26 lines — The column color (column menu, config.board.columnColors) colors the column title and a bar on top of the column.
+- **`column-scroll-t145.spec.ts`** · 119 lines — Board and open-task view build their own column lists.
 - **`config.spec.ts`** · 161 lines — Locks canonical defaults, legacy instruction density migration, malformed input handling, semantic column lookup, and optional agent config preservation into one suite shared by browser and CLI adapters.
 - **`demoBackend.spec.ts`** · 72 lines — Locks the in-memory backend to the managed move protocol.
 - **`dependencies.spec.ts`** · 254 lines — Vitest suite that locks the policy decisions into tests (see docs/ARCHITECTURE.md invariant #2).
@@ -599,6 +601,6 @@ source to edit instead.
 
 ## Coverage
 
-461 of 461 eligible files carry an `@description` header.
+463 of 463 eligible files carry an `@description` header.
 
 Every eligible file is documented. `scripts/build-codemap.js --check` keeps it that way.

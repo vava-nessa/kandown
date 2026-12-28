@@ -13,7 +13,8 @@
  *
  * @functions
  *  → Column: animated kanban column with task cards and empty state (the card
- *    list scrolls by itself while a task is dragged near its edge, t91)
+ *    list scrolls by itself while a task is dragged near its edge, t91, and
+ *    keeps its scroll position when a task is opened or closed, t145)
  *  → getColumnIcon: resolves the Tabler icon for a column title
  *  → ColumnColorMenu: 3-dot dropdown for picking column accent color
  *
@@ -22,7 +23,7 @@
  * @see src/components/Card.tsx
  */
 
-import { useState, useRef, useEffect, useMemo } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { Card } from './Card';
@@ -37,6 +38,7 @@ import { terminalStatus } from '../lib/dependencies';
 import { isDoneColumn } from '../lib/done-date';
 import type { Column as ColumnType, BoardTask, Density, SearchMatch, ColumnColor } from '../lib/types';
 import { dropPosition } from '../lib/drop-position';
+import { recallColumnScroll, rememberColumnScroll } from '../lib/column-scroll';
 import { useDragAutoScroll } from './useDragAutoScroll';
 
 interface ColumnProps {
@@ -136,6 +138,13 @@ export function Column({
   // (src/lib/drag-autoscroll.ts).
   const listScrollRef = useRef<HTMLDivElement>(null);
   useDragAutoScroll(listScrollRef, Boolean(draggedTaskId));
+  // 📖 t145: the list keeps its scroll position when a task is opened or closed,
+  // although both views build their own columns (src/lib/column-scroll.ts).
+  // Layout effect: set before the first paint, so nothing jumps.
+  const projectName = useStore(s => s.projectName);
+  useLayoutEffect(() => {
+    if (listScrollRef.current) listScrollRef.current.scrollTop = recallColumnScroll(projectName, column.name);
+  }, [projectName, column.name]);
   const [dropLineY, setDropLineY] = useState<number | null>(null);
   const measureDrop = (clientY: number) => {
     const wrap = cardsRef.current;
@@ -359,6 +368,8 @@ export function Column({
 
       <div
         ref={listScrollRef}
+        data-column-list
+        onScroll={e => rememberColumnScroll(projectName, column.name, e.currentTarget.scrollTop)}
         className="flex-1 min-h-0 px-2.5 scrollbar-always"
         style={{ overflowY: 'scroll' }}
       >

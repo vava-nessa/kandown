@@ -2398,7 +2398,7 @@
     },
     {
       "path": "src/components/Column.tsx",
-      "lines": 418,
+      "lines": 429,
       "title": "Board column component",
       "summary": "Renders a single kanban column, accepts dropped cards, shows the filtered task count, and creates new tasks directly in the column.",
       "functions": [
@@ -4130,6 +4130,12 @@
       "summary": "The column color (column menu, config.board.columnColors) colors the column title and a bar on top of the column."
     },
     {
+      "path": "src/lib/__tests__/column-scroll-t145.spec.ts",
+      "lines": 119,
+      "title": "Columns keep their scroll position when a task opens (t145)",
+      "summary": "Board and open-task view build their own column lists."
+    },
+    {
       "path": "src/lib/__tests__/config.spec.ts",
       "lines": 161,
       "title": "Shared Kandown config normalization tests",
@@ -4755,6 +4761,27 @@
         }
       ],
       "exports": "ChipStyle, CHIP_ICON_CHOICES, FAMILY_BASE, COLUMN_COLOR_BASE, MIN_STRENGTH, MAX_STRENGTH, categoryStyleKey, elementStyleKey, stepStrength, chipFill, categoryChipLook, elementChipLook, priorityChipFill"
+    },
+    {
+      "path": "src/lib/column-scroll.ts",
+      "lines": 35,
+      "title": "Remember how far each board column is scrolled",
+      "summary": "Opening a task replaces the board by the open-task view, whose left side builds the same columns again.",
+      "functions": [
+        {
+          "name": "rememberColumnScroll: store the position of one column",
+          "summary": null
+        },
+        {
+          "name": "recallColumnScroll: last known position, 0 when the column is unknown",
+          "summary": null
+        },
+        {
+          "name": "forgetColumnScrolls: drop everything (tests)",
+          "summary": null
+        }
+      ],
+      "exports": "rememberColumnScroll, recallColumnScroll, forgetColumnScrolls"
     },
     {
       "path": "src/lib/columnUtils.ts",
