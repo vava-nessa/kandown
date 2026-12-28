@@ -188,7 +188,27 @@ export class KiRunner {
 
   /** Block 4 between the passes: frees a VM left over, checks the owner's VM, shuts an unused VM down. */
   async vmTick(): Promise<void> {
-    await this.vm?.tick(new Set(this.active.keys()), ticket => this.active.get(ticket)?.handle?.stop());
+    await this.vm?.tick(new Set(this.active.keys()), ticket => this.active.get(ticket)?.handle?.stop(), this.finishedCheck());
+  }
+
+  /** t123: is this ticket through? The board is read once, at the first question. */
+  private finishedCheck(): (ticket: string) => boolean {
+    let tasks: Map<string, KiTask> | null = null;
+    return id => {
+      tasks ??= new Map(this.board.readTasks().map(t => [t.id, t]));
+      const task = tasks.get(id);
+      return !!task && !this.active.has(id) && this.folders.isFinished(task, c => this.board.roleOf(c));
+    };
+  }
+
+  /** t123 Q.3: the script ends; no ticket gets the VM any more, so nobody is waited for. */
+  async stopVmAtExit(): Promise<void> {
+    await this.vm?.tidyAndClose(this.finishedCheck());
+  }
+
+  /** t123 Q.3: tidies the VM up and shuts it down, unless a ticket waits for it. */
+  async closeVm(): Promise<void> {
+    if (this.waitingForVm.size === 0) await this.vm?.tidyAndClose(this.finishedCheck());
   }
 
   /** Prepares and starts the run of a ticket; the promise resolves with its state at the end. */
@@ -232,7 +252,7 @@ export class KiRunner {
       instructions: config.board.columnMeta?.[column]?.instructions,
       resume,
       folders,
-      extra: check ? undefined : this.vm?.promptLines(folders),
+      extra: check ? undefined : this.vm?.promptLines(folders, task.id),
       merge,
       mergeWhenComplete,
       backlogCheck: check,
@@ -295,8 +315,11 @@ export class KiRunner {
     };
     this.active.set(task.id, entry);
     entry.done = (async (): Promise<Outcome> => {
+      let hadVm = false;
+      let ended: Outcome | null = null;
       try {
         const end = await started.end;
+        hadVm = this.vm?.owner()?.ticket === task.id;
         const vmEnd = this.vm?.endOfRun(task.id) ?? null;
         const statusAfter = this.board.readTask(task.id)?.status ?? task.status;
         const outcome = endState({ ...end, vm: vmEnd }, task.status, statusAfter, c => this.board.roleOf(c), this.deps.now());
@@ -325,10 +348,13 @@ export class KiRunner {
         this.registry.remove(task.id);
         this.follow(task.id, outcome, source);
         this.deps.log(`${task.id}: ${outcome.note}`);
+        ended = outcome;
         return outcome;
       } finally {
         this.active.delete(task.id);
         this.emitStatus();
+        // 📖 t123 Q.3: a paused run (yellow) comes back soon, there the 10 minutes of the VM block count.
+        if (hadVm && ended && STATES[ended.kind].colour === 'green') await this.closeVm();
       }
     })();
     this.emitStatus();

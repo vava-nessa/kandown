@@ -14,13 +14,18 @@
  *    the run (also after a crash).
  *  - The go-between starts the VM when it is off, with the project folder
  *    ("projekt") and the AI's folder ("ki") shared (Q.23 A, Q.26 A). The
- *    script shuts it down after 10 minutes without an owner (Q.26 A).
+ *    script shuts it down after a finished run (t123 Q.3) and otherwise after
+ *    10 minutes without an owner (Q.26 A).
+ *  - Files of finished tickets in the VM (t123): everything of a ticket carries
+ *    its number (~/arbeit/t119, ~/DD-beatcut-t119, ~/wache-t119.log). The
+ *    script deletes it when a run has the VM and before the shutdown. Tools
+ *    and everything else without a ticket number are never touched.
  *  - While a session owns it, the script asks the VM every minute whether it
  *    answers; if not, it stops that run ("pausiert: VM abgestürzt"), stops
  *    the VM, and the resumed session starts it again (Q.24 D).
  * Writes nothing into tickets (the control block hands the states to the board block).
  *
- * @exports McpServerEntry, VmLock, VmDeps, McpClient, VmResource, VmBroker, readServerEntry, vmFolder, VM_SHARE_ROOT, BOOTSTRAP_TOOL
+ * @exports McpServerEntry, VmLock, VmDeps, McpClient, VmResource, VmBroker, readServerEntry, vmFolder, vmJunk, VM_SHARE_ROOT, BOOTSTRAP_TOOL
  */
 
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -88,6 +93,20 @@ export function readServerEntry(projectRoot: string, name: string): McpServerEnt
   } catch { return null; }
 }
 
+/**
+ * t123: the entries that belong to finished tickets only. The number must stand
+ * alone ("t11" is not in "t119"); a name with a second, open ticket stays.
+ */
+export function vmJunk(entries: string[], isFinished: (ticket: string) => boolean): string[] {
+  return entries.filter(entry => {
+    const tickets = [...basename(entry).matchAll(/(?<![a-z0-9])t\d+(?![a-z0-9])/gi)].map(m => m[0].toLowerCase());
+    return tickets.length > 0 && tickets.every(isFinished);
+  });
+}
+
+/** Lists what carries a number like t119 in the VM's home folder, ~/arbeit and ~/R (hidden files are left out). */
+const LIST_COMMAND = 'cd ~ && for d in . arbeit R; do [ -d "$d" ] && ls -1 "$d" | grep -E "[tT][0-9]" | sed "s|^|$d/|"; done; true';
+
 function writeJson(path: string, value: unknown): void {
   const tmp = `${path}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(value));
@@ -141,6 +160,8 @@ export class VmResource {
   private readonly crashed = new Set<string>();
   private idleSince: number | null = null;
   private lastCheck = 0;
+  /** The run whose VM was already tidied up (t123). */
+  private tidiedFor = '';
 
   constructor(
     readonly vm: KiVm,
@@ -172,13 +193,17 @@ export class VmResource {
   }
 
   /** Lines for the prompt: where the run's folders are in the VM and what to do when the VM is busy. */
-  promptLines(folders: { path: string; readOnly?: boolean }[]): string[] {
+  promptLines(folders: { path: string; readOnly?: boolean }[], ticket: string): string[] {
     const working = folders.filter(f => !f.readOnly);
     const shown = (working.length ? working : folders).map(f => vmFolder(f.path));
     return [
       `VM (Werkzeuge des Servers „${this.vm.server}“): ${shown.length ? `deine Ordner in der VM: ${shown.join('; ')}. ` : ''}`
       + 'Beim ersten Aufruf gehört die VM dir bis zum Ende dieses Laufs; ist sie aus, wird sie gestartet (das dauert etwa eine Minute). '
       + 'Antwortet ein VM-Werkzeug „VM belegt“, „VM in Benutzung“ oder „VM antwortet nicht“, beende den Lauf sofort, ohne das Ticket zu verschieben; das Skript setzt ihn später fort.',
+      // 📖 t123: the script deletes by ticket number, so everything the AI creates there has to carry it.
+      `Alles, was du in der VM anlegst (Testergebnisse, Bauordner, Kopien, Videos, Skripte), kommt nach ~/arbeit/${ticket}/; Aufträge der Wache heißen „${ticket}-…“. `
+      + 'Ist das Ticket in „Done“ und zusammengeführt, löscht das Skript in der VM alles mit dieser Ticketnummer. '
+      + 'Fotos und Videos, die bleiben sollen, hängst du vorher mit add_attachment ans Ticket.',
     ];
   }
 
@@ -209,7 +234,7 @@ export class VmResource {
    * project no longer runs, checks the owner's VM (Q.24 D) and shuts an
    * unowned VM down after the idle time (Q.26 A). `stopRun` ends a run of this script.
    */
-  async tick(liveTickets: Set<string>, stopRun: (ticket: string) => void): Promise<void> {
+  async tick(liveTickets: Set<string>, stopRun: (ticket: string) => void, isFinished: (ticket: string) => boolean = () => false): Promise<void> {
     const now = this.deps.now().getTime();
     let lock = this.owner();
     if (lock && lock.project === this.project && !liveTickets.has(lock.ticket) && !this.deps.isProcessAlive(lock.pid)) {
@@ -227,6 +252,10 @@ export class VmResource {
           this.deps.log(`${lock.ticket}: VM ${this.vm.name} antwortet nicht, Lauf wird angehalten und später fortgesetzt`);
           this.crashed.add(lock.ticket);
           stopRun(lock.ticket);
+        } else if (this.files.startedByScript() && this.tidiedFor !== `${lock.sessionId} ${lock.since}`) {
+          // 📖 t123: room for this run; what finished while the VM was off is still there.
+          this.tidiedFor = `${lock.sessionId} ${lock.since}`;
+          await this.tidy(isFinished);
         }
       }
       return;
@@ -251,6 +280,51 @@ export class VmResource {
       this.deps.stopVm(this.vm.name);
       this.files.forgetStartedByScript();
       this.idleSince = null;
+    }
+  }
+
+  /** t123: deletes the files of finished tickets in the VM. Never throws: tidying up must not disturb a run. */
+  async tidy(isFinished: (ticket: string) => boolean): Promise<void> {
+    const entry = readServerEntry(this.projectRoot, this.vm.server);
+    const client = entry ? await this.deps.connect(entry, 20_000) : null;
+    if (!client) return;
+    const bash = async (command: string): Promise<string> => {
+      const result = await client.request('tools/call', { name: 'Bash', arguments: { command, description: 'Aufräumen' } }, 120_000) as { isError?: boolean; content?: { text?: string }[] };
+      const text = result?.content?.[0]?.text ?? '';
+      if (result?.isError) throw new Error(text.trim().split('\n')[0]);
+      // 📖 `claude mcp serve` packs the output into JSON; a plain text is taken as it is.
+      try { return String((JSON.parse(text) as { stdout?: unknown }).stdout ?? ''); } catch { return text; }
+    };
+    try {
+      const junk = vmJunk((await bash(LIST_COMMAND)).split('\n').filter(Boolean), isFinished);
+      if (!junk.length) return;
+      const names = junk.map(name => `'${name.replace(/'/g, `'\\''`)}'`).join(' ');
+      const free = Number((await bash(`cd ~ && rm -rf -- ${names} && df -k / | tail -1 | awk '{print $4}'`)).trim());
+      this.deps.log(`VM ${this.vm.name} aufgeräumt: ${junk.map(name => name.replace(/^\.\//, '')).join(', ')} gelöscht${free ? `, ${(free / 1024 ** 2).toFixed(1).replace('.', ',')} GB frei` : ''}`);
+    } catch (e) {
+      this.deps.log(`VM ${this.vm.name} nicht aufgeräumt: ${(e as Error).message}`);
+    } finally {
+      client.close();
+    }
+  }
+
+  /**
+   * t123 Q.3: tidies up and shuts the VM down, after a finished run or when the
+   * script ends. Only a VM the script started (Q.39) and nobody has. The lock is
+   * held meanwhile, so no other run gets a VM that is going down.
+   */
+  async tidyAndClose(isFinished: (ticket: string) => boolean): Promise<void> {
+    if (!this.files.startedByScript() || this.owner() || !this.deps.isVmRunning(this.vm.name)) return;
+    const since = this.deps.now().toISOString();
+    if (!this.files.tryCreate({ ticket: 'Aufräumen', sessionId: '', project: this.project, pid: process.pid, since, ready: false })) return;
+    try {
+      await this.tidy(isFinished);
+      this.deps.log(`VM ${this.vm.name} wird heruntergefahren`);
+      this.deps.stopVm(this.vm.name);
+      this.files.forgetStartedByScript();
+      this.idleSince = null;
+    } finally {
+      this.files.free();
     }
   }
 
