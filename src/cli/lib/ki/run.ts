@@ -24,6 +24,7 @@ import { costAt, priceOrHighest } from '../../../lib/pricing.js';
 import { messageText, progressLine, type ProgressLine } from './progress.js';
 import { messageUsage } from './session-log.js';
 import type { RunEnd } from './states.js';
+import { isKandownCheckout } from './test-board.js';
 import { PERMISSION_MODE, type KiDeps, type KiFolder, type KiMode, type SpawnedRun } from './types.js';
 
 function versionOf(text: string): number[] {
@@ -173,6 +174,10 @@ export function buildPrompt(input: {
     for (const f of input.folders.filter(f => f.conflict)) {
       lines.push(`Das Aktualisieren von ${f.path} auf ${f.mainBranch} (rebase) hat Konflikte. Löse sie zuerst.`);
     }
+  }
+  // 📖 t134: the user tries a Kandown change in the test board of the branch, so nothing unfinished goes to the main branch.
+  for (const f of input.merge ? [] : working.filter(f => isKandownCheckout(f.path))) {
+    lines.push(`Der Nutzer probiert Änderungen an Kandown vor dem Zusammenführen selbst aus: Im Ticket unter „Anhänge und Links“ startet „Open test board“ (deutsch „Testboard öffnen“) den Stand von ${f.path} mit den Dummy-Tickets aus examples/test-board. Baue deshalb vor „Review“ dort zuletzt noch einmal vollständig (dist/ und bin/) und beschreibe „HUMAN: …“-DODs so, dass sie sich im Testboard prüfen lassen, mit Nummer des Dummy-Tickets. Fehlt dafür ein passendes Dummy-Ticket, ergänze es in examples/test-board/tasks. Das Skript „kandown ki“ läuft im Testboard nicht.`);
   }
   for (const line of input.extra ?? []) lines.push(line);
   // 📖 t128: without this line the AI mostly leaves the description out and the terminal could only show the raw command.

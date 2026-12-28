@@ -14,6 +14,7 @@
  * @exports useTaskAttachments
  */
 
+import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from '../lib/store';
 import {
@@ -39,6 +40,7 @@ export function useTaskAttachments(readOnly: boolean, triggerAutoSave: () => voi
   const markDrawerDirty = useStore(s => s.markDrawerDirty);
   const markAttachmentRemoved = useStore(s => s.markAttachmentRemoved);
   const toast = useStore(s => s.toast);
+  const { t } = useTranslation();
   const [dropActive, setDropActive] = useState(false);
   const [uploading, setUploading] = useState<string[]>([]);
   const depth = useRef(0);
@@ -155,6 +157,10 @@ export function useTaskAttachments(readOnly: boolean, triggerAutoSave: () => voi
     },
     onOpenProject: (key: string) => {
       if (!taskId) return;
+      // 📖 t134: a test board needs a few seconds to start; without the hint a second click follows.
+      if (projects?.list.find(project => project.key === key)?.testBoard) {
+        toast(t('attachments.testBoardStarting', 'Starting the test board of {{id}} …', { id: taskId }), 'info', 4000);
+      }
       openTicketProject(taskId, key)
         .catch(error => toast(`Could not open the project: ${(error as Error).message}`, 'error', 8000));
     },

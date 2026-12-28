@@ -116,6 +116,8 @@
   },
   "attachments": {
     "openInXcode": "Open in Xcode",
+    "openTestBoard": "Open test board",
+    "testBoardStarting": "Starting the test board of {{id}} …",
     "openProject": "Open {{name}}",
     "addLatestDownload": "Latest from Downloads",
     "addFile": "Attachment",

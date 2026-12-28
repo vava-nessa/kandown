@@ -77,6 +77,8 @@
   },
   "attachments": {
     "openInXcode": "In Xcode öffnen",
+    "openTestBoard": "Testboard öffnen",
+    "testBoardStarting": "Testboard von {{id}} startet …",
     "openProject": "{{name}} öffnen",
     "addLatestDownload": "Neueste aus Downloads",
     "addFile": "Anhang",

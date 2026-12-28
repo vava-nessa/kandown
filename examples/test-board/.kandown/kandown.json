@@ -1,0 +1,121 @@
+{
+  "ui": {
+    "language": "en",
+    "theme": "dark",
+    "skin": "kandown",
+    "font": "inter",
+    "background": "solid",
+    "onboardingCompleted": true,
+    "categoryChips": true,
+    "columnAccents": false,
+    "taskSidebar": "column",
+    "checklistLabel": "dod",
+    "checklistEnterAddsRow": true,
+    "textEditor": "plain",
+    "textView": "auto"
+  },
+  "agent": {
+    "useAgents": true,
+    "suggestFollowUp": false,
+    "maxSuggestions": 3,
+    "permissionMode": "yolo",
+    "workOutput": {
+      "detailMode": "complete",
+      "boardDigest": {
+        "showColumnCounts": true,
+        "showTasks": true,
+        "showPriority": true,
+        "showAssignee": true,
+        "showBlockedBy": true,
+        "showNextActionable": true
+      }
+    },
+    "autopilot": {
+      "maxParallel": 2
+    }
+  },
+  "workflow": {
+    "active": "kandown-standard",
+    "skills": [],
+    "trackingCadence": "balanced"
+  },
+  "board": {
+    "columns": [
+      "Backlog",
+      "Todo",
+      "In Progress",
+      "Review",
+      "Done"
+    ],
+    "defaultPriority": "P3",
+    "defaultOwnerType": "human",
+    "columnColors": {
+      "backlog": "red",
+      "todo": "blue",
+      "in progress": "orange",
+      "review": "violet",
+      "done": "yellow"
+    },
+    "chipFamilies": {
+      "element": "green"
+    },
+    "columnMeta": {
+      "Backlog": {
+        "role": "backlog",
+        "instructions": "Capture unscheduled work here. Keep enough context to decide whether it belongs in this workflow."
+      },
+      "Todo": {
+        "role": "ready",
+        "instructions": "Only move work here when its required inputs, acceptance criteria, dependencies, and approvals are ready."
+      },
+      "In Progress": {
+        "role": "active",
+        "instructions": "Execute the current workflow phase, update the checklist as work happens, and record blockers immediately.",
+        "aiWorks": true
+      },
+      "Review": {
+        "role": "review",
+        "instructions": "Require completed verification, reproducible evidence, and the workflow-specific review gate before acceptance. Check if DODs / Subtasks are to be finished / answered by AI or HUMAN. If all DODs are sucessfully checked AND answered properly, do the nesseccary steps to merge changes to main (if code relevant). move to column done.",
+        "aiWorks": true
+      },
+      "Done": {
+        "role": "terminal",
+        "instructions": "Only accept work whose criteria and required review are satisfied. Preserve the completion report and evidence."
+      }
+    },
+    "stackDefaultState": "collapsed",
+    "taskFilenames": "id"
+  },
+  "tui": {
+    "defaultView": "list",
+    "showDetailPane": true,
+    "listSort": "status",
+    "listSortDir": "asc",
+    "columns": {
+      "age": true,
+      "status": true,
+      "priority": true,
+      "owner": true,
+      "deps": true,
+      "tags": false,
+      "assignee": true
+    }
+  },
+  "fields": {
+    "priority": false,
+    "assignee": false,
+    "tags": false,
+    "dueDate": false,
+    "ownerType": false,
+    "tools": false
+  },
+  "notifications": {
+    "browser": false,
+    "sound": false,
+    "soundId": "soft",
+    "statusChanges": true,
+    "taskEdits": true,
+    "subtaskCompletions": true,
+    "editDebounceMs": 2000
+  }
+}

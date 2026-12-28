@@ -1373,7 +1373,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, ka
     try {
       const projects = ticketProjects(kandownDir, projectRoute[1]);
       if (method === 'GET') {
-        return writeJson(res, 200, { projects: projects.map(({ key, name }) => ({ key, name })) });
+        return writeJson(res, 200, { projects: projects.map(({ key, name, testBoard }) => ({ key, name, ...(testBoard ? { testBoard } : {}) })) });
       }
       let input: { key?: unknown } | null;
       try {
@@ -1383,7 +1383,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, ka
       }
       const project = projects.find(entry => entry.key === input?.key);
       if (!project) return writeJson(res, 404, { ok: false, error: 'No project to open' });
-      openTicketProject(project);
+      await openTicketProject(project);
       return writeJson(res, 200, { ok: true });
     } catch (error) {
       return writeJson(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) });
