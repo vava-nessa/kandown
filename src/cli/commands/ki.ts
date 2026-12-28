@@ -21,6 +21,8 @@ import { resolveBinPath } from '../lib/agents';
 import { c, err, ensureKandownDir, info, parseArgs } from '../lib/cli-shared';
 import { loadConfig } from '../lib/config';
 import { StatusLine } from '../lib/ki/activity';
+import { DailyBackup, realBackupDeps } from '../lib/ki/backup';
+import { rewriteTicketText } from '../lib/ki/board';
 import { KiRunner } from '../lib/ki/control';
 import { describeInstance, Instance, type InstanceDeps } from '../lib/ki/instance';
 import { findClaudeBin } from '../lib/ki/run';
@@ -271,7 +273,13 @@ export async function cmdKi(rawArgs: string[]): Promise<void> {
   const terminal = new StatusLine(process.stderr);
   const kiDeps = realKiDeps(claudeBin, terminal);
   const vmOk = settings.vm && readServerEntry(resolve(kandownDir, '..'), settings.vm.server);
-  const runner = new KiRunner(kandownDir, mode as KiMode, settings, kiDeps, vmOk ? realVmDeps(kiDeps.log) : undefined);
+  const backup = settings.backup
+    ? new DailyBackup(resolve(kandownDir, '..'), settings, settings.backup, realBackupDeps(kiDeps.now, kiDeps.log, rewriteTicketText))
+    : undefined;
+  info(settings.backup
+    ? `Tägliche Sicherung der Tickets: ${String(settings.backup.hour).padStart(2, '0')}:${String(settings.backup.minute).padStart(2, '0')} Uhr oder beim nächsten Start danach.`
+    : 'Tägliche Sicherung der Tickets: aus („sicherung“ mit name, email und tokenDatei fehlt in ki.json).');
+  const runner = new KiRunner(kandownDir, mode as KiMode, settings, kiDeps, vmOk ? realVmDeps(kiDeps.log) : undefined, backup);
   const showStatus = (): void => {
     if (!process.stderr.isTTY) return;
     // 📖 Only for the eye: a ticket or log that is being written right now is read again next time.

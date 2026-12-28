@@ -30,10 +30,15 @@
  * while "max_parallel_sessions" is missing, so one entry is enough to change.
  * "backlogAb" (t143 Q.1): the Backlog check takes only tickets created on this
  * day or later, e.g. "2026-12-23" (also the default); older ones stay untouched.
+ * "sicherung" (t152): the daily commit of the tickets (backup.ts), e.g.
+ *   { "uhrzeit": "09:00", "name": "bot", "email": "bot@example.com",
+ *     "tokenDatei": "~/token.txt", "auslassen": ["tasks/attachments/x.html"] }
+ * "name", "email" and "tokenDatei" (the AI account) are required, without them no
+ * backup; "auslassen" names files that are never committed.
  * "vm" (t107 Q.23 to Q.26, Q.32): the VM the AI gets on demand through the
  * script's go-between; without it the runs get no VM tools.
  *
- * @exports KiRepo, KiVm, KiSettings, SUPPORTED_SOURCES, DEFAULT_BACKLOG_SINCE, expandHome, loadKiSettings, reposForElements
+ * @exports KiRepo, KiVm, KiBackup, KiSettings, SUPPORTED_SOURCES, DEFAULT_BACKLOG_SINCE, BACKUP_PATHS, expandHome, loadKiSettings, reposForElements
  */
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -71,6 +76,22 @@ export interface KiVm {
   checkSeconds: number;
 }
 
+/** t152: what the daily commit takes along, relative to the project folder. */
+export const BACKUP_PATHS = ['tasks', '.kandown'];
+
+/** t152: daily commit of the tickets and attachments. */
+export interface KiBackup {
+  hour: number;
+  minute: number;
+  /** Account of the commits. */
+  name: string;
+  email: string;
+  /** File with the account's GitHub token; only its path is ever passed on. */
+  tokenFile: string;
+  /** Files never committed, relative to the project folder. */
+  skip: string[];
+}
+
 export interface KiSettings {
   worktreeRoot: string;
   /** PID files and generated MCP configs, outside every repo. */
@@ -96,6 +117,8 @@ export interface KiSettings {
   /** t143 Q.1: first creation day (YYYY-MM-DD) for the Backlog check; unset = DEFAULT_BACKLOG_SINCE. */
   backlogSince?: string;
   vm?: KiVm;
+  /** t152: unset = no daily commit. */
+  backup?: KiBackup;
   /** t107 Q.36 A: model the script passes to every run; default "claude-opus-5-5". */
   model: string;
   /** t107 Q.36 A: reasoning effort the script passes to every run; default "high". */
@@ -162,6 +185,17 @@ export function loadKiSettings(kandownDir: string, home = homedir()): KiSettings
     idleMinutes: typeof rawVm.idleMinutes === 'number' && rawVm.idleMinutes > 0 ? rawVm.idleMinutes : 10,
     checkSeconds: typeof rawVm.checkSeconds === 'number' && rawVm.checkSeconds > 0 ? rawVm.checkSeconds : 60,
   } : undefined;
+  const rawBackup = raw.sicherung && typeof raw.sicherung === 'object' ? raw.sicherung as Record<string, unknown> : {};
+  const [backupName, backupEmail, tokenFile] = [asString(rawBackup.name), asString(rawBackup.email), asString(rawBackup.tokenDatei)];
+  const time = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(asString(rawBackup.uhrzeit) ?? '') ?? ['', '9', '0'];
+  const backup: KiBackup | undefined = backupName && backupEmail && tokenFile ? {
+    hour: Number(time[1]),
+    minute: Number(time[2]),
+    name: backupName,
+    email: backupEmail,
+    tokenFile: toPath(tokenFile),
+    skip: Array.isArray(rawBackup.auslassen) ? rawBackup.auslassen.filter((p): p is string => typeof p === 'string' && p.trim() !== '') : [],
+  } : undefined;
   return {
     worktreeRoot,
     stateDir: toPath(asString(raw.stateDir) ?? join(worktreeRoot, '.laeufe')),
@@ -177,6 +211,7 @@ export function loadKiSettings(kandownDir: string, home = homedir()): KiSettings
     ...(unknownSources.length ? { unknownSources } : {}),
     backlogSince,
     ...(vm ? { vm } : {}),
+    ...(backup ? { backup } : {}),
     model: asString(raw.modell) ?? asString(raw.model) ?? 'claude-opus-5-5',
     effort: asString(raw.aufwand) ?? asString(raw.effort) ?? 'high',
   };
