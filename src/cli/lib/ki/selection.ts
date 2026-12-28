@@ -13,7 +13,10 @@
  * (t130): `crossingRun` compares the two tickets with all their dependencies,
  * over every level.
  *
- * @exports PickResult, pickNext, crossingRun, isMoney, isUsersTicket
+ * In the Backlog (t143) only new tickets are taken, each one once, and only
+ * when nobody has changed them for a while (`readyForBacklogCheck`).
+ *
+ * @exports PickResult, pickNext, BACKLOG_QUIET_MINUTES, readyForBacklogCheck, crossingRun, isMoney, isUsersTicket
  */
 
 import { isChecklistComplete } from '../../../lib/checklist.js';
@@ -46,6 +49,20 @@ export function isMoney(assignee: string | undefined): boolean {
 export function isUsersTicket(assignee: string | undefined): boolean {
   const name = (assignee ?? '').trim().toLowerCase();
   return name === ASSIGNEE_HUMAN.toLowerCase() || isMoney(assignee);
+}
+
+/** t143 Q.3 A: a new ticket is checked once it has not been changed for this long; the user may still be writing. */
+export const BACKLOG_QUIET_MINUTES = 10;
+
+/**
+ * t143: may the Backlog check take this ticket now? Created on `since` or later,
+ * never checked, unchanged for BACKLOG_QUIET_MINUTES. A ticket without a
+ * creation day counts as new, so it is not left out silently.
+ */
+export function readyForBacklogCheck(task: KiTask, since: string, now: number): boolean {
+  if (task.backlogChecked) return false;
+  if (task.created && task.created.slice(0, 10) < since) return false;
+  return now - (task.changedAt ?? 0) >= BACKLOG_QUIET_MINUTES * 60_000;
 }
 
 export interface PickResult {

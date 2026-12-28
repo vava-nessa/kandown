@@ -28,16 +28,21 @@
  * "quellen" (t107 Q.31): which sources run, e.g. { "claude": 1 }; 0 turns one
  * off, without it Claude. Only "claude" can run today. Its numbers count only
  * while "max_parallel_sessions" is missing, so one entry is enough to change.
+ * "backlogAb" (t143 Q.1): the Backlog check takes only tickets created on this
+ * day or later, e.g. "2026-12-23" (also the default); older ones stay untouched.
  * "vm" (t107 Q.23 to Q.26, Q.32): the VM the AI gets on demand through the
  * script's go-between; without it the runs get no VM tools.
  *
- * @exports KiRepo, KiVm, KiSettings, SUPPORTED_SOURCES, expandHome, loadKiSettings, reposForElements
+ * @exports KiRepo, KiVm, KiSettings, SUPPORTED_SOURCES, DEFAULT_BACKLOG_SINCE, expandHome, loadKiSettings, reposForElements
  */
 
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { DEFAULT_EUR_LIMIT, parseEurLimit } from '../../../lib/ki-limit.js';
+
+/** t143 Q.1 A: the first day whose new tickets the Backlog check takes. */
+export const DEFAULT_BACKLOG_SINCE = '2026-12-23';
 
 export interface KiRepo {
   /** Short name, used in folder names: `<worktreeRoot>/<key>-<ticket>`. */
@@ -88,6 +93,8 @@ export interface KiSettings {
   maxParallelSessions?: number;
   /** Unknown sources from ki.json (reported at the start, not run). */
   unknownSources?: string[];
+  /** t143 Q.1: first creation day (YYYY-MM-DD) for the Backlog check; unset = DEFAULT_BACKLOG_SINCE. */
+  backlogSince?: string;
   vm?: KiVm;
   /** t107 Q.36 A: model the script passes to every run; default "claude-opus-5-5". */
   model: string;
@@ -144,6 +151,8 @@ export function loadKiSettings(kandownDir: string, home = homedir()): KiSettings
   if (maxParallelSessions !== undefined) {
     for (const name of Object.keys(sources)) if (sources[name] > 0) sources[name] = maxParallelSessions;
   }
+  const since = asString(raw.backlogAb);
+  const backlogSince = since && /^\d{4}-\d{2}-\d{2}$/.test(since) ? since : DEFAULT_BACKLOG_SINCE;
   const rawVm = raw.vm && typeof raw.vm === 'object' ? raw.vm as Record<string, unknown> : null;
   const vmName = rawVm ? asString(rawVm.name) : undefined;
   const vm: KiVm | undefined = rawVm && vmName ? {
@@ -166,6 +175,7 @@ export function loadKiSettings(kandownDir: string, home = homedir()): KiSettings
     sources,
     ...(maxParallelSessions !== undefined ? { maxParallelSessions } : {}),
     ...(unknownSources.length ? { unknownSources } : {}),
+    backlogSince,
     ...(vm ? { vm } : {}),
     model: asString(raw.modell) ?? asString(raw.model) ?? 'claude-opus-5-5',
     effort: asString(raw.aufwand) ?? asString(raw.effort) ?? 'high',

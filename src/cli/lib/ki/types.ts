@@ -69,6 +69,12 @@ export interface KiTask {
   /** Own model and effort of the ticket (t121 Q.5); otherwise ki.json. */
   model?: string;
   effort?: string;
+  /** Day the ticket was created (t143). */
+  created?: string;
+  /** Last change of the ticket in ms: `updated` or the file, whichever is later (t143). */
+  changedAt?: number;
+  /** The Backlog check has looked at this ticket (t143). */
+  backlogChecked?: boolean;
   /** DODs and questions (t127): in Review only a complete ticket is taken. */
   checklist?: ChecklistState;
 }

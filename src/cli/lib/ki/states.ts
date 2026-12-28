@@ -12,7 +12,7 @@
  * after one poll, VM busy → paused until the VM is free (Q.25 D, Q.32 A), VM
  * not answering → run stopped, resumed after one poll (Q.24 D).
  *
- * @exports NOTES, pausedNote, vmBusyNote, VmEnd, OutcomeKind, Outcome, StateRule, STATES, endState, FALLBACK_PAUSE_MINUTES
+ * @exports NOTES, isBacklogCheckNote, pausedNote, vmBusyNote, VmEnd, OutcomeKind, Outcome, StateRule, STATES, endState, FALLBACK_PAUSE_MINUTES
  */
 
 import { LIMIT_NOTE } from '../../../lib/ki-limit.js';
@@ -25,11 +25,19 @@ export const NOTES = {
   questions: 'beendet: Rückfragen → Todo',
   review: 'beendet: fertig → Review',
   notMerged: 'beendet: nicht zusammengeführt → Todo',
+  // 📖 t143: both notes of a Backlog check start the same way, see isBacklogCheckNote.
+  checked: 'beendet: geprüft',
+  checkedQuestions: 'beendet: geprüft, Rückfragen → Todo',
   limit: LIMIT_NOTE,
   noMove: 'beendet: ohne Spaltenwechsel',
   vmCrashed: `${SESSION_PAUSED_PREFIX}: VM abgestürzt`,
   vmInUse: `${SESSION_PAUSED_PREFIX}: VM in Benutzung`,
 } as const;
+
+/** t143: the row belongs to a finished Backlog check, not to work on the ticket. */
+export function isBacklogCheckNote(note: string | undefined): boolean {
+  return (note ?? '').startsWith(NOTES.checked);
+}
 
 /** t107 Q.35: Claude Code did not take the mode the script asked for. */
 export function modeMismatchNote(expected: string, actual: string): string {
@@ -48,7 +56,7 @@ export function pausedNote(until: Date | null): string {
   return until ? `${SESSION_PAUSED_PREFIX}: Nutzungslimit bis ${hhmm(until)}` : `${SESSION_PAUSED_PREFIX}: Nutzungslimit`;
 }
 
-export type OutcomeKind = 'questions' | 'review' | 'moved' | 'noMove' | 'paused' | 'aborted' | 'limit' | 'limitReview' | 'error' | 'vmBusy' | 'vmCrashed' | 'vmInUse';
+export type OutcomeKind = 'questions' | 'review' | 'moved' | 'noMove' | 'checked' | 'paused' | 'aborted' | 'limit' | 'limitReview' | 'error' | 'vmBusy' | 'vmCrashed' | 'vmInUse';
 
 export interface Outcome {
   kind: OutcomeKind;
@@ -76,6 +84,8 @@ export const STATES: Record<OutcomeKind, StateRule> = {
   review: { assignee: 'Human', toReady: 'never', again: 'byChoice', colour: 'green' },
   moved: { assignee: 'Human', toReady: 'never', again: 'byChoice', colour: 'green' },
   noMove: { assignee: 'Human', toReady: 'fromActive', again: 'byChoice', colour: 'green' },
+  // 📖 t143 Q.4 B: checked without a finding, it stays in the Backlog.
+  checked: { assignee: 'Human', toReady: 'never', again: 'byChoice', colour: 'green' },
   limit: { assignee: 'Money', toReady: 'always', again: 'byChoice', colour: 'green' },
   // 📖 t127 Q.2: a finished ticket stays in Review; the selection takes it again once its limit is raised.
   limitReview: { assignee: 'Money', toReady: 'never', again: 'byChoice', colour: 'green' },

@@ -10,6 +10,7 @@
  * @exports RunKey, Board
  */
 
+import { statSync } from 'node:fs';
 import { COMMENT_KI, newComment, parseComments, serializeComments } from '../../../lib/comments.js';
 import { resolveColumnNameByRole, resolveColumnRole } from '../../../lib/config.js';
 import { checklistState } from '../../../lib/checklist.js';
@@ -19,10 +20,10 @@ import { taskElements } from '../../../lib/elements.js';
 import { parseEffort, parseEurLimit, runShare } from '../../../lib/ki-limit.js';
 import { isSameRun, parseSessions, serializeSessions, upsertSession, type SessionRecord } from '../../../lib/sessions.js';
 import { serializeTaskFile } from '../../../lib/serializer.js';
-import { stampUpdated } from '../../../lib/task-meta.js';
+import { stampUpdated, taskTimestamp } from '../../../lib/task-meta.js';
 import type { KandownConfig, TaskFrontmatter } from '../../../lib/types.js';
 import { atomicWriteFileSync } from '../atomic-write.js';
-import { listTaskIds, moveTaskToColumnDetailed, readTask } from '../board-reader.js';
+import { findTaskPath, listTaskIds, moveTaskToColumnDetailed, readTask } from '../board-reader.js';
 import { readTaskFile } from '../cli-shared.js';
 import { loadConfig } from '../config.js';
 import { readSessionRecord } from './session-log.js';
@@ -67,10 +68,24 @@ export class Board {
           model: typeof fm.model === 'string' && fm.model.trim() ? fm.model.trim() : undefined,
           effort: parseEffort(fm.effort),
           checklist: checklistState(t.body),
+          created: typeof fm.created === 'string' ? fm.created.trim() : undefined,
+          changedAt: this.changedAt(id, fm),
+          backlogChecked: typeof fm.backlog_checked === 'string' && fm.backlog_checked.trim() !== '',
         });
       } catch { /* a broken file is skipped, as everywhere on the board */ }
     }
     return out;
+  }
+
+  /** 📖 t143: the file's own time counts too, an editor outside the board does not write `updated`. */
+  private changedAt(id: string, fm: TaskFrontmatter): number {
+    const path = findTaskPath(this.kandownDir, id);
+    return Math.max(taskTimestamp(fm) ?? 0, path ? statSync(path).mtimeMs : 0);
+  }
+
+  /** t143: the Backlog check has looked at the ticket; it is not taken for a check again. */
+  async markBacklogChecked(id: string): Promise<void> {
+    await this.changeTask(id, fm => { fm.backlog_checked = this.deps.now().toISOString(); });
   }
 
   readTask(id: string): KiTask | undefined {

@@ -31,9 +31,9 @@ import { Folders } from './folders.js';
 import { ProgressFile } from './progress.js';
 import { readSessionRecord } from './session-log.js';
 import { buildPrompt, RunRegistry, startRun, writeMcpConfig } from './run.js';
-import { crossingRun, isMoney, pickNext } from './selection.js';
-import type { KiSettings } from './settings.js';
-import { endState, NOTES, pausedNote, STATES, type Outcome, type OutcomeKind } from './states.js';
+import { crossingRun, isMoney, pickNext, readyForBacklogCheck } from './selection.js';
+import { DEFAULT_BACKLOG_SINCE, type KiSettings } from './settings.js';
+import { endState, isBacklogCheckNote, NOTES, pausedNote, STATES, type Outcome, type OutcomeKind } from './states.js';
 import { claudeProjectKey, hhmm, type KiDeps, type KiFolder, type KiMode, type KiTask, type SpawnedRun } from './types.js';
 import { VmResource, type VmDeps } from './vm.js';
 
@@ -204,8 +204,11 @@ export class KiRunner {
       && config.board.columns.some(c => this.board.roleOf(c) === 'review' && config.board.columnMeta?.[c]?.aiWorks === true);
     const sessions = parseSessions(task.sessions);
     const latest = sessions[sessions.length - 1];
-    const resume = !!latest;
-    const sessionId = latest?.id ?? this.deps.newSessionId();
+    const check = this.board.roleOf(column) === 'backlog';
+    // 📖 t143: work does not continue the session of the Backlog check: that one carries the whole
+    // ticket list along (paid again with every answer) and was told not to build anything.
+    const resume = !!latest && (check || !isBacklogCheckNote(latest.note));
+    const sessionId = resume ? latest.id : this.deps.newSessionId();
 
     let folders: KiFolder[];
     try {
@@ -226,9 +229,11 @@ export class KiRunner {
       instructions: config.board.columnMeta?.[column]?.instructions,
       resume,
       folders,
-      extra: this.vm?.promptLines(folders),
+      extra: check ? undefined : this.vm?.promptLines(folders),
       merge,
       mergeWhenComplete,
+      backlogCheck: check,
+      afterBacklogCheck: active && !merge && !resume && task.backlogChecked,
       projectRoot: this.projectRoot,
     });
     const mcpConfig = writeMcpConfig({
@@ -293,11 +298,15 @@ export class KiRunner {
         const statusAfter = this.board.readTask(task.id)?.status ?? task.status;
         const outcome = endState({ ...end, vm: vmEnd }, task.status, statusAfter, c => this.board.roleOf(c), this.deps.now());
         if (merge && outcome.kind === 'questions') outcome.note = NOTES.notMerged;
+        // 📖 t143: staying in the Backlog is the normal end of a check without a finding.
+        if (check && outcome.kind === 'noMove') Object.assign(outcome, { kind: 'checked', note: NOTES.checked });
+        if (check && outcome.kind === 'questions') outcome.note = NOTES.checkedQuestions;
         const finished = this.board.roleOf(statusAfter) === 'terminal';
         // 📖 t132: a ticket the run has already merged and moved to Done is not pulled back to Todo by the € limit.
         if ((merge || finished) && outcome.kind === 'limit') outcome.kind = 'limitReview';
         if (end.sessionId !== sessionId) await this.board.renameSession(task.id, sessionId, end.sessionId);
         await this.board.applyState(task.id, outcome, this.board.sessionRecord(task.id, { id: end.sessionId, run: since }, outcome.note), active);
+        if (check && ['checked', 'questions', 'review', 'moved'].includes(outcome.kind)) await this.board.markBacklogChecked(task.id);
         // 📖 t149 Q.4: the steps of the run stay in the log file, the ticket only gets the AI's own summary.
         this.progress.remove(task.id);
         // 📖 t107 Q.34: when the AI ends a run without moving the ticket, its last text becomes a comment so the user sees why.
@@ -342,6 +351,10 @@ export class KiRunner {
     const blocked = new Set(tasks.filter(t => inReview.has(t.id) && isMoney(t.assignee)
       && !checkStart(t, this.settings.eurLimit, eurPerUsd).ok).map(t => t.id));
     const config = this.board.config();
+    // 📖 t143: from the Backlog only new, unchecked tickets nobody is writing on.
+    const since = this.settings.backlogSince ?? DEFAULT_BACKLOG_SINCE;
+    const notForCheck = new Set(tasks.filter(t => this.board.roleOf(t.status) === 'backlog'
+      && !readyForBacklogCheck(t, since, now)).map(t => t.id));
     /** Tickets left out in this pass because they cross a run (t130), with that run's ticket. */
     const crossed = new Map<string, string>();
     const next = () => pickNext(tasks, config, id =>
@@ -349,6 +362,7 @@ export class KiRunner {
       || crossed.has(id)
       || (merging && inReview.has(id))
       || blocked.has(id)
+      || notForCheck.has(id)
       || this.skipped.has(id)
       || (this.retryAfter.get(id) ?? 0) > now
       || (this.waitingForVm.has(id) && !!this.vm?.busyFor(id)));

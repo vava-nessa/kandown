@@ -258,6 +258,8 @@ export interface TaskFrontmatter {
   /** 📖 t121 Q.5: model and effort the KI script uses for this ticket; empty = ki.json. */
   model?: string;
   effort?: string;
+  /** 📖 t143: when the KI script checked this ticket in the Backlog (duplicates, dependencies, size); set once, then never checked again. */
+  backlog_checked?: string;
   /** 📖 Other task ids this one is blocked by. Moving the task to the
    * terminal board column (last entry of `config.board.columns`, default
    * "Done") is rejected while any dependency is not yet in the terminal

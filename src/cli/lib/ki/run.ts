@@ -144,6 +144,46 @@ function dodOwnerLines(): string[] {
   ];
 }
 
+/**
+ * 📖 t143: the Backlog check, one run per new ticket. It only looks and asks; the user decides,
+ * and a later run from In Progress carries the answers out (splitLines).
+ */
+function backlogCheckLines(id: string): string[] {
+  return [
+    `Backlog-Prüfung: Prüfe nur, ob ${id} so eingeplant werden kann. Baue nichts, ändere keinen Code und keine Ordner, committe nichts.`,
+    '1. Hol dir mit list_tasks alle Tickets (auch „Done“) und vergleiche Titel, Category und Element. Lies mit get_task nur die Tickets ganz, die verwandt sein könnten.',
+    '2. Suche:',
+    '- Dubletten: Ein anderes Ticket will dasselbe. Ein Ticket in „Done“, das von diesem hier abhängt (depends_on), wurde aufgetrennt oder zusammengefasst und ist keine Dublette.',
+    '- Teilüberlappungen: Ein Teil dieses Tickets steht auch in einem anderen.',
+    '- Abhängigkeiten: Dieses Ticket kann erst nach einem anderen fertig werden, oder ein anderes erst nach diesem.',
+    '- Zu groß: Das Ticket enthält mehrere Wünsche, die unabhängig voneinander gebaut werden können.',
+    '- Unklarheiten im Ticket, die vor dem Einplanen geklärt werden müssen.',
+    '3. Eindeutige Abhängigkeiten trägst du sofort mit add_dependencies ein. Artverwandte Tickets ohne Handlungsbedarf nennst du nur im Kommentar. Schlägst du vor, dieses Ticket aufzutrennen, zusammenzufassen oder zu löschen, trag bei ihm selbst noch keine Abhängigkeit ein (sie würde später „Done“ sperren), sondern nenn sie in der Frage.',
+    '4. Alles andere schlägst du als Frage vor, auch wenn es dir klar erscheint: Zusammenfassen, Löschen, Auftrennen oder so lassen entscheidet der Nutzer. Du fasst nichts zusammen, trennst nichts auf, löschst nichts und änderst keine anderen Tickets (außer Abhängigkeiten).',
+    '- Jede Frage mit add_question in diesem Ticket, auf Deutsch, alle auf einmal: Optionen als Liste „options“ mit Ticketnummern und einem konkreten Beispiel aus dem Ticket, Fachbegriffe erklärt. Beim Auftrennen steht in der Option, welcher Teil in welches neue Ticket kommt.',
+    '- Schreib in die Frage: Nach der Antwort schiebt der Nutzer das Ticket nach „In Progress“, dort setzt die KI die Antwort um.',
+    '- Steht eine Frage schon im Ticket, stell sie nicht noch einmal. Reicht dir eine Antwort nicht, stell mit add_question und follow_up_to eine Folgefrage.',
+    '5. Schreib das Ergebnis kurz mit add_comment ans Ticket, z. B. „Geprüft: keine Dublette, verwandt mit t54“.',
+    '6. Hast du Fragen gestellt, schieb das Ticket nach „Todo“. Sonst lass es im Backlog. Den Assignee setzt das Skript.',
+    'Ticket-Dateien änderst du nur über die MCP-Werkzeuge. Im Chat nur eine Zeile, z. B. „t139: geprüft, keine Dublette“.',
+  ];
+}
+
+/**
+ * 📖 t143 Q.5: answers to a Backlog check are carried out from In Progress. The dependencies on the new
+ * tickets come after the move: the gate for Done refuses a ticket with unfinished dependencies.
+ */
+function splitLines(id: string): string[] {
+  return [
+    `${id} kommt aus der Backlog-Prüfung. Lies zuerst die Antworten auf ihre Fragen. Will der Nutzer das Ticket auftrennen, zusammenfassen oder löschen, gilt nur dieser Abschnitt: nichts bauen, nichts committen, kein PR, kein Zusammenführen von Zweigen. Sonst arbeite nach den Regeln darunter ganz normal am Ticket.`,
+    '1. Auftrennen: Für jeden Teil mit create_task ein neues Ticket im Backlog (Titel, Beschreibung im Wortlaut des Nutzers, Category, Element, die DODs und offenen Fragen dieses Teils; DODs des Nutzers wieder mit assignee „human“, wichtige Kommentare als Text). Passende Bilder mit add_attachment auch dort anhängen. Nichts vom alten Ticket darf verloren gehen. Die neuen Tickets hängen nicht vom alten ab.',
+    '   Zusammenfassen: Den Inhalt, der im anderen Ticket fehlt, dort mit update_task ergänzen. Löschen: Es gibt nichts zu übertragen; ins Archiv verschiebt nur der Nutzer, das Ticket geht nach „Done“.',
+    `2. Hängen andere Tickets von ${id} ab, trag dort mit add_dependencies die Tickets ein, in denen der nötige Teil jetzt steht. Abhängigkeiten, die in ${id} oder in den Fragen genannt sind, trägst du ebenso in die neuen Tickets ein, die sie brauchen.`,
+    `3. In ${id}: Offene DODs, die jetzt in anderen Tickets stehen, mit update_task entfernen (nie abhaken); Fragen und DODs mit Kommentaren lassen sich nicht entfernen. Einen DOD mit add_subtask anlegen, z. B. „In t145 und t146 aufgetrennt“, prüfen, dass die Tickets vollständig sind, und ihn abhaken. Ergebnis mit add_comment ans Ticket.`,
+    `4. ${id} mit move_task nach „Done“ schieben. Erst danach mit add_dependencies in ${id} die neuen Tickets (oder das zusammengefasste) eintragen; vorher lehnt die Sperre das Verschieben ab. Lehnt sie es aus einem anderen Grund ab (z. B. eine offene Frage): Kommentar mit dem Grund und Ticket nach „Todo“.`,
+  ];
+}
+
 export function buildPrompt(input: {
   id: string;
   column: string;
@@ -156,6 +196,10 @@ export function buildPrompt(input: {
   merge?: boolean;
   /** t132: run from In Progress that merges by itself when everything is checked at its end. */
   mergeWhenComplete?: boolean;
+  /** t143: ticket in the Backlog; the run only checks it. */
+  backlogCheck?: boolean;
+  /** t143: working run on a ticket the Backlog check has seen; its answers may ask for a split or a merge of tickets. */
+  afterBacklogCheck?: boolean;
   /** Project folder with the CLAUDE.md that names the AI's GitHub account (a run in the fork does not load it). */
   projectRoot?: string;
 }): string {
@@ -188,6 +232,11 @@ export function buildPrompt(input: {
     lines.push(...mergeLines(input.folders, input.projectRoot));
     return lines.join('\n');
   }
+  if (input.backlogCheck) {
+    lines.push(...backlogCheckLines(input.id));
+    return lines.join('\n');
+  }
+  if (input.afterBacklogCheck) lines.push(...splitLines(input.id));
   lines.push(...dodOwnerLines());
   lines.push(...ruleLines(working.length > 0, input.projectRoot, input.mergeWhenComplete === true));
   if (input.mergeWhenComplete) lines.push(...mergeLines(input.folders, input.projectRoot, true));

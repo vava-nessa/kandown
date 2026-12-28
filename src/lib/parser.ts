@@ -228,11 +228,12 @@ export function taskToBoardTask(task: ParsedTask, defaultStatus = 'Backlog'): Bo
   // header chip and the grouping key, so printing it again in the metadata
   // block would duplicate the chip on every card.
   // 📖 `done_at` (t135) is machine-written too and only sorts the Done column.
+  // 📖 `backlog_checked` (t143) is a machine-written marker for the KI script.
   // 📖 `updated` joins the structural set: it is machine-written on every save
   // (src/lib/task-meta.ts), so leaving it in `metadata` would print a raw ISO
   // timestamp in the card's metadata block on every card. It is surfaced as the
   // dedicated `updatedAt` field below instead, which the TUI Age column reads.
-  const { id: _id, title: _title, status: _status, order: _order, rank: _rank, created: _created, updated: _updated, done_at: _doneAt, archived: _archived, report: _report, comments: _comments, category: _category, element: _element, attachments: _attachments, links: _links, ...metadata } = frontmatter;
+  const { id: _id, title: _title, status: _status, order: _order, rank: _rank, created: _created, updated: _updated, done_at: _doneAt, backlog_checked: _backlogChecked, archived: _archived, report: _report, comments: _comments, category: _category, element: _element, attachments: _attachments, links: _links, ...metadata } = frontmatter;
 
   return {
     id: frontmatter.id || '',

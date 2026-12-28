@@ -4,7 +4,7 @@
  * MCP server are stand-ins.
  */
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -244,6 +244,8 @@ describe('several runs at the same time (Q.31)', () => {
   it('reading runs at the same time read in their own folders (beatcut-main, beatcut-main-2)', async () => {
     writeTask('t1', { status: 'Backlog', rank: 'b1' });
     writeTask('t2', { status: 'Backlog', rank: 'b2' });
+    // t143: nobody has changed them for a while.
+    for (const id of ['t1', 't2']) utimesSync(join(board, 'tasks', `${id}.md`), 0, 0);
     const runs: Pending[] = [];
     const runner = new KiRunner(kandownDir, 'auto', settings({ sources: { claude: 2 } }), heldDeps(runs));
     let stop = false;

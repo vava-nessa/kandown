@@ -6,7 +6,7 @@
  */
 
 import { parseComments } from '../../../lib/comments.js';
-import { statSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
+import { statSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -321,6 +321,8 @@ describe('a run of the script', () => {
     writeConfig({ ...DEFAULT_META, Backlog: { role: 'backlog', instructions: 'Prüfen.', aiWorks: true } });
     writeTask('t2', { status: 'Backlog', rank: 'b1' });
     writeTask('t3', { status: 'Backlog', rank: 'b2' });
+    // t143: nobody has changed them for a while.
+    for (const id of ['t2', 't3']) utimesSync(join(board, 'tasks', `${id}.md`), 0, 0);
     const calls: FakeCall[] = [];
     const foundBefore: boolean[] = [];
     const runner = new KiRunner(kandownDir, 'auto', settings(), fakeDeps((call) => {
@@ -328,7 +330,7 @@ describe('a run of the script', () => {
       writeFileSync(join(call.cwd, 'kritzel.txt'), 'x');
       return 0;
     }, calls));
-    expect(await runner.step()).toBe('noMove');
+    expect(await runner.step()).toBe('checked');
     const readDir = join(root, 'ki', 'beatcut-main');
     expect(calls[0].cwd).toBe(readDir);
     expect(calls[0].args[1]).toContain('Lese-Ordner');
@@ -337,7 +339,7 @@ describe('a run of the script', () => {
     // Backlog: Human, stays in Backlog (no move to Todo outside In Progress).
     expect(readFm('t2').status).toBe('Backlog');
     expect(readFm('t2').assignee).toBe('Human');
-    expect(await runner.step()).toBe('noMove');
+    expect(await runner.step()).toBe('checked');
     expect(calls[1].cwd).toBe(readDir);
     expect(foundBefore).toEqual([false, false]);
     // t2 is Human now, t3 was the second; a third look finds nothing.
