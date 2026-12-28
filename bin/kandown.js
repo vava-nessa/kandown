@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.87";
+    KANDOWN_VERSION = "0.59.88";
   }
 });
 
@@ -1692,7 +1692,7 @@ function taskToBoardTask(task, defaultStatus = "Backlog") {
   const { subtasks } = extractSubtasks(body);
   const status = normalizeStatus(frontmatter.status, defaultStatus);
   const tags = Array.isArray(frontmatter.tags) ? frontmatter.tags.filter((tag) => typeof tag === "string" && tag.trim().length > 0) : [];
-  const { id: _id, title: _title, status: _status, order: _order, rank: _rank, created: _created, updated: _updated, done_at: _doneAt, archived: _archived, report: _report, comments: _comments, category: _category, element: _element, attachments: _attachments, links: _links, ...metadata } = frontmatter;
+  const { id: _id, title: _title, status: _status, order: _order, rank: _rank, created: _created, updated: _updated, done_at: _doneAt, backlog_checked: _backlogChecked, archived: _archived, report: _report, comments: _comments, category: _category, element: _element, attachments: _attachments, links: _links, ...metadata } = frontmatter;
   return {
     id: frontmatter.id || "",
     title: frontmatter.title || frontmatter.id || "Untitled task",
@@ -8976,6 +8976,36 @@ function dodOwnerLines() {
     "- Muss etwas getestet werden, das du nicht testen kannst, sondern nur ein Mensch: Lege daf\xFCr mit add_subtask einen DOD mit assignee \u201Ehuman\u201C an und schreib hinein, was genau zu pr\xFCfen ist. Hake nichts ab, was du nicht gepr\xFCft hast."
   ];
 }
+function backlogCheckLines(id) {
+  return [
+    `Backlog-Pr\xFCfung: Pr\xFCfe nur, ob ${id} so eingeplant werden kann. Baue nichts, \xE4ndere keinen Code und keine Ordner, committe nichts.`,
+    "1. Hol dir mit list_tasks alle Tickets (auch \u201EDone\u201C) und vergleiche Titel, Category und Element. Lies mit get_task nur die Tickets ganz, die verwandt sein k\xF6nnten.",
+    "2. Suche:",
+    "- Dubletten: Ein anderes Ticket will dasselbe. Ein Ticket in \u201EDone\u201C, das von diesem hier abh\xE4ngt (depends_on), wurde aufgetrennt oder zusammengefasst und ist keine Dublette.",
+    "- Teil\xFCberlappungen: Ein Teil dieses Tickets steht auch in einem anderen.",
+    "- Abh\xE4ngigkeiten: Dieses Ticket kann erst nach einem anderen fertig werden, oder ein anderes erst nach diesem.",
+    "- Zu gro\xDF: Das Ticket enth\xE4lt mehrere W\xFCnsche, die unabh\xE4ngig voneinander gebaut werden k\xF6nnen.",
+    "- Unklarheiten im Ticket, die vor dem Einplanen gekl\xE4rt werden m\xFCssen.",
+    "3. Eindeutige Abh\xE4ngigkeiten tr\xE4gst du sofort mit add_dependencies ein. Artverwandte Tickets ohne Handlungsbedarf nennst du nur im Kommentar. Schl\xE4gst du vor, dieses Ticket aufzutrennen, zusammenzufassen oder zu l\xF6schen, trag bei ihm selbst noch keine Abh\xE4ngigkeit ein (sie w\xFCrde sp\xE4ter \u201EDone\u201C sperren), sondern nenn sie in der Frage.",
+    "4. Alles andere schl\xE4gst du als Frage vor, auch wenn es dir klar erscheint: Zusammenfassen, L\xF6schen, Auftrennen oder so lassen entscheidet der Nutzer. Du fasst nichts zusammen, trennst nichts auf, l\xF6schst nichts und \xE4nderst keine anderen Tickets (au\xDFer Abh\xE4ngigkeiten).",
+    "- Jede Frage mit add_question in diesem Ticket, auf Deutsch, alle auf einmal: Optionen als Liste \u201Eoptions\u201C mit Ticketnummern und einem konkreten Beispiel aus dem Ticket, Fachbegriffe erkl\xE4rt. Beim Auftrennen steht in der Option, welcher Teil in welches neue Ticket kommt.",
+    "- Schreib in die Frage: Nach der Antwort schiebt der Nutzer das Ticket nach \u201EIn Progress\u201C, dort setzt die KI die Antwort um.",
+    "- Steht eine Frage schon im Ticket, stell sie nicht noch einmal. Reicht dir eine Antwort nicht, stell mit add_question und follow_up_to eine Folgefrage.",
+    "5. Schreib das Ergebnis kurz mit add_comment ans Ticket, z. B. \u201EGepr\xFCft: keine Dublette, verwandt mit t54\u201C.",
+    "6. Hast du Fragen gestellt, schieb das Ticket nach \u201ETodo\u201C. Sonst lass es im Backlog. Den Assignee setzt das Skript.",
+    "Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge. Im Chat nur eine Zeile, z. B. \u201Et139: gepr\xFCft, keine Dublette\u201C."
+  ];
+}
+function splitLines(id) {
+  return [
+    `${id} kommt aus der Backlog-Pr\xFCfung. Lies zuerst die Antworten auf ihre Fragen. Will der Nutzer das Ticket auftrennen, zusammenfassen oder l\xF6schen, gilt nur dieser Abschnitt: nichts bauen, nichts committen, kein PR, kein Zusammenf\xFChren von Zweigen. Sonst arbeite nach den Regeln darunter ganz normal am Ticket.`,
+    "1. Auftrennen: F\xFCr jeden Teil mit create_task ein neues Ticket im Backlog (Titel, Beschreibung im Wortlaut des Nutzers, Category, Element, die DODs und offenen Fragen dieses Teils; DODs des Nutzers wieder mit assignee \u201Ehuman\u201C, wichtige Kommentare als Text). Passende Bilder mit add_attachment auch dort anh\xE4ngen. Nichts vom alten Ticket darf verloren gehen. Die neuen Tickets h\xE4ngen nicht vom alten ab.",
+    "   Zusammenfassen: Den Inhalt, der im anderen Ticket fehlt, dort mit update_task erg\xE4nzen. L\xF6schen: Es gibt nichts zu \xFCbertragen; ins Archiv verschiebt nur der Nutzer, das Ticket geht nach \u201EDone\u201C.",
+    `2. H\xE4ngen andere Tickets von ${id} ab, trag dort mit add_dependencies die Tickets ein, in denen der n\xF6tige Teil jetzt steht. Abh\xE4ngigkeiten, die in ${id} oder in den Fragen genannt sind, tr\xE4gst du ebenso in die neuen Tickets ein, die sie brauchen.`,
+    `3. In ${id}: Offene DODs, die jetzt in anderen Tickets stehen, mit update_task entfernen (nie abhaken); Fragen und DODs mit Kommentaren lassen sich nicht entfernen. Einen DOD mit add_subtask anlegen, z. B. \u201EIn t145 und t146 aufgetrennt\u201C, pr\xFCfen, dass die Tickets vollst\xE4ndig sind, und ihn abhaken. Ergebnis mit add_comment ans Ticket.`,
+    `4. ${id} mit move_task nach \u201EDone\u201C schieben. Erst danach mit add_dependencies in ${id} die neuen Tickets (oder das zusammengefasste) eintragen; vorher lehnt die Sperre das Verschieben ab. Lehnt sie es aus einem anderen Grund ab (z. B. eine offene Frage): Kommentar mit dem Grund und Ticket nach \u201ETodo\u201C.`
+  ];
+}
 function buildPrompt2(input) {
   const lines = [];
   lines.push(input.resume ? `Weiter mit Ticket ${input.id} im Kandown-Board (MCP-Server \u201Ekandown\u201C). Lies das Ticket zuerst mit get_task neu: Neue Antworten stehen im Feld \u201Eanswer\u201C der Fragen.` : `Du arbeitest an Ticket ${input.id} im Kandown-Board (MCP-Server \u201Ekandown\u201C). Lies das Ticket zuerst mit get_task; Antworten stehen im Feld \u201Eanswer\u201C der Fragen.`);
@@ -9002,6 +9032,11 @@ function buildPrompt2(input) {
     lines.push(...mergeLines(input.folders, input.projectRoot));
     return lines.join("\n");
   }
+  if (input.backlogCheck) {
+    lines.push(...backlogCheckLines(input.id));
+    return lines.join("\n");
+  }
+  if (input.afterBacklogCheck) lines.push(...splitLines(input.id));
   lines.push(...dodOwnerLines());
   lines.push(...ruleLines(working.length > 0, input.projectRoot, input.mergeWhenComplete === true));
   if (input.mergeWhenComplete) lines.push(...mergeLines(input.folders, input.projectRoot, true));
@@ -9196,6 +9231,7 @@ init_ki_limit();
 import { existsSync as existsSync24, readFileSync as readFileSync24 } from "fs";
 import { homedir as homedir12 } from "os";
 import { isAbsolute as isAbsolute2, join as join26, resolve as resolve9 } from "path";
+var DEFAULT_BACKLOG_SINCE = "2026-12-23";
 var SUPPORTED_SOURCES = ["claude"];
 function expandHome(path, home = homedir12()) {
   if (path === "~") return home;
@@ -9240,6 +9276,8 @@ function loadKiSettings(kandownDir, home = homedir12()) {
   if (maxParallelSessions !== void 0) {
     for (const name of Object.keys(sources)) if (sources[name] > 0) sources[name] = maxParallelSessions;
   }
+  const since = asString(raw.backlogAb);
+  const backlogSince = since && /^\d{4}-\d{2}-\d{2}$/.test(since) ? since : DEFAULT_BACKLOG_SINCE;
   const rawVm = raw.vm && typeof raw.vm === "object" ? raw.vm : null;
   const vmName = rawVm ? asString(rawVm.name) : void 0;
   const vm = rawVm && vmName ? {
@@ -9262,6 +9300,7 @@ function loadKiSettings(kandownDir, home = homedir12()) {
     sources,
     ...maxParallelSessions !== void 0 ? { maxParallelSessions } : {},
     ...unknownSources.length ? { unknownSources } : {},
+    backlogSince,
     ...vm ? { vm } : {},
     model: asString(raw.modell) ?? asString(raw.model) ?? "claude-opus-5-5",
     effort: asString(raw.aufwand) ?? asString(raw.effort) ?? "high"
@@ -16417,6 +16456,7 @@ import { resolve as resolve15 } from "path";
 // src/cli/lib/ki/board.ts
 init_comments();
 init_config();
+import { statSync as statSync12 } from "fs";
 init_done_date();
 init_dependencies();
 init_elements();
@@ -16438,11 +16478,17 @@ var NOTES = {
   questions: "beendet: R\xFCckfragen \u2192 Todo",
   review: "beendet: fertig \u2192 Review",
   notMerged: "beendet: nicht zusammengef\xFChrt \u2192 Todo",
+  // 📖 t143: both notes of a Backlog check start the same way, see isBacklogCheckNote.
+  checked: "beendet: gepr\xFCft",
+  checkedQuestions: "beendet: gepr\xFCft, R\xFCckfragen \u2192 Todo",
   limit: LIMIT_NOTE,
   noMove: "beendet: ohne Spaltenwechsel",
   vmCrashed: `${SESSION_PAUSED_PREFIX}: VM abgest\xFCrzt`,
   vmInUse: `${SESSION_PAUSED_PREFIX}: VM in Benutzung`
 };
+function isBacklogCheckNote(note) {
+  return (note ?? "").startsWith(NOTES.checked);
+}
 function modeMismatchNote(expected, actual) {
   return `abgebrochen: Modus \u201E${expected}\u201C nicht \xFCbernommen (Claude Code meldet \u201E${actual}\u201C)`;
 }
@@ -16458,6 +16504,8 @@ var STATES = {
   review: { assignee: "Human", toReady: "never", again: "byChoice", colour: "green" },
   moved: { assignee: "Human", toReady: "never", again: "byChoice", colour: "green" },
   noMove: { assignee: "Human", toReady: "fromActive", again: "byChoice", colour: "green" },
+  // 📖 t143 Q.4 B: checked without a finding, it stays in the Backlog.
+  checked: { assignee: "Human", toReady: "never", again: "byChoice", colour: "green" },
   limit: { assignee: "Money", toReady: "always", again: "byChoice", colour: "green" },
   // 📖 t127 Q.2: a finished ticket stays in Review; the selection takes it again once its limit is raised.
   limitReview: { assignee: "Money", toReady: "never", again: "byChoice", colour: "green" },
@@ -16524,12 +16572,26 @@ var Board = class {
           eurLimit: parseEurLimit(fm.eur_limit),
           model: typeof fm.model === "string" && fm.model.trim() ? fm.model.trim() : void 0,
           effort: parseEffort(fm.effort),
-          checklist: checklistState(t.body)
+          checklist: checklistState(t.body),
+          created: typeof fm.created === "string" ? fm.created.trim() : void 0,
+          changedAt: this.changedAt(id, fm),
+          backlogChecked: typeof fm.backlog_checked === "string" && fm.backlog_checked.trim() !== ""
         });
       } catch {
       }
     }
     return out;
+  }
+  /** 📖 t143: the file's own time counts too, an editor outside the board does not write `updated`. */
+  changedAt(id, fm) {
+    const path = findTaskPath(this.kandownDir, id);
+    return Math.max(taskTimestamp(fm) ?? 0, path ? statSync12(path).mtimeMs : 0);
+  }
+  /** t143: the Backlog check has looked at the ticket; it is not taken for a check again. */
+  async markBacklogChecked(id) {
+    await this.changeTask(id, (fm) => {
+      fm.backlog_checked = this.deps.now().toISOString();
+    });
   }
   readTask(id) {
     return this.readTasks().find((t) => t.id === id);
@@ -16825,6 +16887,12 @@ function isMoney(assignee) {
 function isUsersTicket(assignee) {
   const name = (assignee ?? "").trim().toLowerCase();
   return name === ASSIGNEE_HUMAN.toLowerCase() || isMoney(assignee);
+}
+var BACKLOG_QUIET_MINUTES = 10;
+function readyForBacklogCheck(task, since, now2) {
+  if (task.backlogChecked) return false;
+  if (task.created && task.created.slice(0, 10) < since) return false;
+  return now2 - (task.changedAt ?? 0) >= BACKLOG_QUIET_MINUTES * 6e4;
 }
 function pickNext(tasks, config, skip) {
   const columns = [...config.board.columns].reverse();
@@ -17347,8 +17415,9 @@ var KiRunner = class {
     const mergeWhenComplete = !merge && active && config.board.columns.some((c2) => this.board.roleOf(c2) === "review" && config.board.columnMeta?.[c2]?.aiWorks === true);
     const sessions2 = parseSessions(task.sessions);
     const latest = sessions2[sessions2.length - 1];
-    const resume = !!latest;
-    const sessionId = latest?.id ?? this.deps.newSessionId();
+    const check2 = this.board.roleOf(column) === "backlog";
+    const resume = !!latest && (check2 || !isBacklogCheckNote(latest.note));
+    const sessionId = resume ? latest.id : this.deps.newSessionId();
     let folders;
     try {
       folders = merge ? this.folders.prepareWorktrees(task, false) : this.folders.prepare(task, active, slot);
@@ -17367,9 +17436,11 @@ var KiRunner = class {
       instructions: config.board.columnMeta?.[column]?.instructions,
       resume,
       folders,
-      extra: this.vm?.promptLines(folders),
+      extra: check2 ? void 0 : this.vm?.promptLines(folders),
       merge,
       mergeWhenComplete,
+      backlogCheck: check2,
+      afterBacklogCheck: active && !merge && !resume && task.backlogChecked,
       projectRoot: this.projectRoot
     });
     const mcpConfig = writeMcpConfig({
@@ -17430,10 +17501,13 @@ var KiRunner = class {
         const statusAfter = this.board.readTask(task.id)?.status ?? task.status;
         const outcome = endState({ ...end, vm: vmEnd }, task.status, statusAfter, (c2) => this.board.roleOf(c2), this.deps.now());
         if (merge && outcome.kind === "questions") outcome.note = NOTES.notMerged;
+        if (check2 && outcome.kind === "noMove") Object.assign(outcome, { kind: "checked", note: NOTES.checked });
+        if (check2 && outcome.kind === "questions") outcome.note = NOTES.checkedQuestions;
         const finished = this.board.roleOf(statusAfter) === "terminal";
         if ((merge || finished) && outcome.kind === "limit") outcome.kind = "limitReview";
         if (end.sessionId !== sessionId) await this.board.renameSession(task.id, sessionId, end.sessionId);
         await this.board.applyState(task.id, outcome, this.board.sessionRecord(task.id, { id: end.sessionId, run: since }, outcome.note), active);
+        if (check2 && ["checked", "questions", "review", "moved"].includes(outcome.kind)) await this.board.markBacklogChecked(task.id);
         this.progress.remove(task.id);
         if (end.lastAssistantText && (outcome.kind === "noMove" || outcome.kind === "aborted" || outcome.kind === "error")) {
           await this.board.addComment(task.id, `${outcome.note}. Letzte Meldung der KI: ${end.lastAssistantText}`);
@@ -17470,8 +17544,10 @@ var KiRunner = class {
     const eurPerUsd = this.board.config().agent?.eurPerUsd;
     const blocked = new Set(tasks.filter((t) => inReview.has(t.id) && isMoney(t.assignee) && !checkStart(t, this.settings.eurLimit, eurPerUsd).ok).map((t) => t.id));
     const config = this.board.config();
+    const since = this.settings.backlogSince ?? DEFAULT_BACKLOG_SINCE;
+    const notForCheck = new Set(tasks.filter((t) => this.board.roleOf(t.status) === "backlog" && !readyForBacklogCheck(t, since, now2)).map((t) => t.id));
     const crossed = /* @__PURE__ */ new Map();
-    const next = () => pickNext(tasks, config, (id) => live.has(id) || crossed.has(id) || merging && inReview.has(id) || blocked.has(id) || this.skipped.has(id) || (this.retryAfter.get(id) ?? 0) > now2 || this.waitingForVm.has(id) && !!this.vm?.busyFor(id));
+    const next = () => pickNext(tasks, config, (id) => live.has(id) || crossed.has(id) || merging && inReview.has(id) || blocked.has(id) || notForCheck.has(id) || this.skipped.has(id) || (this.retryAfter.get(id) ?? 0) > now2 || this.waitingForVm.has(id) && !!this.vm?.busyFor(id));
     let pick = next();
     while (pick.task) {
       const other = crossingRun(pick.task.id, live, tasks, config);
@@ -17954,7 +18030,7 @@ async function buildPlugin(dir) {
 }
 
 // src/cli/lib/plugin-check.ts
-import { existsSync as existsSync38, readFileSync as readFileSync35, statSync as statSync12 } from "fs";
+import { existsSync as existsSync38, readFileSync as readFileSync35, statSync as statSync13 } from "fs";
 import { basename as basename17, extname as extname4, join as join46 } from "path";
 init_parser();
 init_serializer();
@@ -18009,7 +18085,7 @@ function newestMtime(paths) {
   let newest = 0;
   for (const path of paths) {
     try {
-      newest = Math.max(newest, statSync12(path).mtimeMs);
+      newest = Math.max(newest, statSync13(path).mtimeMs);
     } catch {
     }
   }
@@ -18180,7 +18256,7 @@ async function checkPlugin(kandownDir, projectDir, id) {
       if (target.sources.length > 0 || target.stem !== "index") missingBundles.push(`${target.stem}.js`);
       continue;
     }
-    if (target.sources.length > 0 && statSync12(out).mtimeMs < newestMtime(target.sources)) {
+    if (target.sources.length > 0 && statSync13(out).mtimeMs < newestMtime(target.sources)) {
       staleBundles.push(`${target.stem}.js`);
     }
   }

@@ -461,6 +461,12 @@
       "summary": "Proves fresh projects print the exact shared compiler output on stdout and that an explicit task replaces the general board digest."
     },
     {
+      "path": "src/cli/lib/__tests__/ki-backlog-t143.spec.ts",
+      "lines": 213,
+      "title": "The Backlog check of `kandown ki` (t143)",
+      "summary": "Which tickets it takes (new, unchecked, quiet for ten minutes), how each end is written into the ticket, and how the answers are carried out from In Progress."
+    },
+    {
       "path": "src/cli/lib/__tests__/ki-blocks-t107.spec.ts",
       "lines": 191,
       "title": "Building blocks of `kandown ki` (t107 Q.27, Q.30)",
@@ -498,13 +504,13 @@
     },
     {
       "path": "src/cli/lib/__tests__/ki-runner-t107.spec.ts",
-      "lines": 690,
+      "lines": 692,
       "title": "The script `kandown ki` (t107) with a stand-in for Claude Code",
       "summary": "Real board files, real git (worktrees in a temp folder); the Claude Code run is replaced by a function that moves the ticket, writes a session log and prints stream-json lines like the real program."
     },
     {
       "path": "src/cli/lib/__tests__/ki-vm-t107.spec.ts",
-      "lines": 535,
+      "lines": 537,
       "title": "Several runs at the same time (t107 Q.31) and the VM on demand (building block 4, Q.23 to Q.26, Q.32 A)",
       "summary": "Real board files and real git; Claude Code, tart and the VM's MCP server are stand-ins."
     },
@@ -1442,7 +1448,7 @@
     },
     {
       "path": "src/cli/lib/ki/board.ts",
-      "lines": 175,
+      "lines": 190,
       "title": "Board (building block 7 of `kandown ki`, t107): the only place of the script that writes into a ticket",
       "summary": "Reads the tickets and writes what the script itself is responsible for: the assignee (\"KI\"/\"Human\"/\"Money\"), the session row with its note (numbers from the Claude Code log, t102) and the column, only in the script's own cases (table in…",
       "exports": "RunKey, Board"
@@ -1456,7 +1462,7 @@
     },
     {
       "path": "src/cli/lib/ki/control.ts",
-      "lines": 432,
+      "lines": 446,
       "title": "Steuerung (building block 1 of `kandown ki`, t107): starts the runs and turns their ends into states",
       "summary": "The only block that knows the others (picture t107-bausteine.png).",
       "exports": "RunInfo, RunnerStatus, StepResult, KiRunner"
@@ -1514,17 +1520,17 @@
     },
     {
       "path": "src/cli/lib/ki/run.ts",
-      "lines": 446,
+      "lines": 495,
       "title": "Lauf (building block 6 of `kandown ki`, t107): one run of Claude Code",
       "summary": "Starts or resumes the session of a ticket (`-p`, stream-json), with the board's MCP server pointed at this board and the permission mode of the script (Q.3).",
       "exports": "findClaudeBin, buildPrompt, parseLimitReset, isLimitText, writeMcpConfig, RunRegistry, PidFile, RunRequest, RunEvents, RunResult, startRun"
     },
     {
       "path": "src/cli/lib/ki/selection.ts",
-      "lines": 113,
+      "lines": 130,
       "title": "Auswahl (building block 2 of `kandown ki`, t107): which ticket next",
       "summary": "Columns with the checkbox \"AI works in this column\" (t107 Q.13 A), from right to left (Q.11 A), inside a column by rank.",
-      "exports": "PickResult, pickNext, crossingRun, isMoney, isUsersTicket"
+      "exports": "PickResult, pickNext, BACKLOG_QUIET_MINUTES, readyForBacklogCheck, crossingRun, isMoney, isUsersTicket"
     },
     {
       "path": "src/cli/lib/ki/session-log.ts",
@@ -1549,17 +1555,17 @@
     },
     {
       "path": "src/cli/lib/ki/settings.ts",
-      "lines": 191,
+      "lines": 201,
       "title": "Settings of the script `kandown ki` (t107)",
       "summary": "Read from `.kandown/ki.json` next to kandown.json.",
-      "exports": "KiRepo, KiVm, KiSettings, SUPPORTED_SOURCES, expandHome, loadKiSettings, reposForElements"
+      "exports": "KiRepo, KiVm, KiSettings, SUPPORTED_SOURCES, DEFAULT_BACKLOG_SINCE, expandHome, loadKiSettings, reposForElements"
     },
     {
       "path": "src/cli/lib/ki/states.ts",
-      "lines": 138,
+      "lines": 148,
       "title": "Zustände: every state of a ticket in the script, in one table (t107 Q.27, picture t107-zustaende.png)",
       "summary": "Each end of a run (and each refusal before a start) is one state.",
-      "exports": "NOTES, pausedNote, vmBusyNote, VmEnd, OutcomeKind, Outcome, StateRule, STATES, endState, FALLBACK_PAUSE_MINUTES"
+      "exports": "NOTES, isBacklogCheckNote, pausedNote, vmBusyNote, VmEnd, OutcomeKind, Outcome, StateRule, STATES, endState, FALLBACK_PAUSE_MINUTES"
     },
     {
       "path": "src/cli/lib/ki/test-board.ts",
@@ -1588,7 +1594,7 @@
     },
     {
       "path": "src/cli/lib/ki/types.ts",
-      "lines": 93,
+      "lines": 99,
       "title": "Shared types of the script `kandown ki` (t107)",
       "summary": "Used by every building block (t107 Q.27, picture t107-bausteine.png): 1 control.ts Steuerung: one pass after the other, the only block that knows the others 2 selection.ts Auswahl: which ticket next 3 checks.ts Prüfungen vor dem Start:…",
       "exports": "KiMode, PERMISSION_MODE, ASSIGNEE_KI, ASSIGNEE_HUMAN, ASSIGNEE_MONEY, SpawnedRun, KiDeps, KiTask, KiFolder, claudeProjectKey, hhmm"
@@ -5923,7 +5929,7 @@
     },
     {
       "path": "src/lib/parser.ts",
-      "lines": 601,
+      "lines": 602,
       "title": "Markdown parser utilities",
       "summary": "Parses Kandown task markdown into typed structures, builds board columns from task frontmatter, extracts editable subtasks, reinjects them on save, and performs lightweight cached task-content search for the web UI.",
       "functions": [
@@ -6806,7 +6812,7 @@
     },
     {
       "path": "src/lib/types.ts",
-      "lines": 734,
+      "lines": 736,
       "title": "Shared domain types",
       "summary": "Defines the board, task, config, filter, search, and appearance contracts shared by the Kandown web UI, CLI, TUI, and persistence adapters.",
       "exports": "Priority, OwnerType, Subtask, TaskProgress, BoardTask, Column, ParsedBoard, TaskFrontmatter, ParsedTask, MoveTaskResult, SearchMatchSection, SearchMatch, TaskContent, Density, ViewMode, ThemeMode, SkinId, FontId, NotificationSoundId, Filters, ColumnRole, ColumnAgentMeta, WorkflowSelectionConfig, TaskTrackingCadence, WorkOutputDetailMode, TuiConfig, AgentsConfig, AutopilotConfig, TaskFilenameMode, KandownConfig, DEFAULT_COLUMNS, DEFAULT_WORK_OUTPUT, DEFAULT_COLUMN_META, DEFAULT_CONFIG, PermissionMode, PERMISSION_MODES, PermissionSupport, DetectedHarness, SessionIndexEntryPayload, AgentSessionPayload"
