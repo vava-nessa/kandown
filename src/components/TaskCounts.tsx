@@ -3,8 +3,8 @@
  * @description DODs and questions are counted apart everywhere a ticket shows
  * a number, on cards and list rows each with its own bar. The € amount is "used / limit": the same sum as in the Sessions
  * table, and the limit the KI script checks (the ticket's own one, otherwise
- * the general one of ki.json). Its bar shows how expensive the ticket was so far
- * (t151, src/lib/cost-bar.ts) and counts live during a run. Tickets without KI run and without own limit
+ * the general one of ki.json). Its bar is as long as the budget is big and
+ * filled by what is used (t151, src/lib/cost-bar.ts); it counts live during a run. Tickets without KI run and without own limit
  * show no amount.
  *
  * @functions
@@ -53,7 +53,7 @@ export function EurBar({ taskId, frontmatter, view, className = '' }: EurBarProp
   const { eur, mark } = shownEur(sessions, eurPerUsd);
   const digits = view === 'ticket' ? 2 : 0;
   const amount = (value: number) => new Intl.NumberFormat(i18n.language || 'en', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
-  const bar = costBar(eur);
+  const bar = costBar(used, limit);
   const track = view === 'row' ? 'h-[5px] w-16 flex-none' : view === 'card' ? 'h-[6px] min-w-0 flex-1' : 'h-[8px] min-w-0 flex-1';
   return (
     <div
@@ -61,18 +61,17 @@ export function EurBar({ taskId, frontmatter, view, className = '' }: EurBarProp
       className={`${view === 'row' ? 'inline-flex flex-none' : 'flex'} items-center gap-2 ${className}`}
       title={t('card.eurUsed', 'Used by KI runs / limit of this ticket')}
     >
-      {bar ? (
-        <div className={`${track} overflow-hidden rounded-full bg-black/[0.06] dark:bg-white/[0.1]`}>
+      {/* 📖 The outer box is the longest possible bar; the bar itself is as long as the budget is big. */}
+      <div className={track}>
+        <div data-cost-track className="h-full overflow-hidden rounded-full bg-black/[0.1] dark:bg-white/[0.16]" style={{ width: `${bar.length.toFixed(1)}%` }}>
           <div
             data-cost-fill
             className="h-full rounded-full transition-[width,background-color] duration-300 ease-out"
-            style={{ width: `${bar.percent.toFixed(1)}%`, backgroundColor: bar.color }}
+            style={{ width: `${bar.filled.toFixed(1)}%`, backgroundColor: bar.color }}
           />
         </div>
-      ) : (
-        <div className={`${track} rounded-full border border-dashed border-black/20 dark:border-white/25`} />
-      )}
-      {/* 📖 Fixed least width on cards: the same amount gives the same bar length on every card of the column. */}
+      </div>
+      {/* 📖 Fixed least width on cards: the same budget gives the same bar length on every card of the column. */}
       <span
         data-task-eur
         className={`font-mono leading-none tabular-nums whitespace-nowrap ${view === 'ticket' ? 'text-[12.5px]' : 'text-[11px]'} ${view === 'card' ? 'min-w-[88px] text-right' : ''} ${used >= limit ? 'font-semibold text-red-600 dark:text-red-400' : 'text-fg-muted'}`}

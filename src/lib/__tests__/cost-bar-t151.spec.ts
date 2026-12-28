@@ -1,5 +1,5 @@
 /**
- * @file Cost bar of a ticket and its live numbers (t151)
+ * @file Budget bar of a ticket and its live numbers (t151)
  * @description The three points the user has set, the mixing in between, the
  * rounding on card and open ticket, and the row of a live run.
  *
@@ -18,20 +18,23 @@ import { parseSessions, type SessionRecord } from '../sessions';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 describe('costBar', () => {
-  it('meets the three points', () => {
-    expect(costBar(2)).toEqual({ percent: 20, color: 'rgb(250, 204, 21)' });
-    expect(costBar(100)).toEqual({ percent: 85, color: 'rgb(124, 58, 237)' });
-    expect(costBar(500)).toEqual({ percent: 100, color: 'rgb(220, 38, 38)' });
+  it('length and full colour of the budget meet the three points', () => {
+    expect(costBar(2, 2)).toEqual({ length: 20, filled: 100, color: 'rgb(250, 204, 21)' });
+    expect(costBar(100, 100)).toEqual({ length: 85, filled: 100, color: 'rgb(124, 58, 237)' });
+    expect(costBar(500, 500)).toEqual({ length: 100, filled: 100, color: 'rgb(220, 38, 38)' });
   });
-  it('is logarithmic: ten times as much is always the same step below 100 €', () => {
-    expect(costBar(30)!.percent - costBar(3)!.percent).toBeCloseTo(costBar(100)!.percent - costBar(10)!.percent);
-    expect(costBar(Math.sqrt(200))!.percent).toBeCloseTo(52.5);
-    expect(costBar(Math.sqrt(200))!.color).toBe('rgb(187, 131, 129)');
+  it('the length follows the budget logarithmically, never the use', () => {
+    const length = (budget: number, used = 0) => costBar(used, budget).length;
+    expect(length(30) - length(3)).toBeCloseTo(length(100) - length(10));
+    expect(length(Math.sqrt(200))).toBeCloseTo(52.5);
+    expect(length(50, 1)).toBe(length(50, 49));
+    expect(length(0.5)).toBe(20);
+    expect(length(9000)).toBe(100);
   });
-  it('keeps the smallest and largest size outside; nothing used: no bar', () => {
-    expect(costBar(0.01)!.percent).toBe(20);
-    expect(costBar(9000)!.percent).toBe(100);
-    expect(costBar(0)).toBeNull();
+  it('the filling is the used share; its colour goes from yellow to the colour of the budget', () => {
+    expect(costBar(0, 100)).toMatchObject({ filled: 0, color: 'rgb(250, 204, 21)' });
+    expect(costBar(50, 100)).toMatchObject({ filled: 50, color: 'rgb(187, 131, 129)' });
+    expect(costBar(250, 100)).toEqual(costBar(100, 100));
   });
 });
 
@@ -86,9 +89,10 @@ describe('EurBar', () => {
     expect(text()).toMatch(/€ 11.65 \/ 25.00$/);
     expect(host.querySelectorAll('[data-session]')[1]!.textContent).toContain('8.25');
   });
-  it('own limit but nothing used: only a hinted bar', () => {
+  it('own limit but nothing used: an empty bar as long as the budget', () => {
     act(() => root.render(h(EurBar, { taskId: 't1', frontmatter: { eur_limit: 5 }, view: 'card' })));
-    expect(host.querySelector('[data-cost-fill]')).toBeNull();
+    expect(width()).toBe(0);
+    expect(parseFloat((host.querySelector('[data-cost-track]') as HTMLElement).style.width)).toBeCloseTo(costBar(0, 5).length, 0);
     expect(text()).toBe('€ 0 / 5');
   });
 });
