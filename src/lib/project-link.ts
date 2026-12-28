@@ -14,6 +14,8 @@ export interface ProjectLink {
   key: string;
   /** File name of the project, e.g. App.xcodeproj. */
   name: string;
+  /** t134: starts the board of the ticket's branch with dummy tickets instead of opening a file. */
+  testBoard?: true;
 }
 
 export function opensInXcode(name: string): boolean {

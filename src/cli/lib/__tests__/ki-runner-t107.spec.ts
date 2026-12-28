@@ -5,7 +5,8 @@
  * session log and prints stream-json lines like the real program.
  */
 
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { parseComments } from '../../../lib/comments.js';
+import { statSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -206,7 +207,7 @@ describe('a run of the script', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ id: '11111111-2222-3333-4444-555555555555', output: 400, model: 'claude-opus-5-5', note: NOTES.review });
     expect(existsSync(join(root, 'ki', '.laeufe'))).toBe(true);
-    expect(readdirSync(join(root, 'ki', '.laeufe')).filter((f: string) => !f.startsWith('mcp-'))).toEqual([]);
+    expect(readdirSync(join(root, 'ki', '.laeufe')).filter((f: string) => !f.startsWith('mcp-'))).toEqual([`protokoll-${claudeProjectKey(board)}-t1.log`]);
 
     // Q.17 A: the worktree's memory points to the project's memory.
     const link = join(root, 'claude-projects', claudeProjectKey(wt), 'memory');
@@ -408,7 +409,7 @@ describe('a run of the script', () => {
     expect(readFm('t1').assignee).toBe('Human');
   });
 
-  it('writes the last assistant text as a report line when the run ends without moving (Q.34)', async () => {
+  it('writes the last assistant text as a comment when the run ends without moving (Q.34)', async () => {
     writeTask('t1', { status: 'In Progress', rank: 'b1' });
     const runner = new KiRunner(kandownDir, 'auto', settings(), fakeDeps((_c, emit) => {
       emit({ type: 'assistant', message: { id: 'm1', content: [{ type: 'text', text: 'Ich kann das Ticket nicht lesen.' }], usage: { output_tokens: 10, input_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } });
@@ -416,8 +417,9 @@ describe('a run of the script', () => {
       return 0;
     }, []));
     await runner.step();
-    const report = String(readFm('t1').report ?? '');
-    expect(report).toContain('Letzte Meldung der KI: Ich kann das Ticket nicht lesen.');
+    expect(parseComments(readFm('t1').comments)).toHaveLength(1);
+    expect(parseComments(readFm('t1').comments)[0]!.author).toBe('KI');
+    expect(String(readFm('t1').comments)).toContain('Letzte Meldung der KI: Ich kann das Ticket nicht lesen.');
   });
 
   it('logs every tool the AI uses (Q.37 part 1)', async () => {
@@ -438,9 +440,9 @@ describe('a run of the script', () => {
 
 describe('live progress of a run (t128)', () => {
   const say = (text: string) => ({ type: 'assistant', message: { id: text, content: [{ type: 'text', text }] } });
-  const doing = { type: 'assistant', message: { id: 'x', content: [{ type: 'tool_use', name: 'Bash', input: { description: 'Logik-Tests ausführen TOKEN=geheim123' } }] } };
+  const doing = { type: 'assistant', message: { id: 'x', content: [{ type: 'tool_use', name: 'Bash', input: { description: 'Logik-Tests ausführen TOKEN=geheim123', command: 'TOKEN=geheim123 npx vitest run' } }] } };
 
-  it('is readable during the run; at the end the messages are in the report and the file is gone', async () => {
+  it('is readable during the run; at the end it is gone, the ticket stays free of it, the log keeps prompt and commands (t149 Q.4)', async () => {
     writeTask('t1', { status: 'In Progress', rank: 'b1' });
     writeFileSync(join(kandownDir, 'ki.json'), JSON.stringify({ stateDir: settings().stateDir }));
     const progress = new ProgressFile(settings().stateDir, claudeProjectKey(board));
@@ -459,14 +461,20 @@ describe('live progress of a run (t128)', () => {
       { kind: 'message', text: 'Sperre eingebaut, jetzt Tests.' },
       { kind: 'step', text: 'Logik-Tests ausführen TOKEN=•••' },
     ] });
-    const report = String(readFm('t1').report);
-    expect(report).toContain('- 10:00 Sperre eingebaut, jetzt Tests.');
-    expect(report).not.toContain('Logik-Tests');
+    expect(JSON.stringify(during)).not.toContain('npx vitest');
+    expect(readFm('t1').report).toBeUndefined();
+    expect(readFm('t1').comments).toBeUndefined();
+    const log = readFileSync(progress.logPath('t1'), 'utf8');
+    expect(log).toContain('Auftrag:\nDu arbeitest an Ticket t1');
+    expect(log).toContain('KI: Sperre eingebaut, jetzt Tests.');
+    expect(log).toContain('$ TOKEN=••• npx vitest run');
+    expect(log).not.toContain('geheim123');
+    expect(statSync(progress.logPath('t1')).mode & 0o077).toBe(0);
     expect(liveRun(kandownDir, 't1')).toBeNull();
     expect(progress.read('t1')).toEqual([]);
   });
 
-  it('a killed run is not shown as live; its messages reach the report at the next start', async () => {
+  it('a killed run is not shown as live; its last message becomes a comment at the next start', async () => {
     writeTask('t1', { status: 'Backlog', sessions: '{"id":"aaa","last":"2026-12-17T09:00:00Z","note":"läuft"}' });
     writeFileSync(join(kandownDir, 'ki.json'), JSON.stringify({ stateDir: settings().stateDir }));
     const registry = new RunRegistry(settings().stateDir, claudeProjectKey(board));
@@ -475,7 +483,7 @@ describe('live progress of a run (t128)', () => {
     progress.add('t1', { at: '2026-12-18T09:00:00.000Z', kind: 'message', text: 'Mitten in der Arbeit.' });
     expect(liveRun(kandownDir, 't1')).toBeNull();
     await new KiRunner(kandownDir, 'auto', settings(), fakeDeps(() => 0, [])).recoverAborted();
-    expect(String(readFm('t1').report)).toContain('Mitten in der Arbeit.');
+    expect(String(readFm('t1').comments)).toContain('Lauf abgebrochen, wird fortgesetzt. Letzte Meldung der KI: Mitten in der Arbeit.');
     expect(progress.read('t1')).toEqual([]);
   });
 });
@@ -570,7 +578,7 @@ describe('status line (Q.37 C)', () => {
     while (!runner.runs().length) await new Promise(ok => setTimeout(ok, 5));
     emitLate({ type: 'assistant', message: { id: 'm', content: [{ type: 'tool_use', name: 'mcp__kandown__add_report', input: { id: 't1', report: 'x' } }] } });
     now = new Date('2026-12-18T10:00:48');
-    expect(runner.statusLines()).toEqual(['⏳ t1 läuft seit 0:48, 2.172 Output-Tokens, zuletzt: schreibt den Bericht in Ticket t1']);
+    expect(runner.statusLines()).toEqual(['⏳ t1 läuft seit 0:48, 2.172 Output-Tokens, zuletzt: schreibt einen Kommentar in Ticket t1']);
     finish(0);
     await step;
     expect(runner.statusLines()).toEqual([]);
@@ -636,14 +644,13 @@ describe('pieces', () => {
     expect(c.board.columnMeta.Todo.aiWorks).toBeUndefined();
   });
 
-  it('t133: the prompt says whose DOD it is; the merge run does not need it', () => {
+  it('t149: the prompt says whose DOD it is (assignee, older marks still count); the merge run does not need it', () => {
     const input = { id: 't3', column: 'In Progress', folders: [] };
     for (const resume of [false, true]) {
       const p = buildPrompt({ ...input, resume });
-      for (const spelling of ['„HUMAN:“', '„human:“', '„[Human]“', '„(human)“']) expect(p).toContain(spelling);
+      for (const part of ['„human“: macht, prüft', '„ki“ oder kein assignee', '„HUMAN:“', '„[Human]“']) expect(p).toContain(part);
       expect(p).toContain('Solche DODs hakst du nie ab');
-      expect(p).toContain('Ohne diese Kennzeichnung entscheidest du selbst');
-      expect(p).toContain('mit add_subtask einen DOD „HUMAN: …“ an');
+      expect(p).toContain('mit add_subtask einen DOD mit assignee „human“ an');
     }
     expect(buildPrompt({ ...input, resume: false, merge: true })).not.toContain('Zuständigkeit der DODs');
   });
@@ -661,7 +668,7 @@ describe('pieces', () => {
       for (const resume of [false, true]) {
         for (const key of ['kandown', 'beatcut']) {
           const p = buildPrompt({ id: 't3', column: 'In Progress', resume, folders: [{ ...folder, key }], projectRoot: '/p' });
-          for (const part of ['add_question', 'auf einmal', 'Optionen A, B, C', 'add_attachment', 'Rückfragen → „Todo“', 'Im Chat nur eine Zeile', '/p/CLAUDE.md']) {
+          for (const part of ['add_question', 'auf einmal', 'Liste „options“', 'follow_up_to', 'add_comment', 'add_attachment', 'Rückfragen → „Todo“', 'Im Chat nur eine Zeile', '/p/CLAUDE.md']) {
             expect(p).toContain(part);
           }
           expect(p.match(/Regeln für die Arbeit am Ticket/g)).toHaveLength(1);

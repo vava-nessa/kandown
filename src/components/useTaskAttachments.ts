@@ -5,18 +5,21 @@
  * the task, the Attachments section scrolls into view and is framed in
  * Kandown green. Drops are caught in the capture phase, so the description
  * editor does not take the file itself.
+ * 📖 t149: files dropped on a question (`data-question`) are also named in it.
  * Every change goes through updateDrawerData: it is saved like any edit and
  * undone with Cmd+Z. A removed file is marked for deletion; the daemon deletes
  * it after the task is saved and closed, if no task uses it any more.
  *
  * @functions
- *  → useTaskAttachments — props for the task container + the section
+ *  → useTaskAttachments — props for the task container, the section and the questions
  * @exports useTaskAttachments
  */
 
+import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from '../lib/store';
 import {
+  attachmentName,
   decodeLinks,
   decodeList,
   dragHasFiles,
@@ -28,6 +31,7 @@ import {
   withoutEntry,
   type LinkEntry,
 } from '../lib/attachments';
+import { questionLabel, withQuestionAttachment } from '../lib/questions';
 import type { ProjectLink } from '../lib/project-link';
 import { attachLatestDownload, listTicketProjects, openAttachmentFile, openTicketProject, uploadAttachment } from '../lib/filesystem';
 
@@ -39,6 +43,7 @@ export function useTaskAttachments(readOnly: boolean, triggerAutoSave: () => voi
   const markDrawerDirty = useStore(s => s.markDrawerDirty);
   const markAttachmentRemoved = useStore(s => s.markAttachmentRemoved);
   const toast = useStore(s => s.toast);
+  const { t } = useTranslation();
   const [dropActive, setDropActive] = useState(false);
   const [uploading, setUploading] = useState<string[]>([]);
   const depth = useRef(0);
@@ -79,11 +84,19 @@ export function useTaskAttachments(readOnly: boolean, triggerAutoSave: () => voi
   }, [dropActive]);
 
   // 📖 Copies files into tasks/attachments one after the other (drop and "+ Attachment").
-  const attachFiles = async (files: File[]) => {
+  // `question`: label of the question they belong to ("2.1").
+  const attachFiles = async (files: File[], question?: string) => {
     for (const file of files) {
       setUploading(list => [...list, file.name]);
       try {
         const path = await uploadAttachment(file);
+        if (question) {
+          updateDrawerData(data => ({
+            ...data,
+            subtasks: data.subtasks.map(item => (item.question !== undefined && questionLabel(item) === question
+              ? withQuestionAttachment(item, attachmentName(path)) : item)),
+          }));
+        }
         change((current, currentLinks) => ({ files: withEntry(current, path), links: currentLinks }));
       } catch (error) {
         toast(`Could not attach ${file.name}: ${(error as Error).message}`, 'error', 8000);
@@ -126,7 +139,7 @@ export function useTaskAttachments(readOnly: boolean, triggerAutoSave: () => voi
       setDropActive(false);
       const files = Array.from(e.dataTransfer.files);
       if (files.length > 0) {
-        void attachFiles(files);
+        void attachFiles(files, (e.target as Element).closest?.('[data-question]')?.getAttribute('data-question') ?? undefined);
         return;
       }
       const link = linkFromDrop(e.dataTransfer.getData('text/uri-list'), e.dataTransfer.getData('text/plain'));
@@ -155,6 +168,10 @@ export function useTaskAttachments(readOnly: boolean, triggerAutoSave: () => voi
     },
     onOpenProject: (key: string) => {
       if (!taskId) return;
+      // 📖 t134: a test board needs a few seconds to start; without the hint a second click follows.
+      if (projects?.list.find(project => project.key === key)?.testBoard) {
+        toast(t('attachments.testBoardStarting', 'Starting the test board of {{id}} …', { id: taskId }), 'info', 4000);
+      }
       openTicketProject(taskId, key)
         .catch(error => toast(`Could not open the project: ${(error as Error).message}`, 'error', 8000));
     },
@@ -173,5 +190,11 @@ export function useTaskAttachments(readOnly: boolean, triggerAutoSave: () => voi
     onRemoveLink: (link: LinkEntry) => change((current, currentLinks) => ({ files: current, links: withoutEntry(currentLinks, link, sameLink) })),
   };
 
-  return { containerProps, sectionProps };
+  const questionFiles = {
+    attachments,
+    onOpen: sectionProps.onOpenAttachment,
+    onAdd: (files: File[], question: string) => { if (!readOnly) void attachFiles(files, question); },
+  };
+
+  return { containerProps, sectionProps, questionFiles };
 }

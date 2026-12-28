@@ -8,6 +8,7 @@
  *
  * 📖 t124: "Open in Xcode" stands first and opens the ticket's project on this
  * computer. It comes from .kandown/ki.json, not from the task, so it has no ×.
+ * t134: a Kandown ticket gets "Open test board" there (src/cli/lib/ki/test-board.ts).
  *
  * 📖 Files and browser links are dropped anywhere on the open task (the task
  * window handles the drop); while something is dragged over the task, this
@@ -182,7 +183,9 @@ export const AttachmentsSection = forwardRef<HTMLDivElement, AttachmentsSectionP
       ) : (
         <ul className="flex flex-col gap-1">
           {projects.map(project => {
-            const label = opensInXcode(project.name)
+            const label = project.testBoard
+              ? t('attachments.openTestBoard', 'Open test board')
+              : opensInXcode(project.name)
               ? t('attachments.openInXcode', 'Open in Xcode')
               : t('attachments.openProject', 'Open {{name}}', { name: project.name });
             return (

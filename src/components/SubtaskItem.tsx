@@ -2,7 +2,7 @@
  * @file Subtask row editor
  * @description Editable row for one markdown checklist item inside the task
  * drawer, with toggle, text edit, enter-to-add, empty-backspace removal,
- * and an expandable panel for per-subtask description and report notes.
+ * and its comments.
  *
  * 📖 t91: a row without a name always shows its text field, so a click puts
  * the cursor there directly; a named row is edited with the pencil or a
@@ -10,12 +10,14 @@
  * "subtask"); `enterAddsRow` false makes Enter keep the row without starting
  * the next one.
  *
- * 📖 t101: `question` shows the row as a question (Q.n, no report).
+ * 📖 t149: each row has its own frame with the comments below the name, a
+ * light green shimmer when it is checked, and an assignee. The name says what
+ * is wanted, everything else is a comment: there is no description field any
+ * more. Description and report of older rows stay readable behind the chevron.
+ * Removing a row with a name asks back first.
  *
- * 📖 t111: the name wraps onto further lines instead of being cut off; a
- * question has an "Answer" field below its description; opening or closing
- * the panel keeps the task window's scroll position (the panel's editors
- * scrolled it by themselves), until the user scrolls. While the user scrolls
+ * 📖 t111: the name wraps onto further lines instead of being cut off; opening or closing
+ * the panel keeps the task window's scroll position, until the user scrolls. While the user scrolls
  * with wheel or trackpad, hovering opens nothing until the mouse itself moves
  * (hover-scroll-guard.ts). The rename field has several lines and grows with
  * the text; Enter still keeps the name.
@@ -36,9 +38,11 @@ import { useRef, useEffect, useLayoutEffect, useState, useCallback } from 'react
 import { useTranslation } from 'react-i18next';
 import { Icon } from './Icons';
 import { singleLine } from '../lib/single-line';
-import { BlockNoteMarkdownEditor } from './ui/BlockNoteMarkdownEditor';
 import { MOTION } from '../lib/motion-presets';
-import type { Subtask } from '../lib/types';
+import type { Subtask, TaskComment } from '../lib/types';
+import { AssigneeSelect } from './AssigneeSelect';
+import { CommentText, CommentThread } from './CommentThread';
+import { confirmRemove } from '../lib/confirm-remove';
 import { subtaskClickIsOutside } from '../lib/subtask-open';
 import { holdScroll, scrollParent } from '../lib/keep-scroll';
 import { hoverOpenAllowed } from '../lib/hover-scroll-guard';
@@ -51,16 +55,14 @@ interface SubtaskItemProps {
   dod?: boolean;
   /** Enter in a new row starts the next empty row (Settings, default true). */
   enterAddsRow?: boolean;
-  /** 📖 t101: a question row: "Q.3:" before the text, description only (no report). */
-  question?: boolean;
   onToggle: (index: number) => void;
   onChange: (index: number, text: string) => void;
   onRemove: (index: number) => void;
   onEnterAtEnd: (index: number, renamedText?: string) => void;
-  onDescriptionChange: (index: number, description: string) => void;
-  onReportChange: (index: number, report: string) => void;
-  /** 📖 t111: questions only, the "Answer" field. */
-  onAnswerChange?: (index: number, answer: string) => void;
+  onAssigneeChange: (index: number, assignee: Subtask['assignee']) => void;
+  onCommentsChange: (index: number, comments: TaskComment[]) => void;
+  /** Where an unsent comment is remembered. */
+  draftKey: string;
 }
 
 export function SubtaskItem({
@@ -69,14 +71,13 @@ export function SubtaskItem({
   autoFocus,
   dod = false,
   enterAddsRow = true,
-  question = false,
   onToggle,
   onChange,
   onRemove,
   onEnterAtEnd,
-  onDescriptionChange,
-  onReportChange,
-  onAnswerChange,
+  onAssigneeChange,
+  onCommentsChange,
+  draftKey,
 }: SubtaskItemProps) {
   const { t } = useTranslation();
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -121,6 +122,13 @@ export function SubtaskItem({
     editingRef.current = true;
     setEditing(true);
   }, [subtask.text]);
+
+  /** 📖 False when the user keeps the row. A row that never got a name goes without asking. */
+  const remove = () => {
+    if (subtask.text !== '' && !confirmRemove(subtask.text, dod ? t('dod.confirmRemove', 'Really delete this DOD?') : t('subtask.confirmRemove', 'Really delete this subtask?'))) return false;
+    onRemove(index);
+    return true;
+  };
 
   const finishEditing = useCallback((keep: boolean, startNext: boolean) => {
     if (!editingRef.current) return;
@@ -172,7 +180,7 @@ export function SubtaskItem({
     if (!pinned) return;
     const onDown = (e: PointerEvent) => {
       const item = containerRef.current;
-      const area = item?.closest(question ? '[data-task-section="questions"]' : '[data-task-section="subtasks"]') ?? item;
+      const area = item?.closest('[data-task-section="subtasks"]') ?? item;
       if (subtaskClickIsOutside(e.target, area ?? null)) setPinned(false);
     };
     document.addEventListener('pointerdown', onDown, true);
@@ -195,13 +203,18 @@ export function SubtaskItem({
     setHoverSuppressed(false);
   };
 
-  const hasDetail = !!(subtask.description || subtask.report || (question && subtask.answer));
-  const showReport = !question && (subtask.done || (subtask.report && subtask.report.trim() !== ''));
+  const hasDetail = !!(subtask.description?.trim() || subtask.report?.trim());
 
   return (
     <div
       ref={containerRef}
-      className="flex flex-col rounded-[6px] hover:bg-bg-3/90 dark:hover:bg-bg-1/80 transition-colors duration-150"
+      data-subtask-done={subtask.done || undefined}
+      // 📖 The shimmer is an image, not a color: the text-field rule of a tinted card sets the background color.
+      className={`kd-text-field flex flex-col rounded-[9px] border px-1 py-1 transition-colors duration-150 ${
+        subtask.done
+          ? 'border-success/40 bg-[linear-gradient(hsl(var(--success)/0.1),hsl(var(--success)/0.1))]'
+          : 'border-border bg-bg/30 hover:border-border-strong'
+      }`}
       onMouseEnter={handleMouseEnter}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
@@ -242,11 +255,6 @@ export function SubtaskItem({
         >
           <Icon.Pencil size={12} />
         </button>
-        {question && (
-          <span data-question-number className="flex-shrink-0 py-[3px] font-mono text-[12.5px] leading-[20px] tabular-nums text-fg-muted">
-            Q.{subtask.question}:
-          </span>
-        )}
         {editing || subtask.text === '' ? (
           // 📖 t111 Q.3 A: several lines, grows with the text; Enter still
           // keeps the name (singleLine: the name never holds a line break).
@@ -271,15 +279,16 @@ export function SubtaskItem({
                 finishEditing(false, false);
               } else if (e.key === 'Backspace' && draft === '') {
                 e.preventDefault();
+                // 📖 Before asking: the box takes the focus, and the blur must not store the empty name.
                 editingRef.current = false;
                 setEditing(false);
-                onRemove(index);
+                if (!remove()) setDraft(subtask.text);
               } else if ((e.metaKey || e.ctrlKey) && e.key === 's') {
                 // Save shortcut while renaming: keep the name, the window closes.
                 finishEditing(true, false);
               }
             }}
-            placeholder={question ? t('question.placeholder', 'Question...') : dod ? t('dod.placeholder', 'DOD...') : t('subtask.placeholder')}
+            placeholder={dod ? t('dod.placeholder', 'DOD...') : t('subtask.placeholder')}
             className={`block flex-1 min-w-0 resize-none overflow-hidden whitespace-pre-wrap break-words [overflow-wrap:anywhere] bg-card border border-border-strong rounded-[5px] px-2 py-[2px] outline-none text-[13.5px] leading-[20px] ${
               subtask.done ? 'text-fg-muted line-through' : 'text-fg'
             }`}
@@ -295,32 +304,35 @@ export function SubtaskItem({
             {subtask.text}
           </span>
         )}
-        <button
-          type="button"
-          data-subtask-chevron
-          onClick={() => {
-            if (expanded) {
-              setPinned(false);
-              setHoverSuppressed(true);
-            } else {
-              setPinned(true);
-            }
-          }}
-          title={expanded ? t('subtask.collapse') : t('subtask.expand')}
-          aria-label={expanded ? t('subtask.collapse') : t('subtask.expand')}
-          className={`mt-[5px] opacity-70 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 px-1 py-0.5 rounded-[3px] transition-all ${
-            hasDetail ? 'text-accent' : 'text-fg-muted'
-          } hover:bg-bg-3`}
-        >
-          <motion.div
-            {...MOTION.rotate(expanded)}
+        {hasDetail && (
+          <button
+            type="button"
+            data-subtask-chevron
+            onClick={() => {
+              if (expanded) {
+                setPinned(false);
+                setHoverSuppressed(true);
+              } else {
+                setPinned(true);
+              }
+            }}
+            title={expanded ? t('subtask.collapse') : t('subtask.expand')}
+            aria-label={expanded ? t('subtask.collapse') : t('subtask.expand')}
+            className="mt-[5px] opacity-70 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 px-1 py-0.5 rounded-[3px] transition-all text-accent hover:bg-bg-3"
           >
-            <Icon.ChevronDown size={12} />
-          </motion.div>
-        </button>
+            <motion.div
+              {...MOTION.rotate(expanded)}
+            >
+              <Icon.ChevronDown size={12} />
+            </motion.div>
+          </button>
+        )}
+        <span className="mt-[2px] flex">
+          <AssigneeSelect value={subtask.assignee} onChange={assignee => onAssigneeChange(index, assignee)} />
+        </span>
         <button
           type="button"
-          onClick={() => onRemove(index)}
+          onClick={remove}
           aria-label={dod ? t('dod.remove') : t('subtask.remove')}
           className="mt-[5px] opacity-70 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 text-fg-muted hover:text-danger px-1.5 py-0.5 rounded-[3px] hover:bg-bg-3 transition-all"
         >
@@ -329,61 +341,30 @@ export function SubtaskItem({
       </motion.div>
 
       <AnimatePresence initial={false}>
-        {expanded && (
+        {expanded && hasDetail && (
           <motion.div
             {...MOTION.panel}
-            className="ml-6 mr-2 mb-1 flex flex-col gap-2"
+            data-subtask-detail
+            className="mb-1 ml-9 mr-2 flex flex-col gap-2"
           >
-            <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-medium text-fg-muted uppercase tracking-wide">
-                {t('subtask.description')}
-              </label>
-              <BlockNoteMarkdownEditor
-                value={subtask.description ?? ''}
-                onChange={val => onDescriptionChange(index, val)}
-                placeholder={t('subtask.descriptionPlaceholder')}
-                minHeight="80px"
-              />
-            </div>
-            {question && (
-              <div data-question-answer className="flex flex-col gap-1">
-                <label className="text-[11px] font-medium text-fg-muted uppercase tracking-wide">
-                  {t('question.answer', 'Answer')}
-                </label>
-                <BlockNoteMarkdownEditor
-                  value={subtask.answer ?? ''}
-                  onChange={val => onAnswerChange?.(index, val)}
-                  placeholder={t('question.answerPlaceholder', 'Answer...')}
-                  minHeight="60px"
-                />
+            {[
+              { label: t('subtask.description'), text: subtask.description },
+              { label: t('subtask.report'), text: subtask.report },
+            ].filter(entry => entry.text?.trim()).map(entry => (
+              <div key={entry.label} className="flex flex-col gap-0.5">
+                <span className="text-[11px] font-medium text-fg-muted uppercase tracking-wide">{entry.label}</span>
+                <CommentText text={entry.text!} />
               </div>
-            )}
-            <AnimatePresence initial={false}>
-              {showReport && (
-                <motion.div
-                  {...MOTION.panel}
-                  className="flex flex-col gap-1"
-                >
-                  <label className="text-[11px] font-medium text-fg-muted uppercase tracking-wide">
-                    {t('subtask.report')}
-                    {subtask.done && (
-                      <span className="ml-1 text-fg-faint normal-case font-normal tracking-normal">
-                        {t('subtask.aiFillsThis')}
-                      </span>
-                    )}
-                  </label>
-                  <BlockNoteMarkdownEditor
-                    value={subtask.report ?? ''}
-                    onChange={val => onReportChange(index, val)}
-                    placeholder={t('subtask.reportPlaceholder')}
-                    minHeight="60px"
-                  />
-                </motion.div>
-              )}
-            </AnimatePresence>
+            ))}
           </motion.div>
         )}
       </AnimatePresence>
+
+      {subtask.text !== '' && (
+        <div className="mb-1.5 ml-7 mr-2 mt-1">
+          <CommentThread comments={subtask.comments ?? []} onChange={comments => onCommentsChange(index, comments)} draftKey={draftKey} />
+        </div>
+      )}
     </div>
   );
 }

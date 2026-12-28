@@ -42,6 +42,8 @@ import { taskTimestamp } from './task-meta';
 import { taskCategory } from './task-title-category';
 import { compareRanks, isValidRank } from './rank';
 import { doneTime } from './done-date';
+import { commentLines, readCommentLine } from './comments';
+import { questionLabel } from './questions';
 
 /**
  * 📖 A small recursive YAML-subset parser. Handles flat scalars, inline arrays
@@ -231,7 +233,7 @@ export function taskToBoardTask(task: ParsedTask, defaultStatus = 'Backlog'): Bo
   // (src/lib/task-meta.ts), so leaving it in `metadata` would print a raw ISO
   // timestamp in the card's metadata block on every card. It is surfaced as the
   // dedicated `updatedAt` field below instead, which the TUI Age column reads.
-  const { id: _id, title: _title, status: _status, order: _order, rank: _rank, created: _created, updated: _updated, done_at: _doneAt, backlog_checked: _backlogChecked, archived: _archived, report: _report, category: _category, element: _element, attachments: _attachments, links: _links, ...metadata } = frontmatter;
+  const { id: _id, title: _title, status: _status, order: _order, rank: _rank, created: _created, updated: _updated, done_at: _doneAt, backlog_checked: _backlogChecked, archived: _archived, report: _report, comments: _comments, category: _category, element: _element, attachments: _attachments, links: _links, ...metadata } = frontmatter;
 
   return {
     id: frontmatter.id || '',
@@ -384,9 +386,11 @@ export function extractSubtasks(body: string): { subtasks: Subtask[]; bodyWithou
     if (m && inQuestionSection) {
       // 📖 `Q.3: text`; a line without a number gets the next free one.
       const raw = m[2]?.trim() ?? '';
-      const numbered = raw.match(/^Q\.(\d+):?\s*(.*)$/i);
+      const numbered = raw.match(/^Q\.(\d+)(?:\.(\d+))?:?\s*(.*)$/i);
       const question = numbered ? Number(numbered[1]) : nextQuestionNumber(subtasks);
-      subtasks.push({ done: (m[1]?.toLowerCase() ?? '') === 'x', text: numbered ? (numbered[2] ?? '').trim() : raw, question });
+      // 📖 t149: `Q.2.1` is the first follow-up of Q.2.
+      const followUp = numbered?.[2] ? { followUp: Number(numbered[2]) } : {};
+      subtasks.push({ done: (m[1]?.toLowerCase() ?? '') === 'x', text: numbered ? (numbered[3] ?? '').trim() : raw, question, ...followUp });
       continue;
     }
     const descMatch = line.match(/^\s*\[DESC\]\s?(.*)$/);
@@ -407,6 +411,22 @@ export function extractSubtasks(body: string): { subtasks: Subtask[]; bodyWithou
         ? nextLine
         : `${subtask.answer}\n${nextLine}`;
       continue;
+    }
+    // 📖 t149: chosen option, assignee and comments of an item.
+    const ownItem = (inSubtaskSection || inQuestionSection) ? subtasks[subtasks.length - 1] : undefined;
+    const fieldMatch = ownItem && line.match(/^\s*\[(CHOICE|ASSIGNEE)\]\s*(\S+)\s*$/);
+    if (fieldMatch) {
+      const value = fieldMatch[2]!;
+      if (fieldMatch[1] === 'CHOICE') ownItem.choice = value;
+      else if (value === 'human' || value === 'ki') ownItem.assignee = value;
+      continue;
+    }
+    if (ownItem) {
+      const comments = ownItem.comments ?? [];
+      if (readCommentLine(line, comments)) {
+        ownItem.comments = comments;
+        continue;
+      }
     }
     const reportMatch = line.match(/^\s*\[REPORT\]\s?(.*)$/);
     if (reportMatch && subtasks.length > 0) {
@@ -460,18 +480,25 @@ export function injectSubtasks(body: string, subtasks: Subtask[]): string {
       .map(line => `  [${marker}] ${line}`);
   };
   const isQuestion = (item: Subtask) => typeof item.question === 'number';
+  const fieldLine = (marker: 'CHOICE' | 'ASSIGNEE', value: string | undefined) => (value ? [`  [${marker}] ${value}`] : []);
+  const comments = (item: Subtask) => (item.comments ?? []).flatMap(commentLines).map(line => `  ${line}`);
   const subtaskLines = safeSubtasks.filter(item => !isQuestion(item)).flatMap(subtask => [
     `- [${subtask.done ? 'x' : ' '}] ${(subtask.text ?? '').replace(/\r?\n/g, ' ')}`,
+    ...fieldLine('ASSIGNEE', subtask.assignee),
     ...detailLines('DESC', subtask.description),
     ...detailLines('REPORT', subtask.report),
+    ...comments(subtask),
   ]);
   // 📖 t101: questions go to their own section above the subtasks.
   const questions = safeSubtasks.filter(isQuestion);
   const questionLines = questions.flatMap(question => [
-    `- [${question.done ? 'x' : ' '}] Q.${question.question}: ${(question.text ?? '').replace(/\r?\n/g, ' ')}`,
+    `- [${question.done ? 'x' : ' '}] Q.${questionLabel(question)}: ${(question.text ?? '').replace(/\r?\n/g, ' ')}`,
+    ...fieldLine('ASSIGNEE', question.assignee),
     ...detailLines('DESC', question.description),
+    ...fieldLine('CHOICE', question.choice),
     ...detailLines('ANSWER', question.answer),
     ...detailLines('REPORT', question.report),
+    ...comments(question),
   ]);
 
   const hasQuestionSection = safeBody.split('\n').some(line => QUESTION_HEADING.test(line));
@@ -522,7 +549,7 @@ function injectSection(safeBody: string, heading: RegExp, title: string, itemLin
     .slice(subtaskHeaderIdx + 1, sectionEndIdx)
     .filter(line => (
       !/^\s*-\s+\[([ xX])\]\s*/.test(line) &&
-      !/^\s*\[(DESC|REPORT|ANSWER)\]\s?/i.test(line) &&
+      !/^\s*\[(DESC|REPORT|ANSWER|CHOICE|ASSIGNEE|COMMENT(?: [^\]]*)?)\]\s?/i.test(line) &&
       !/^\s+(description|report):\s*/i.test(line)
     ));
   while (preservedSectionLines[0]?.trim() === '') preservedSectionLines.shift();

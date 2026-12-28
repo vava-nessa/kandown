@@ -28,7 +28,7 @@ import { runStatusLine } from './activity.js';
 import { Board, type RunKey } from './board.js';
 import { checkStart } from './checks.js';
 import { Folders } from './folders.js';
-import { ProgressFile, reportOfRun } from './progress.js';
+import { ProgressFile } from './progress.js';
 import { readSessionRecord } from './session-log.js';
 import { buildPrompt, RunRegistry, startRun, writeMcpConfig } from './run.js';
 import { crossingRun, isMoney, pickNext, readyForBacklogCheck } from './selection.js';
@@ -163,19 +163,14 @@ export class KiRunner {
       const latest = rows[rows.length - 1];
       const key: RunKey = { id: file.sessionId, run: latest && !latest.run ? undefined : file.started };
       await this.board.noteSession(file.ticket, key, NOTES.aborted);
-      await this.reportProgress(file.ticket);
+      const lastMessage = this.progress.read(file.ticket).filter(line => line.kind === 'message').pop()?.text;
+      await this.board.addComment(file.ticket, `Lauf ${NOTES.aborted}, wird fortgesetzt.${lastMessage ? ` Letzte Meldung der KI: ${lastMessage}` : ''}`);
+      this.progress.remove(file.ticket);
       this.registry.remove(file.ticket);
       this.vm?.endOfRun(file.ticket);
       this.deps.log(`${file.ticket}: letzter Lauf wurde abgebrochen (Prozess ${file.pid} läuft nicht mehr), wird fortgesetzt`);
     }
     return live;
-  }
-
-  /** t128 Q.2: at the end of a run its messages go into the report; the live file goes away. */
-  private async reportProgress(id: string): Promise<void> {
-    const entry = reportOfRun(this.progress.read(id));
-    if (entry) await this.board.appendReport(id, entry);
-    this.progress.remove(id);
   }
 
   /** What follows a state, from the table: skip, retry later, the source waits, wait for the VM. */
@@ -253,7 +248,8 @@ export class KiRunner {
     });
     const cwdLabel = folders[0]?.path ?? this.settings.worktreeRoot;
     this.deps.log(`${task.id}: ${resume ? 'setze Session fort' : 'starte neue Session'} ${sessionId.slice(0, 8)}… in ${cwdLabel} (Modus ${this.mode}, ${model}, ${effort}, bisher ${usedBefore.toFixed(2)} € von ${(stopAt / 2).toFixed(2)} €)`);
-    this.progress.start(task.id);
+    this.progress.start(task.id, prompt, this.deps.now());
+    this.deps.log(`${task.id}: Protokoll mit Auftrag und Befehlen: ${this.progress.logPath(task.id)}`);
 
     const started = startRun({
       ticket: task.id,
@@ -311,16 +307,17 @@ export class KiRunner {
         if (end.sessionId !== sessionId) await this.board.renameSession(task.id, sessionId, end.sessionId);
         await this.board.applyState(task.id, outcome, this.board.sessionRecord(task.id, { id: end.sessionId, run: since }, outcome.note), active);
         if (check && ['checked', 'questions', 'review', 'moved'].includes(outcome.kind)) await this.board.markBacklogChecked(task.id);
-        await this.reportProgress(task.id);
-        // 📖 t107 Q.34: when the AI ends a run without moving the ticket, its last text goes into the report so the user sees why.
+        // 📖 t149 Q.4: the steps of the run stay in the log file, the ticket only gets the AI's own summary.
+        this.progress.remove(task.id);
+        // 📖 t107 Q.34: when the AI ends a run without moving the ticket, its last text becomes a comment so the user sees why.
         if (end.lastAssistantText && (outcome.kind === 'noMove' || outcome.kind === 'aborted' || outcome.kind === 'error')) {
-          await this.board.appendReport(task.id, `${outcome.note}. Letzte Meldung der KI: ${end.lastAssistantText}`);
+          await this.board.addComment(task.id, `${outcome.note}. Letzte Meldung der KI: ${end.lastAssistantText}`);
         }
         // 📖 Not after a pause or crash (yellow): that run goes on later and would report the same again.
         if ((merge || finished) && STATES[outcome.kind].colour === 'green') {
           const problems = this.folders.updateMain(task);
           for (const problem of problems) this.deps.log(`${task.id}: ${problem}`);
-          if (problems.length) await this.board.appendReport(task.id, problems.join('\n'));
+          if (problems.length) await this.board.addComment(task.id, problems.join('\n'));
         }
         this.registry.remove(task.id);
         this.follow(task.id, outcome, source);

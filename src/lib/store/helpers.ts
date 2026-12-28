@@ -183,11 +183,13 @@ export function didTaskBodyChange(previous: NotificationTaskSnapshot, current: N
     text: subtask.text,
     description: subtask.description ?? '',
     report: subtask.report ?? '',
+    comments: subtask.comments ?? [],
   }));
   const currentSubtaskText = current.subtasks.map(subtask => ({
     text: subtask.text,
     description: subtask.description ?? '',
     report: subtask.report ?? '',
+    comments: subtask.comments ?? [],
   }));
 
   return (

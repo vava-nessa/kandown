@@ -4,13 +4,14 @@
  * responsible for: the assignee ("KI"/"Human"/"Money"), the session row with its note
  * (numbers from the Claude Code log, t102) and the column, only in the
  * script's own cases (table in states.ts). Everything else in a ticket
- * (questions, report, checks, attachments, the AI's own moves) the AI writes
+ * (questions, comments, checks, attachments, the AI's own moves) the AI writes
  * itself during the run, through the board's MCP tools (t107 Q.27 note).
  *
  * @exports RunKey, Board
  */
 
 import { statSync } from 'node:fs';
+import { COMMENT_KI, newComment, parseComments, serializeComments } from '../../../lib/comments.js';
 import { resolveColumnNameByRole, resolveColumnRole } from '../../../lib/config.js';
 import { checklistState } from '../../../lib/checklist.js';
 import { withDoneDate } from '../../../lib/done-date.js';
@@ -159,15 +160,12 @@ export class Board {
   }
 
   /**
-   * t107 Q.34: appends a line to the ticket's report, with the date as a prefix.
+   * t107 Q.34: a comment on the ticket (t149: before, a line in its report).
    * Used when the AI stopped without moving the ticket, so the user sees why.
    */
-  async appendReport(id: string, line: string): Promise<void> {
-    const stamp = this.deps.now().toISOString().slice(0, 10);
+  async addComment(id: string, text: string): Promise<void> {
     await this.changeTask(id, fm => {
-      const previous = typeof fm.report === 'string' ? fm.report : '';
-      const entry = `**${stamp}**\n\n${line}`;
-      fm.report = previous.trim() ? `${previous}\n\n${entry}` : entry;
+      fm.comments = serializeComments([...parseComments(fm.comments), newComment(COMMENT_KI, text, this.deps.now())]);
     });
   }
 

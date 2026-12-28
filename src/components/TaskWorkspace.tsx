@@ -47,6 +47,7 @@ import { Icon } from './Icons';
 import { KbdButton } from './KbdButton';
 import { ListRow } from './ListRow';
 import { SubtaskEditor } from './SubtaskEditor';
+import { TaskComments } from './TaskComments';
 import { ChecklistCounts } from './TaskCounts';
 import { countChecklist } from '../lib/parser';
 import { BlockNoteMarkdownEditor } from './ui/BlockNoteMarkdownEditor';
@@ -647,7 +648,7 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
   }, [editLocked, markDrawerDirty, triggerAutoSave, updateDrawerData]);
 
   // 📖 Attachments: drop files/links anywhere on the open task (useTaskAttachments).
-  const { containerProps: attachmentDrop, sectionProps: attachmentSection } = useTaskAttachments(editLocked, triggerAutoSave);
+  const { containerProps: attachmentDrop, sectionProps: attachmentSection, questionFiles } = useTaskAttachments(editLocked, triggerAutoSave);
 
   if (!drawerData || !isDesktop) return null;
 
@@ -1011,6 +1012,7 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
             <div data-task-section="questions" className="scroll-mt-3">
               <SubtaskEditor
                 kind="questions"
+                questionFiles={questionFiles}
                 subtasks={drawerData.subtasks}
                 onSubtasksChange={handleSubtasksChange}
               />
@@ -1056,15 +1058,11 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
             )}
 
             <div data-task-section="report" className="scroll-mt-3">
-              <div className="text-[12px] font-semibold uppercase tracking-wider text-fg-muted mb-2">
-                {t('drawer.report')}
-              </div>
-              <BlockNoteMarkdownEditor
-                value={drawerData.frontmatter.report as string || ''}
+              <TaskComments
+                key={drawerData.frontmatter.id}
+                frontmatter={drawerData.frontmatter}
                 readOnly={editLocked}
-                onChange={value => updateField('report', value)}
-                placeholder={t('drawer.reportPlaceholder')}
-                minHeight="200px"
+                onChange={updateField}
               />
             </div>
 

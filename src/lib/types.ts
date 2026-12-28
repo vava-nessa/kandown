@@ -101,6 +101,17 @@ export interface AgentSessionPayload {
   usageTotals?: { tokens: number; costUsd: number };
 }
 
+/** 📖 t149: a comment on a task or on one of its DODs (src/lib/comments.ts). */
+export interface TaskComment {
+  /** "Human" or "KI". */
+  author: string;
+  /** ISO time it was written. */
+  at: string;
+  /** ISO time of the last edit. */
+  edited?: string;
+  text: string;
+}
+
 export interface Subtask {
   done: boolean;
   text: string;
@@ -114,6 +125,14 @@ export interface Subtask {
   /** 📖 t111: the answer to a question (questions only), written below the
    * description as `[ANSWER]` lines. */
   answer?: string;
+  /** 📖 t149: chosen option of a question (`[CHOICE]` line): its letter or "other"; `answer` is the text of "other". */
+  choice?: string;
+  /** 📖 t149: 1 in Q.2.1, a follow-up of question 2. */
+  followUp?: number;
+  /** 📖 t149: who does and judges this item (`[ASSIGNEE]` line); without it the KI decides. */
+  assignee?: 'human' | 'ki';
+  /** 📖 t149: comments, oldest first (`[COMMENT ...]` lines). */
+  comments?: TaskComment[];
 }
 
 export interface TaskProgress {
@@ -230,6 +249,8 @@ export interface TaskFrontmatter {
   ownerType?: OwnerType;
   tools?: string;
   report?: string;
+  /** 📖 t149: comments on the task itself, oldest first (src/lib/comments.ts). */
+  comments?: string;
   /** 📖 t102/t107: KI sessions of this task, one JSON object per line (src/lib/sessions.ts). */
   sessions?: string;
   /** 📖 t121: own € limit for the KI script (sum of all sessions); empty = general limit from ki.json. */

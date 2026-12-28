@@ -55718,6 +55718,23 @@ function rankAfterAll(ranks) {
   return generateKeyBetween(highest, null);
 }
 
+// src/lib/comments.ts
+var COMMENT_LINE = /^\s*\[COMMENT(?: ([^\]\s]+) ([^\]\s]+?)(?: edited=([^\]\s]+))?)?\]\s?(.*)$/;
+function readCommentLine(line, comments) {
+  const match = line.match(COMMENT_LINE);
+  if (!match) return false;
+  const [, author, at, edited, text = ""] = match;
+  if (author && at) {
+    comments.push({ author, at, ...edited ? { edited } : {}, text });
+    return true;
+  }
+  const last = comments[comments.length - 1];
+  if (!last) return false;
+  last.text += `
+${text}`;
+  return true;
+}
+
 // src/lib/parser.ts
 function parseSimpleYaml(yaml) {
   if (!yaml || typeof yaml !== "string") return {};
@@ -55867,7 +55884,7 @@ function taskToBoardTask(task, defaultStatus = "Backlog") {
   const { subtasks } = extractSubtasks(body);
   const status = normalizeStatus(frontmatter.status, defaultStatus);
   const tags = Array.isArray(frontmatter.tags) ? frontmatter.tags.filter((tag) => typeof tag === "string" && tag.trim().length > 0) : [];
-  const { id: _id, title: _title, status: _status, order: _order, rank: _rank, created: _created, updated: _updated, done_at: _doneAt, archived: _archived, report: _report, category: _category, element: _element, attachments: _attachments, links: _links, ...metadata } = frontmatter;
+  const { id: _id, title: _title, status: _status, order: _order, rank: _rank, created: _created, updated: _updated, done_at: _doneAt, archived: _archived, report: _report, comments: _comments, category: _category, element: _element, attachments: _attachments, links: _links, ...metadata } = frontmatter;
   return {
     id: frontmatter.id || "",
     title: frontmatter.title || frontmatter.id || "Untitled task",
@@ -55967,9 +55984,10 @@ function extractSubtasks(body) {
     }
     if (m && inQuestionSection) {
       const raw = m[2]?.trim() ?? "";
-      const numbered = raw.match(/^Q\.(\d+):?\s*(.*)$/i);
+      const numbered = raw.match(/^Q\.(\d+)(?:\.(\d+))?:?\s*(.*)$/i);
       const question = numbered ? Number(numbered[1]) : nextQuestionNumber(subtasks);
-      subtasks.push({ done: (m[1]?.toLowerCase() ?? "") === "x", text: numbered ? (numbered[2] ?? "").trim() : raw, question });
+      const followUp = numbered?.[2] ? { followUp: Number(numbered[2]) } : {};
+      subtasks.push({ done: (m[1]?.toLowerCase() ?? "") === "x", text: numbered ? (numbered[3] ?? "").trim() : raw, question, ...followUp });
       continue;
     }
     const descMatch = line.match(/^\s*\[DESC\]\s?(.*)$/);
@@ -55987,6 +56005,21 @@ ${nextLine}`;
       subtask.answer = subtask.answer === void 0 ? nextLine : `${subtask.answer}
 ${nextLine}`;
       continue;
+    }
+    const ownItem = inSubtaskSection || inQuestionSection ? subtasks[subtasks.length - 1] : void 0;
+    const fieldMatch = ownItem && line.match(/^\s*\[(CHOICE|ASSIGNEE)\]\s*(\S+)\s*$/);
+    if (fieldMatch) {
+      const value = fieldMatch[2];
+      if (fieldMatch[1] === "CHOICE") ownItem.choice = value;
+      else if (value === "human" || value === "ki") ownItem.assignee = value;
+      continue;
+    }
+    if (ownItem) {
+      const comments = ownItem.comments ?? [];
+      if (readCommentLine(line, comments)) {
+        ownItem.comments = comments;
+        continue;
+      }
     }
     const reportMatch = line.match(/^\s*\[REPORT\]\s?(.*)$/);
     if (reportMatch && subtasks.length > 0) {
@@ -56040,7 +56073,7 @@ function serializeValue(key, value, lines, indent) {
     return;
   }
   if (typeof value === "string") {
-    const list = indent === 0 && (key === "attachments" || key === "links" || key === "sessions") && !value.endsWith("\n");
+    const list = indent === 0 && (key === "attachments" || key === "links" || key === "sessions" || key === "comments") && !value.endsWith("\n");
     if (list || value.includes("\n")) {
       lines.push(`${pad2}${key}: |`);
       const childPad = " ".repeat(indent + 2);
@@ -56685,7 +56718,7 @@ import { spawn, execSync } from "child_process";
 import { homedir } from "os";
 
 // src/lib/version.ts
-var KANDOWN_VERSION = "0.59.84";
+var KANDOWN_VERSION = "0.59.87";
 
 // src/cli/lib/updater.ts
 import { fileURLToPath } from "url";

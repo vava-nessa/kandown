@@ -498,7 +498,7 @@
     },
     {
       "path": "src/cli/lib/__tests__/ki-runner-t107.spec.ts",
-      "lines": 683,
+      "lines": 690,
       "title": "The script `kandown ki` (t107) with a stand-in for Claude Code",
       "summary": "Real board files, real git (worktrees in a temp folder); the Claude Code run is replaced by a function that moves the ticket, writes a session log and prints stream-json lines like the real program."
     },
@@ -510,7 +510,7 @@
     },
     {
       "path": "src/cli/lib/__tests__/mcp.spec.ts",
-      "lines": 452,
+      "lines": 483,
       "title": "MCP server integration tests",
       "summary": "Drives `handleJsonRpc` (the stdio MCP server's request handler) against real task files and a real jiti-loaded extension."
     },
@@ -656,6 +656,12 @@
       "lines": 130,
       "title": "`kandown list` integration tests",
       "summary": "Pins the behaviour that broke when cmdList rebuilt its rows by hand instead of going through `buildColumnsFromTasks`."
+    },
+    {
+      "path": "src/cli/lib/__tests__/test-board-t134.spec.ts",
+      "lines": 132,
+      "title": "Test board of a ticket's branch (t134)",
+      "summary": "A Kandown ticket gets a link that starts its worktree as a board with dummy tickets."
     },
     {
       "path": "src/cli/lib/__tests__/undo.spec.ts",
@@ -1436,7 +1442,7 @@
     },
     {
       "path": "src/cli/lib/ki/board.ts",
-      "lines": 177,
+      "lines": 175,
       "title": "Board (building block 7 of `kandown ki`, t107): the only place of the script that writes into a ticket",
       "summary": "Reads the tickets and writes what the script itself is responsible for: the assignee (\"KI\"/\"Human\"/\"Money\"), the session row with its note (numbers from the Claude Code log, t102) and the column, only in the script's own cases (table in…",
       "exports": "RunKey, Board"
@@ -1450,7 +1456,7 @@
     },
     {
       "path": "src/cli/lib/ki/control.ts",
-      "lines": 435,
+      "lines": 432,
       "title": "Steuerung (building block 1 of `kandown ki`, t107): starts the runs and turns their ends into states",
       "summary": "The only block that knows the others (picture t107-bausteine.png).",
       "exports": "RunInfo, RunnerStatus, StepResult, KiRunner"
@@ -1501,14 +1507,14 @@
     },
     {
       "path": "src/cli/lib/ki/progress.ts",
-      "lines": 197,
+      "lines": 202,
       "title": "Progress lines of a run (t128)",
       "summary": "Turns what the AI writes and does during a run of `kandown ki` into lines a person understands: its own messages (\"message\") and one line per tool (\"step\") with the description of the command or the name of the file instead of the bare…",
-      "exports": "ProgressLine, hideSecrets, describeTool, messageText, progressLine, ProgressFile, reportOfRun"
+      "exports": "ProgressLine, hideSecrets, describeTool, messageText, progressLine, ProgressFile"
     },
     {
       "path": "src/cli/lib/ki/run.ts",
-      "lines": 439,
+      "lines": 446,
       "title": "Lauf (building block 6 of `kandown ki`, t107): one run of Claude Code",
       "summary": "Starts or resumes the session of a ticket (`-p`, stream-json), with the board's MCP server pointed at this board and the permission mode of the script (Q.3).",
       "exports": "findClaudeBin, buildPrompt, parseLimitReset, isLimitText, writeMcpConfig, RunRegistry, PidFile, RunRequest, RunEvents, RunResult, startRun"
@@ -1556,6 +1562,31 @@
       "exports": "NOTES, pausedNote, vmBusyNote, VmEnd, OutcomeKind, Outcome, StateRule, STATES, endState, FALLBACK_PAUSE_MINUTES"
     },
     {
+      "path": "src/cli/lib/ki/test-board.ts",
+      "lines": 108,
+      "title": "Test board of a ticket's branch (t134)",
+      "summary": "Lets the user try a change to Kandown before it is merged, like \"Open in Xcode\" does for an app: the ticket's worktree is started as a board of its own, on this computer, next to the user's real board.",
+      "functions": [
+        {
+          "name": "isKandownCheckout: is the folder a checkout of Kandown itself",
+          "summary": null
+        },
+        {
+          "name": "testBoardFolder  : where a ticket's test board lives",
+          "summary": null
+        },
+        {
+          "name": "prepareTestBoard : stop the old one, copy the dummy tickets",
+          "summary": null
+        },
+        {
+          "name": "openTestBoard    : prepare, start and show in the browser",
+          "summary": null
+        }
+      ],
+      "exports": "isKandownCheckout, testBoardFolder, prepareTestBoard, openTestBoard"
+    },
+    {
       "path": "src/cli/lib/ki/types.ts",
       "lines": 93,
       "title": "Shared types of the script `kandown ki` (t107)",
@@ -1571,7 +1602,7 @@
     },
     {
       "path": "src/cli/lib/ki/workspace.ts",
-      "lines": 53,
+      "lines": 63,
       "title": "Link \"Open in Xcode\" in the ticket (t124)",
       "summary": "Which project files the open ticket can open, and opening one.",
       "functions": [
@@ -1625,7 +1656,7 @@
     },
     {
       "path": "src/cli/lib/mcp.ts",
-      "lines": 673,
+      "lines": 681,
       "title": "Stdio MCP server for Kandown",
       "summary": "Exposes Kandown task operations to MCP hosts (Claude Desktop, VSCode, etc.) via JSON-RPC 2.0 over stdin/stdout.",
       "functions": [
@@ -2270,8 +2301,21 @@
       "exports": "ArchiveView"
     },
     {
+      "path": "src/components/AssigneeSelect.tsx",
+      "lines": 33,
+      "title": "Assignee of a single DOD or question (t149)",
+      "summary": "Small select with Human, KI or nobody.",
+      "functions": [
+        {
+          "name": "AssigneeSelect: the select, quiet while nobody is chosen",
+          "summary": null
+        }
+      ],
+      "exports": "AssigneeSelect"
+    },
+    {
       "path": "src/components/AttachmentsSection.tsx",
-      "lines": 265,
+      "lines": 268,
       "title": "Attachments and links of the open task",
       "summary": "The section below the subtasks: attached files (`attachments/<name>`, click opens the file in a new tab) and web links (click opens the address).",
       "functions": [
@@ -2398,7 +2442,7 @@
     },
     {
       "path": "src/components/Column.tsx",
-      "lines": 418,
+      "lines": 429,
       "title": "Board column component",
       "summary": "Renders a single kanban column, accepts dropped cards, shows the filtered task count, and creates new tasks directly in the column.",
       "functions": [
@@ -2462,6 +2506,27 @@
       "exports": "CommandPalette"
     },
     {
+      "path": "src/components/CommentThread.tsx",
+      "lines": 185,
+      "title": "Comments with author and time, oldest first (t149)",
+      "summary": "Shows the comments of a DOD or of the task itself and a field for a new one.",
+      "functions": [
+        {
+          "name": "CommentText: markdown with the line breaks as typed",
+          "summary": null
+        },
+        {
+          "name": "CommentField: growing text field with a send button (also Cmd+Enter)",
+          "summary": null
+        },
+        {
+          "name": "CommentThread: the list and the field for a new comment",
+          "summary": null
+        }
+      ],
+      "exports": "CommentText, CommentThread"
+    },
+    {
       "path": "src/components/ConflictModal.tsx",
       "lines": 177,
       "title": "Conflict resolution modal",
@@ -2518,7 +2583,7 @@
     },
     {
       "path": "src/components/Drawer.tsx",
-      "lines": 632,
+      "lines": 630,
       "title": "Task drawer editor",
       "summary": "Full-height task detail editor for title, description, subtasks, report, save/close, autosave, and deletion.",
       "functions": [
@@ -2747,6 +2812,19 @@
       "exports": "PropertyPicker"
     },
     {
+      "path": "src/components/QuestionCard.tsx",
+      "lines": 180,
+      "title": "One question with its answer options (t149)",
+      "summary": "Card in the Questions section: the fixed question text, an explanation, attached files, the lettered options as a single choice, and \"Other\" with an own text in the same frame.",
+      "functions": [
+        {
+          "name": "QuestionCard: the card",
+          "summary": null
+        }
+      ],
+      "exports": "QuestionCard, QuestionFiles"
+    },
+    {
       "path": "src/components/SessionsSection.tsx",
       "lines": 221,
       "title": "Sessions of the open task (t102, t107)",
@@ -2819,7 +2897,7 @@
     },
     {
       "path": "src/components/SubtaskEditor.tsx",
-      "lines": 207,
+      "lines": 248,
       "title": "Subtask editor section",
       "summary": "Reusable checklist editor rendered below a task description in both the mobile drawer and desktop workspace.",
       "functions": [
@@ -2832,9 +2910,9 @@
     },
     {
       "path": "src/components/SubtaskItem.tsx",
-      "lines": 390,
+      "lines": 371,
       "title": "Subtask row editor",
-      "summary": "Editable row for one markdown checklist item inside the task drawer, with toggle, text edit, enter-to-add, empty-backspace removal, and an expandable panel for per-subtask description and report notes.",
+      "summary": "Editable row for one markdown checklist item inside the task drawer, with toggle, text edit, enter-to-add, empty-backspace removal, and its comments.",
       "functions": [
         {
           "name": "SubtaskItem",
@@ -2863,6 +2941,19 @@
         }
       ],
       "exports": "TaskAgentRunControls, AgentRunBadge"
+    },
+    {
+      "path": "src/components/TaskComments.tsx",
+      "lines": 63,
+      "title": "Comments of the task itself, with the report of older tasks above (t149)",
+      "summary": "Last section of the open task, used by the desktop window and the mobile drawer.",
+      "functions": [
+        {
+          "name": "TaskComments: report (only when there is one) and the comments",
+          "summary": null
+        }
+      ],
+      "exports": "TaskComments"
     },
     {
       "path": "src/components/TaskCounts.tsx",
@@ -2911,7 +3002,7 @@
     },
     {
       "path": "src/components/TaskWorkspace.tsx",
-      "lines": 1145,
+      "lines": 1143,
       "title": "Desktop opened-task workspace",
       "summary": "Replaces the desktop task modal with a split workspace: a grouped task navigator on the left and the existing task editor surface on the right, including the shared markdown-backed subtask editor, while mobile keeps using the original…",
       "functions": [
@@ -3971,13 +4062,13 @@
     },
     {
       "path": "src/components/useTaskAttachments.ts",
-      "lines": 178,
+      "lines": 201,
       "title": "Attachments of the open task: drop handling and list changes",
       "summary": "Files and browser links dropped anywhere on the open task are attached (src/lib/attachments.ts).",
       "functions": [
         {
           "name": "useTaskAttachments",
-          "summary": "props for the task container + the section"
+          "summary": "props for the task container, the section and the questions"
         }
       ],
       "exports": "useTaskAttachments"
@@ -4130,6 +4221,12 @@
       "summary": "The column color (column menu, config.board.columnColors) colors the column title and a bar on top of the column."
     },
     {
+      "path": "src/lib/__tests__/column-scroll-t145.spec.ts",
+      "lines": 119,
+      "title": "Columns keep their scroll position when a task opens (t145)",
+      "summary": "Board and open-task view build their own column lists."
+    },
+    {
       "path": "src/lib/__tests__/config.spec.ts",
       "lines": 161,
       "title": "Shared Kandown config normalization tests",
@@ -4274,10 +4371,16 @@
       "summary": "→ stands under \"Attachments and links\", a click sends only the repo key → is absent when the daemon names no project"
     },
     {
+      "path": "src/lib/__tests__/questions-comments-t149.spec.ts",
+      "lines": 344,
+      "title": "Questions as cards, comments on DODs and tasks, assignee per DOD (t149)",
+      "summary": "→ file format: choice, assignee, comments, follow-up numbers, byte for byte → question card: single choice, \"Other\" with its own text, clear, delete with a question back → comments: author Human, only the own newest one can be edited →…"
+    },
+    {
       "path": "src/lib/__tests__/questions-t101.spec.ts",
-      "lines": 216,
+      "lines": 193,
       "title": "Questions in a task (t101)",
-      "summary": "→ own section \"Questions\" above the DOD (R2 A), rows \"Q.1: …\" (R1 B) → in the file `## Questions` with `- [ ] Q.1: …` and `[DESC]` lines, before `## Subtasks` → check / uncheck, new ones unchecked; description only, no report (R3 A) →…"
+      "summary": "→ own section \"Questions\" above the DOD (R2 A), rows \"Q.1: …\" (R1 B) → in the file `## Questions` with `- [ ] Q.1: …` and `[DESC]` lines, before `## Subtasks` → answering, adding and clearing: questions-comments-t149.spec.ts → numbers:…"
     },
     {
       "path": "src/lib/__tests__/quick-add-parser.spec.ts",
@@ -4323,9 +4426,9 @@
     },
     {
       "path": "src/lib/__tests__/subtask-wrap-answer-t111.spec.ts",
-      "lines": 308,
+      "lines": 275,
       "title": "Subtasks, DODs and questions: wrapping names, answer field, no scrolling (t111)",
-      "summary": "→ the name of a subtask / DOD / question wraps instead of being cut off → a question has an \"Answer\" field below its description (file: `[ANSWER]` lines) → a subtask or DOD has no answer field → opening or closing a row keeps the task…"
+      "summary": "→ the name of a subtask / DOD / question wraps instead of being cut off → the answer to a question is stored in `[ANSWER]` lines (the card: questions-comments-t149.spec.ts) → opening or closing a row keeps the task window's scroll…"
     },
     {
       "path": "src/lib/__tests__/task-content-hash.spec.ts",
@@ -4757,11 +4860,69 @@
       "exports": "ChipStyle, CHIP_ICON_CHOICES, FAMILY_BASE, COLUMN_COLOR_BASE, MIN_STRENGTH, MAX_STRENGTH, categoryStyleKey, elementStyleKey, stepStrength, chipFill, categoryChipLook, elementChipLook, priorityChipFill"
     },
     {
+      "path": "src/lib/column-scroll.ts",
+      "lines": 35,
+      "title": "Remember how far each board column is scrolled",
+      "summary": "Opening a task replaces the board by the open-task view, whose left side builds the same columns again.",
+      "functions": [
+        {
+          "name": "rememberColumnScroll: store the position of one column",
+          "summary": null
+        },
+        {
+          "name": "recallColumnScroll: last known position, 0 when the column is unknown",
+          "summary": null
+        },
+        {
+          "name": "forgetColumnScrolls: drop everything (tests)",
+          "summary": null
+        }
+      ],
+      "exports": "rememberColumnScroll, recallColumnScroll, forgetColumnScrolls"
+    },
+    {
       "path": "src/lib/columnUtils.ts",
       "lines": 245,
       "title": "Shared column utilities",
       "summary": "Provides column color maps, color swatches, and tabler icon resolvers shared across Board and List views.",
       "exports": "columnIconsByName, getColumnIcon, COLUMN_BAR_MAP, COLOR_SWATCHES, COLUMN_LIGHT_BG, COLUMN_LIGHT_BORDER, COLUMN_DARK_BG, COLUMN_DARK_BORDER, getColumnColorStyles"
+    },
+    {
+      "path": "src/lib/comments.ts",
+      "lines": 88,
+      "title": "Comments on a task and on its DODs (t149)",
+      "summary": "Reads and writes comments with author and time, oldest first.",
+      "functions": [
+        {
+          "name": "commentLines: one comment as file lines (without indent)",
+          "summary": null
+        },
+        {
+          "name": "readCommentLine: adds a file line to a comment list, false when it is none",
+          "summary": null
+        },
+        {
+          "name": "parseComments / serializeComments: the `comments:` frontmatter field",
+          "summary": null
+        },
+        {
+          "name": "newComment: comment with the current time",
+          "summary": null
+        },
+        {
+          "name": "isEditable: true for the newest comment when it is by this author",
+          "summary": null
+        },
+        {
+          "name": "editLastComment: new text for the newest comment",
+          "summary": null
+        },
+        {
+          "name": "removeLastComment: the list without the newest comment",
+          "summary": null
+        }
+      ],
+      "exports": "COMMENT_HUMAN, COMMENT_KI, commentLines, readCommentLine, parseComments, serializeComments, newComment, isEditable, editLastComment, removeLastComment"
     },
     {
       "path": "src/lib/config.ts",
@@ -4791,6 +4952,19 @@
         }
       ],
       "exports": "normalizeKandownConfig, detailModeFromLegacyBaseRulesMode, resolveColumnRole, resolveColumnNameByRole, resolveColumnNamesByRole"
+    },
+    {
+      "path": "src/lib/confirm-remove.ts",
+      "lines": 18,
+      "title": "Question back before a DOD, question or comment is deleted (t149)",
+      "summary": "Small browser dialog with the start of the text, so a slip on the × does not take a DOD with all its comments away.",
+      "functions": [
+        {
+          "name": "confirmRemove: true when the user really wants to delete",
+          "summary": null
+        }
+      ],
+      "exports": "confirmRemove"
     },
     {
       "path": "src/lib/demoBackend.ts",
@@ -4956,7 +5130,7 @@
     },
     {
       "path": "src/lib/drawer-history.ts",
-      "lines": 118,
+      "lines": 119,
       "title": "Undo history for the open task window",
       "summary": "One undo/redo history for everything edited in an open task: title, description, subtasks (add, remove, text, checkbox), category, column (t98), report.",
       "functions": [
@@ -5749,7 +5923,7 @@
     },
     {
       "path": "src/lib/parser.ts",
-      "lines": 574,
+      "lines": 601,
       "title": "Markdown parser utilities",
       "summary": "Parses Kandown task markdown into typed structures, builds board columns from task frontmatter, extracts editable subtasks, reinjects them on save, and performs lightweight cached task-content search for the web UI.",
       "functions": [
@@ -5857,7 +6031,7 @@
     },
     {
       "path": "src/lib/project-link.ts",
-      "lines": 22,
+      "lines": 24,
       "title": "Project link of a ticket (t124)",
       "summary": "What the daemon tells the browser about a project file that the ticket can open, and which program the link names.",
       "functions": [
@@ -5884,6 +6058,43 @@
         }
       ],
       "exports": "PickerOption, filterPickerOptions, pickedValue"
+    },
+    {
+      "path": "src/lib/questions.ts",
+      "lines": 102,
+      "title": "Questions with answer options (t149)",
+      "summary": "Splits the stored text of a question into introduction, lettered options, attachments and notes, and decides what its answer is.",
+      "functions": [
+        {
+          "name": "parseQuestion: introduction, options, attachments, notes",
+          "summary": null
+        },
+        {
+          "name": "questionLabel: \"2\" or \"2.1\" for a follow-up question",
+          "summary": null
+        },
+        {
+          "name": "chosenOption: letter, \"other\" or undefined",
+          "summary": null
+        },
+        {
+          "name": "choose: sets or clears the choice",
+          "summary": null
+        },
+        {
+          "name": "answerText: the answer in words, for the KI",
+          "summary": null
+        },
+        {
+          "name": "withQuestionAttachment: names a further file in the question",
+          "summary": null
+        },
+        {
+          "name": "insertQuestion: adds a question, a follow-up right below its question",
+          "summary": null
+        }
+      ],
+      "exports": "OTHER, QuestionParts, parseQuestion, questionLabel, chosenOption, choose, answerText, withQuestionAttachment, insertQuestion"
     },
     {
       "path": "src/lib/quick-add-parser.ts",
@@ -6050,7 +6261,7 @@
     },
     {
       "path": "src/lib/store.ts",
-      "lines": 2532,
+      "lines": 2534,
       "title": "Kandown Zustand store",
       "summary": "Central state container for project handles, task-derived board data, config, filters, task drawer editing, content-search cache, recent projects, toast notifications, and watcher-driven browser/audio notifications.",
       "functions": [
@@ -6238,7 +6449,7 @@
     },
     {
       "path": "src/lib/store/helpers.ts",
-      "lines": 222,
+      "lines": 224,
       "title": "Zustand store — shared helpers & module-level state",
       "summary": "Pure/async helpers plus the module-level mutable state (toast counter, notification snapshots, watcher timers, in-flight bulk-mutation guard) that multiple store slices need to read or write."
     },
@@ -6281,20 +6492,16 @@
     },
     {
       "path": "src/lib/task-body-edit.ts",
-      "lines": 61,
+      "lines": 41,
       "title": "Task body edits for agents",
-      "summary": "Pure text operations the MCP server applies to a task body: appending a dated entry to the task's report and replacing exact text snippets.",
+      "summary": "Pure text operation the MCP server applies to a task body: replacing exact text snippets.",
       "functions": [
-        {
-          "name": "appendReportField: add a dated entry to the `report:` field",
-          "summary": null
-        },
         {
           "name": "applyTextEdits: replace exact snippets, each of which must occur once",
           "summary": null
         }
       ],
-      "exports": "appendReportField, applyTextEdits, TextEdit"
+      "exports": "applyTextEdits, TextEdit"
     },
     {
       "path": "src/lib/task-content-hash.ts",
@@ -6485,7 +6692,7 @@
     },
     {
       "path": "src/lib/text-filter.ts",
-      "lines": 109,
+      "lines": 111,
       "title": "Text filter of the filter row (t136)",
       "summary": "The \"Text\" pill of the filter row (CategoryFilterRow) finds tasks by a piece of text.",
       "functions": [
@@ -6599,7 +6806,7 @@
     },
     {
       "path": "src/lib/types.ts",
-      "lines": 713,
+      "lines": 734,
       "title": "Shared domain types",
       "summary": "Defines the board, task, config, filter, search, and appearance contracts shared by the Kandown web UI, CLI, TUI, and persistence adapters.",
       "exports": "Priority, OwnerType, Subtask, TaskProgress, BoardTask, Column, ParsedBoard, TaskFrontmatter, ParsedTask, MoveTaskResult, SearchMatchSection, SearchMatch, TaskContent, Density, ViewMode, ThemeMode, SkinId, FontId, NotificationSoundId, Filters, ColumnRole, ColumnAgentMeta, WorkflowSelectionConfig, TaskTrackingCadence, WorkOutputDetailMode, TuiConfig, AgentsConfig, AutopilotConfig, TaskFilenameMode, KandownConfig, DEFAULT_COLUMNS, DEFAULT_WORK_OUTPUT, DEFAULT_COLUMN_META, DEFAULT_CONFIG, PermissionMode, PERMISSION_MODES, PermissionSupport, DetectedHarness, SessionIndexEntryPayload, AgentSessionPayload"

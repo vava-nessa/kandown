@@ -2,8 +2,7 @@
  * @file Subtasks, DODs and questions: wrapping names, answer field, no scrolling (t111)
  * @description
  *  → the name of a subtask / DOD / question wraps instead of being cut off
- *  → a question has an "Answer" field below its description (file: `[ANSWER]` lines)
- *  → a subtask or DOD has no answer field
+ *  → the answer to a question is stored in `[ANSWER]` lines (the card: questions-comments-t149.spec.ts)
  *  → opening or closing a row keeps the task window's scroll position, until the user scrolls
  *  → Q.2 B: while scrolling with wheel/trackpad, hovering opens nothing until the mouse moves
  *  → Q.3 A: the rename field has several lines and grows; Enter keeps the name
@@ -119,8 +118,8 @@ const openRow = (name: string) => {
 describe('wrapping names (t111)', () => {
   it('question and subtask names wrap instead of being cut off', () => {
     renderEditors();
-    for (const name of ['questions', 'subtasks']) {
-      const label = section(name).querySelector('[data-subtask-name]')!;
+    for (const [name, selector] of [['questions', '[data-question-text]'], ['subtasks', '[data-subtask-name]']] as const) {
+      const label = section(name).querySelector(selector)!;
       expect(label.textContent).toBe(LONG);
       expect(label.className).not.toContain('truncate');
       expect(label.className).toContain('whitespace-normal');
@@ -129,38 +128,6 @@ describe('wrapping names (t111)', () => {
       expect(label.parentElement!.className).toContain('items-start');
       expect(label.parentElement!.className).not.toContain('items-center');
     }
-  });
-});
-
-describe('answer field (t111)', () => {
-  it('an open question shows "Answer" below the description, with the stored answer', () => {
-    renderEditors();
-    const row = openRow('questions');
-    const answer = row.querySelector('[data-question-answer]')!;
-    expect(answer.textContent).toContain('Answer');
-    expect((answer.querySelector('[data-editor-stub]') as HTMLTextAreaElement).value).toBe('B');
-    const editors = Array.from(row.querySelectorAll('[data-editor-stub]')) as HTMLTextAreaElement[];
-    expect(editors.map(e => e.value)).toEqual(['A: eins', 'B']);
-  });
-
-  it('typing into the answer changes only the answer', () => {
-    renderEditors();
-    const row = openRow('questions');
-    const field = row.querySelector('[data-question-answer] [data-editor-stub]') as HTMLTextAreaElement;
-    act(() => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
-      setter.call(field, 'C, neu');
-      field.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    expect(current[0]).toEqual({ ...START[0], answer: 'C, neu' });
-    expect(current[1]).toEqual(START[1]);
-  });
-
-  it('a subtask / DOD has no answer field', () => {
-    renderEditors();
-    const row = openRow('subtasks');
-    expect(row.querySelector('[data-question-answer]')).toBeNull();
-    expect(row.textContent).not.toContain('Answer');
   });
 });
 
@@ -173,7 +140,7 @@ describe('no scrolling when a row opens or closes (t111)', () => {
     Object.defineProperty(scroller, 'scrollHeight', { value: 2000, configurable: true });
     Object.defineProperty(scroller, 'clientHeight', { value: 500, configurable: true });
     scroller.scrollTop = 100;
-    openRow('questions');
+    openRow('subtasks');
     scroller.scrollTop = 160;
     scroller.dispatchEvent(new Event('scroll'));
     expect(scroller.scrollTop).toBe(100);

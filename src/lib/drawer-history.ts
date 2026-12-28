@@ -53,7 +53,8 @@ interface Difference {
  */
 function firstDifference(a: unknown, b: unknown, path: string): Difference | null {
   if (Object.is(a, b)) return null;
-  if (typeof a === 'string' && typeof b === 'string') return { path, text: true };
+  // 📖 Comments of the task are one string, but each sent, changed or deleted comment is its own step.
+  if (typeof a === 'string' && typeof b === 'string') return { path, text: path !== 'frontmatter.comments' };
   if (Array.isArray(a) && Array.isArray(b)) {
     if (a.length !== b.length) return { path, text: false };
     for (let i = 0; i < a.length; i++) {

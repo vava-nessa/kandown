@@ -87,7 +87,7 @@ describe('tasks finished before the field existed', () => {
     later();
     vi.spyOn(process.stdout, 'write').mockReturnValue(true);
     handleJsonRpc(kandownDir, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'add_report', arguments: { id: 't1', report: 'Nachtrag' } } });
-    expect(fm('t1').report).toContain('Nachtrag');
+    expect(fm('t1').comments).toContain('Nachtrag');
     expect(fm('t1').updated).toBe('2026-12-23T10:01:00Z');
     expect(fm('t1').done_at).toBe('2026-12-01T10:00:00Z');
     expect(ids('Done')).toEqual(['t3', 't2', 't1']);
