@@ -72,7 +72,7 @@ import { dragGroup } from '../lib/multi-select';
 import { createDragGhost } from '../lib/drag-ghost';
 import { useExtensionRuntime } from './ExtensionRuntimeProvider';
 import { formatDependencyChip } from '../lib/dependency-chip-format';
-import { CountBars, EurBadge } from './TaskCounts';
+import { CountBars, EurBar } from './TaskCounts';
 import { CardContextMenu } from './CardContextMenu';
 import { useMinimizedTasks } from '../lib/minimized-tasks';
 
@@ -561,8 +561,8 @@ export function Card({ task, searchMatches = [], density, onDragStart, onDragEnd
 
       <MetadataBlock frontmatter={task.frontmatter} hidden={showMetadata} />
 
-      {/* 📖 t126: used € / limit, the last line of the card, on the right. */}
-      <EurBadge frontmatter={task.frontmatter} className={`block text-right ${isCompact ? 'mt-1' : 'mt-2.5 -mb-1'}`} />
+      {/* 📖 t126, t151: cost bar with used € / limit, the last line of the card. */}
+      <EurBar taskId={task.id} frontmatter={task.frontmatter} view="card" className={`${isCompact ? 'mt-1' : 'mt-2.5 -mb-1'}`} />
 
       {/* 📖 Task id badge (vava review): a small dedicated box glued to the
           card's top-right corner. Digits only, quiet by design so the hover
