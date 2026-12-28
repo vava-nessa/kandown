@@ -46,6 +46,7 @@
  */
 
 import { registerDemoApi } from './filesystem';
+import { configPayloadError, taskContentError } from './api-validation';
 import { DependencyGateError, resolveDependencyStatus, resolveTransition } from './dependencies';
 import { buildColumnsFromTasks, parseTaskFile } from './parser';
 import { serializeTaskFile } from './serializer';
@@ -163,11 +164,14 @@ export async function demoApi(path: string, options?: RequestInit): Promise<Resp
     if (method === 'GET') return text(store.config);
     if (method === 'PUT') {
       const body = await readBody(options);
+      let parsed: unknown;
       try {
-        JSON.parse(body);
+        parsed = JSON.parse(body);
       } catch (e) {
         return json({ error: `Invalid JSON: ${(e as Error).message}` }, 400);
       }
+      const invalid = configPayloadError(parsed);
+      if (invalid) return json({ error: invalid }, 400);
       store.config = body;
       return json({ ok: true });
     }
@@ -329,6 +333,8 @@ export async function demoApi(path: string, options?: RequestInit): Promise<Resp
       }
       if (method === 'PUT') {
         const body = await readBody(options);
+        const invalid = taskContentError(body);
+        if (invalid) return json({ error: invalid }, 400);
         // 📖 The daemon answers 409 when an `X-Kandown-Base-Hash` header no
         // longer matches the file on disk (optimistic concurrency). The demo
         // is a single in-memory writer with no harness processes editing

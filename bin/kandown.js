@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.58.0";
+    KANDOWN_VERSION = "0.59.0";
   }
 });
 
@@ -7044,12 +7044,38 @@ import { join as join34 } from "path";
 init_board_reader();
 init_task_filename();
 init_parser();
-init_config2();
 import { createServer } from "http";
 import { existsSync as existsSync25, readFileSync as readFileSync24, copyFileSync as copyFileSync3, unlinkSync as unlinkSync8, mkdirSync as mkdirSync13, statSync as statSync8 } from "fs";
 import { basename as basename11, join as join33 } from "path";
 import { execFile as execFile2, spawn as spawn9 } from "child_process";
 import { promisify as promisify2 } from "util";
+
+// src/lib/api-validation.ts
+function isPlainObject(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function configPayloadError(value) {
+  if (!isPlainObject(value)) return "Config must be a JSON object.";
+  if (!isPlainObject(value.board)) return 'Config must contain a "board" object.';
+  const { columns } = value.board;
+  if (!Array.isArray(columns)) return 'Config "board.columns" must be an array.';
+  if (!columns.every((column) => typeof column === "string" && column.trim() !== "")) {
+    return 'Config "board.columns" must only contain non-empty strings.';
+  }
+  return null;
+}
+function taskContentError(content) {
+  if (!content.trim()) return "Task content is empty.";
+  const lines = content.split("\n");
+  if (lines[0]?.trim() !== "---") return 'Task content must start with a "---" frontmatter block.';
+  const end = lines.findIndex((line, index) => index > 0 && line.trim() === "---");
+  if (end === -1) return 'Task frontmatter is not closed by a "---" line.';
+  if (!lines.slice(1, end).some((line) => line.trim() !== "")) return "Task frontmatter is empty.";
+  return null;
+}
+
+// src/cli/lib/server.ts
+init_config2();
 
 // src/cli/lib/agent/detect.ts
 import { execFileSync as execFileSync3 } from "child_process";
@@ -12330,16 +12356,36 @@ function writeText(res, status, text) {
   });
   res.end(text);
 }
-function readRequestBody(req) {
-  return new Promise((resolveBody, rejectBody) => {
-    let body = "";
-    req.setEncoding("utf8");
+var MAX_REQUEST_BODY_BYTES = 10 * 1024 * 1024;
+var requestBodies = /* @__PURE__ */ new WeakMap();
+function bufferRequestBody(req) {
+  return new Promise((resolveRead) => {
+    const chunks = [];
+    let size = 0;
+    let tooLarge = false;
+    const reject = () => {
+      tooLarge = true;
+      chunks.length = 0;
+      resolveRead("too-large");
+    };
     req.on("data", (chunk) => {
-      body += chunk;
+      if (tooLarge) return;
+      size += chunk.length;
+      if (size > MAX_REQUEST_BODY_BYTES) return reject();
+      chunks.push(chunk);
     });
-    req.on("end", () => resolveBody(body));
-    req.on("error", rejectBody);
+    req.on("end", () => {
+      if (tooLarge) return;
+      requestBodies.set(req, Buffer.concat(chunks).toString("utf8"));
+      resolveRead("ok");
+    });
+    req.on("error", () => resolveRead("aborted"));
+    req.on("close", () => resolveRead("aborted"));
+    if (Number(req.headers["content-length"]) > MAX_REQUEST_BODY_BYTES) reject();
   });
+}
+async function readRequestBody(req) {
+  return requestBodies.get(req) ?? "";
 }
 function syncProjectKandownHtml(kandownDir) {
   try {
@@ -12410,6 +12456,13 @@ async function handleApi(req, res, url, kandownDir) {
     });
   }
   if (!authenticateHttp(req, url, res)) return;
+  if (method !== "GET" && method !== "HEAD") {
+    const read = await bufferRequestBody(req);
+    if (read === "aborted") return;
+    if (read === "too-large") {
+      return writeJson(res, 413, { error: `Request body exceeds the ${MAX_REQUEST_BODY_BYTES} byte limit.` });
+    }
+  }
   if (path === "/api/version" && method === "GET") {
     return writeJson(res, 200, {
       version: getCurrentVersion()
@@ -12521,18 +12574,15 @@ async function handleApi(req, res, url, kandownDir) {
       return writeText(res, 200, text);
     }
     if (method === "PUT") {
-      let body = "";
-      req.on("data", (chunk) => {
-        body += chunk;
-      });
-      req.on("end", () => {
+      try {
         const tasksDir = getTasksDir(kandownDir);
         if (!existsSync25(tasksDir)) mkdirSync13(tasksDir, { recursive: true });
-        atomicWriteFileSync(join33(tasksDir, "board.md"), body);
+        atomicWriteFileSync(join33(tasksDir, "board.md"), await readRequestBody(req));
         broadcastSseEvent({ type: "board" });
-        writeJson(res, 200, { ok: true });
-      });
-      return;
+        return writeJson(res, 200, { ok: true });
+      } catch (error) {
+        return writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) });
+      }
     }
   }
   if (path === "/api/config") {
@@ -12540,25 +12590,20 @@ async function handleApi(req, res, url, kandownDir) {
       return writeJson(res, 200, loadConfig(kandownDir));
     }
     if (method === "PUT") {
-      let body = "";
-      req.on("data", (chunk) => {
-        body += chunk;
-      });
-      req.on("end", () => {
-        try {
-          const parsed = JSON.parse(body);
-          saveConfig(kandownDir, parsed);
-          if (extensionHostDir === kandownDir) {
-            extensionHost = null;
-            extensionHostDir = null;
-          }
-          broadcastSseEvent({ type: "config" });
-          writeJson(res, 200, { ok: true });
-        } catch (error) {
-          writeJson(res, 400, { error: error instanceof Error ? error.message : String(error) });
+      try {
+        const parsed = JSON.parse(await readRequestBody(req));
+        const invalid = configPayloadError(parsed);
+        if (invalid) return writeJson(res, 400, { error: invalid });
+        saveConfig(kandownDir, parsed);
+        if (extensionHostDir === kandownDir) {
+          extensionHost = null;
+          extensionHostDir = null;
         }
-      });
-      return;
+        broadcastSseEvent({ type: "config" });
+        return writeJson(res, 200, { ok: true });
+      } catch (error) {
+        return writeJson(res, 400, { error: error instanceof Error ? error.message : String(error) });
+      }
     }
   }
   if (path === "/api/instructions") {
@@ -12817,6 +12862,9 @@ ${message}`;
         harnessId: session.harnessId,
         title: titleOverride ?? indexEntryForPrompt(message ?? compiled.markdown),
         ...taskId ? { taskId } : {},
+        // 📖 t337 round 5: keep the user's opening prompt (capped) so a
+        // harness that dies before registering never eats the typed text.
+        ...message ? { promptPreview: message.slice(0, 400) } : {},
         createdAt: now,
         updatedAt: now
       };
@@ -13254,8 +13302,10 @@ ${body.message}` : body.message;
     }
     if (method === "PUT") {
       try {
-        if (!existsSync25(tasksDir)) mkdirSync13(tasksDir, { recursive: true });
         const body = await readRequestBody(req);
+        const invalid = taskContentError(body);
+        if (invalid) return writeJson(res, 400, { error: invalid });
+        if (!existsSync25(tasksDir)) mkdirSync13(tasksDir, { recursive: true });
         const rawBaseHash = req.headers["x-kandown-base-hash"];
         const baseHash = Array.isArray(rawBaseHash) ? rawBaseHash[0] : rawBaseHash;
         if (typeof baseHash === "string" && baseHash.trim()) {
