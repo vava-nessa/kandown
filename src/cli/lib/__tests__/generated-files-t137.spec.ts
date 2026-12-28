@@ -183,7 +183,7 @@ describe('release on the main branch', () => {
 describe('kandown ki', () => {
   const task = (status: string) => ({ id: 't5', status, archived: false, elements: [] }) as unknown as KiTask;
   function folders(): Folders {
-    const settings = { worktreeRoot: join(root, 'ki'), repos: [{ key: 'k', path: repo, mainBranch: 'main', elements: '*' }], claudeProjectsDir: join(root, 'claude') } as unknown as KiSettings;
+    const settings = { worktreeRoot: join(root, 'ki'), stateDir: join(root, 'state'), repos: [{ key: 'k', path: repo, mainBranch: 'main', elements: '*' }], claudeProjectsDir: join(root, 'claude') } as unknown as KiSettings;
     return new Folders(repo, settings, {
       git: (args, cwd) => sh('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], cwd),
       log: () => {},

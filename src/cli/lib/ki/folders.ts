@@ -14,8 +14,8 @@
  * @exports Folders
  */
 
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join, sep } from 'node:path';
 import { BACKUP_PATHS, reposForElements, type KiRepo, type KiSettings } from './settings.js';
 import { claudeProjectKey, type KiDeps, type KiFolder, type KiTask } from './types.js';
 
@@ -25,7 +25,7 @@ export class Folders {
   constructor(
     readonly projectRoot: string,
     readonly settings: KiSettings,
-    readonly deps: Pick<KiDeps, 'git' | 'log' | 'now'>,
+    readonly deps: Pick<KiDeps, 'git' | 'log'>,
   ) {}
 
   worktreePath(repo: KiRepo, id: string): string {
@@ -104,7 +104,7 @@ export class Folders {
       const path = this.worktreePath(repo, task.id);
       if (existsSync(path) && !this.isWorktree(path)) {
         // 📖 t123: half deleted after Done, then the ticket came back (t129, 23.12.2026). Set aside, not deleted: nobody can ask git what is in it.
-        const rest = `${path}-rest-${this.deps.now().getTime()}`;
+        const rest = `${path}-rest-${Date.now()}`;
         renameSync(path, rest);
         this.deps.log(`${task.id}: Ordner ${path} war nur noch ein Rest ohne Git, verschoben nach ${rest}`);
         this.deps.git(['worktree', 'prune'], repo.path);
@@ -214,15 +214,31 @@ export class Folders {
   }
 
   /**
+   * t123: the script was started from this ticket folder (28.12.2026: kandown-t152).
+   * 📖 Every run starts the VM's go-between from the same program file; with the
+   * folder gone, no run gets the VM any more.
+   */
+  private holdsScript(path: string): boolean {
+    try {
+      return realpathSync(process.argv[1]).startsWith(realpathSync(path) + sep);
+    } catch {
+      // 📖 The file is already gone (half deleted folder): the path as it was given still tells.
+      return (process.argv[1] ?? '').startsWith(path + sep);
+    }
+  }
+
+  /**
    * Files that would be lost with the folder. 📖 The main branch's .gitignore
    * decides what is junk (.DS_Store, xcuserdata, log.txt): an old ticket
    * branch may not have one yet, and then git calls all of that a change.
+   * .vm-austausch only hands photos from the VM to the Mac; what is to stay is
+   * attached to the ticket (Q.1).
    */
   private uncommitted(repo: KiRepo, path: string): string[] {
     const ignore = this.deps.git(['show', `${repo.mainBranch}:.gitignore`], repo.path);
     const file = join(this.settings.stateDir, `ignoriert-${repo.key}`);
     mkdirSync(this.settings.stateDir, { recursive: true });
-    writeFileSync(file, `${ignore.status === 0 ? ignore.stdout : ''}\n.DS_Store\n`);
+    writeFileSync(file, `${ignore.status === 0 ? ignore.stdout : ''}\n.DS_Store\n.vm-austausch/\n`);
     const status = this.deps.git(['-c', `core.excludesFile=${file}`, 'status', '--porcelain', '--untracked-files=all'], path);
     // 📖 Fail closed: without an answer from git nothing is deleted.
     if (status.status !== 0) return ['(git status antwortet nicht)'];
@@ -266,6 +282,10 @@ export class Folders {
           continue;
         }
         if (folder) {
+          if (this.holdsScript(path)) {
+            this.logOnce(`${task.id}: Ordner ${path} bleibt, das Skript läuft gerade aus diesem Ordner (nach einem Neustart aus dem Hauptordner wird er gelöscht)`);
+            continue;
+          }
           if (this.isWorktree(path)) this.dropGenerated(path);
           const lost = finished && this.isWorktree(path) ? this.uncommitted(repo, path) : [];
           if (lost.length) {

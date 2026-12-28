@@ -130,6 +130,8 @@ describe('folder and branch of a finished ticket', () => {
     git(['commit', '-q', '-m', 'ignore'], board);
     writeFileSync(join(folder('t1'), '.DS_Store'), 'x');
     writeFileSync(join(folder('t1'), 'log.txt'), 'x');
+    mkdirSync(join(folder('t1'), '.vm-austausch'));
+    writeFileSync(join(folder('t1'), '.vm-austausch', 'foto.jpg'), 'x');
     mkdirSync(join(folder('t1'), 'App', 'xcuserdata'), { recursive: true });
     writeFileSync(join(folder('t1'), 'App', 'xcuserdata', 'a'), 'x');
     writeTask('t1', 'Done');
@@ -166,6 +168,26 @@ describe('folder and branch of a finished ticket', () => {
       moveTaskToColumnDetailed(kandownDir, 't1', 'Review');
     }).step()).toBe('review');
     expect(readdirSync(join(root, 'ki')).some(name => name.startsWith('app-t1-rest-'))).toBe(true);
+  });
+
+  it('the folder the script itself runs from stays; it goes once the script runs from elsewhere', async () => {
+    worktree('t1', true);
+    writeTask('t1', 'Done');
+    const before = process.argv[1];
+    try {
+      process.argv[1] = join(folder('t1'), 't1.txt');
+      const r = runner();
+      await r.step();
+      await r.step();
+      expect(existsSync(join(folder('t1'), 't1.txt')) && hasBranch('t1')).toBe(true);
+      expect(logs.filter(l => l.includes('das Skript läuft gerade aus diesem Ordner'))).toHaveLength(1);
+      // Half deleted by an older version: the program file is gone already.
+      process.argv[1] = join(folder('t1'), 'bin', 'weg.js');
+      await runner().step();
+      expect(existsSync(folder('t1'))).toBe(true);
+    } finally { process.argv[1] = before; }
+    await runner().step();
+    expect(existsSync(folder('t1'))).toBe(false);
   });
 
   it('real changes keep folder and branch; the message names the file and comes once', async () => {
