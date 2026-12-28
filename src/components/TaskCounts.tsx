@@ -86,13 +86,15 @@ function CountBar({ kind, label, count, className }: { kind: 'dods' | 'questions
   const done = count?.done ?? 0;
   const total = count?.total ?? 0;
   const color = total > 0 && done === total ? '#22c55e' : kind === 'dods' ? '#737078' : '#3b82f6';
+  // 📖 t154: the part still waiting for an answer is faintly red, so open questions differ from none at a glance.
+  const track = kind === 'questions' && done < total ? 'bg-red-500/30 dark:bg-red-400/30' : 'bg-black/[0.06] dark:bg-white/[0.1]';
   return (
     <div data-count-bar={kind} data-count-empty={total === 0 || undefined} className="contents">
       {total === 0 ? (
         // 📖 None of the kind: the bar is only hinted at.
         <div className={`${className} rounded-full border border-dashed border-black/20 dark:border-white/25`} />
       ) : (
-        <div className={`${className} overflow-hidden rounded-full bg-black/[0.06] dark:bg-white/[0.1]`}>
+        <div className={`${className} overflow-hidden rounded-full ${track}`}>
           <div
             data-count-fill
             className="h-full rounded-full transition-[width] duration-300 ease-out"
