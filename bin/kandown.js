@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.86";
+    KANDOWN_VERSION = "0.59.87";
   }
 });
 
@@ -220,10 +220,10 @@ async function checkForUpdate(argv = process.argv) {
   const current = getCurrentVersion();
   if (!current) return;
   const lockFile = join(CACHE_DIR, ".update.lock");
-  const now = Date.now();
+  const now2 = Date.now();
   try {
     if (existsSync(lockFile)) {
-      const lockAge = now - statSync(lockFile).mtimeMs;
+      const lockAge = now2 - statSync(lockFile).mtimeMs;
       if (lockAge < 6e4) return;
       unlinkSync(lockFile);
     }
@@ -258,7 +258,7 @@ async function checkForUpdate(argv = process.argv) {
   try {
     if (!existsSync(CACHE_DIR)) mkdirSync(CACHE_DIR, { recursive: true });
     writeFileSync(lockFile, `${process.pid}
-${now}`, "utf8");
+${now2}`, "utf8");
   } catch {
   }
   console.log(`\x1B[32mInstalling kandown@${latest} globally\u2026\x1B[0m`);
@@ -1443,6 +1443,106 @@ var init_rank = __esm({
   }
 });
 
+// src/lib/comments.ts
+function commentLines(comment) {
+  const [first = "", ...rest] = comment.text.replace(/\r\n?/g, "\n").split("\n");
+  const edited = comment.edited ? ` edited=${comment.edited}` : "";
+  return [`[COMMENT ${comment.author} ${comment.at}${edited}] ${first}`, ...rest.map((line) => `[COMMENT] ${line}`)];
+}
+function readCommentLine(line, comments) {
+  const match = line.match(COMMENT_LINE);
+  if (!match) return false;
+  const [, author, at, edited, text = ""] = match;
+  if (author && at) {
+    comments.push({ author, at, ...edited ? { edited } : {}, text });
+    return true;
+  }
+  const last = comments[comments.length - 1];
+  if (!last) return false;
+  last.text += `
+${text}`;
+  return true;
+}
+function parseComments(value) {
+  const comments = [];
+  if (typeof value !== "string") return comments;
+  for (const line of value.split("\n")) readCommentLine(line, comments);
+  return comments;
+}
+function serializeComments(comments) {
+  return comments.flatMap(commentLines).join("\n");
+}
+function newComment(author, text, date = /* @__PURE__ */ new Date()) {
+  return { author, at: now(date), text: text.replace(/\r\n?/g, "\n").trim() };
+}
+var COMMENT_KI, COMMENT_LINE, now;
+var init_comments = __esm({
+  "src/lib/comments.ts"() {
+    "use strict";
+    COMMENT_KI = "KI";
+    COMMENT_LINE = /^\s*\[COMMENT(?: ([^\]\s]+) ([^\]\s]+?)(?: edited=([^\]\s]+))?)?\]\s?(.*)$/;
+    now = (date) => date.toISOString().replace(/\.\d{3}Z$/, "Z");
+  }
+});
+
+// src/lib/questions.ts
+function parseQuestion(description, known = []) {
+  const intro = [];
+  const notes = [];
+  const options = [];
+  const attachments = [];
+  for (const line of (description ?? "").split("\n")) {
+    const attached = line.match(/^Attachment: (.+)$/);
+    if (attached) {
+      const value = attached[1].trim();
+      attachments.push(...known.includes(value) ? [value] : value.split(", ").map((name) => name.trim()).filter(Boolean));
+      continue;
+    }
+    const option = line.match(/^([A-Z]): (.*)$/);
+    if (option && option[1] === String.fromCharCode(65 + options.length) && notes.length === 0) {
+      options.push({ letter: option[1], text: option[2] });
+      continue;
+    }
+    if (notes.length > 0 || /^KI: /.test(line)) notes.push(line);
+    else if (options.length > 0) options[options.length - 1].text += `
+${line}`;
+    else intro.push(line);
+  }
+  for (const option of options) option.text = option.text.trim();
+  return { intro: intro.join("\n").trim(), options, attachments: [...new Set(attachments)], notes: notes.join("\n").trim() };
+}
+function questionLabel(item) {
+  return item.followUp ? `${item.question}.${item.followUp}` : String(item.question);
+}
+function chosenOption(item) {
+  return item.choice ?? (item.done && item.answer?.trim() ? OTHER : void 0);
+}
+function answerText(item) {
+  const choice = chosenOption(item);
+  if (!choice || choice === OTHER) return item.answer?.trim() ? item.answer : choice ? "Other (no text)" : void 0;
+  const option = parseQuestion(item.description).options.find((entry) => entry.letter === choice);
+  return option ? `${choice}: ${option.text}` : choice;
+}
+function insertQuestion(items, question, parent) {
+  const numbers = items.map((item) => item.question).filter((n2) => typeof n2 === "number");
+  if (parent === void 0) {
+    const added2 = { ...question, question: Math.max(0, ...numbers) + 1 };
+    return { items: [...items, added2], added: added2 };
+  }
+  const family = items.map((item, index) => item.question === parent ? index : -1).filter((index) => index >= 0);
+  const followUp = Math.max(0, ...family.map((index) => items[index].followUp ?? 0)) + 1;
+  const at = family[family.length - 1] + 1;
+  const added = { ...question, question: parent, followUp };
+  return { items: [...items.slice(0, at), added, ...items.slice(at)], added };
+}
+var OTHER;
+var init_questions = __esm({
+  "src/lib/questions.ts"() {
+    "use strict";
+    OTHER = "other";
+  }
+});
+
 // src/lib/parser.ts
 function parseSimpleYaml(yaml) {
   if (!yaml || typeof yaml !== "string") return {};
@@ -1592,7 +1692,7 @@ function taskToBoardTask(task, defaultStatus = "Backlog") {
   const { subtasks } = extractSubtasks(body);
   const status = normalizeStatus(frontmatter.status, defaultStatus);
   const tags = Array.isArray(frontmatter.tags) ? frontmatter.tags.filter((tag) => typeof tag === "string" && tag.trim().length > 0) : [];
-  const { id: _id, title: _title, status: _status, order: _order, rank: _rank, created: _created, updated: _updated, done_at: _doneAt, archived: _archived, report: _report, category: _category, element: _element, attachments: _attachments, links: _links, ...metadata } = frontmatter;
+  const { id: _id, title: _title, status: _status, order: _order, rank: _rank, created: _created, updated: _updated, done_at: _doneAt, archived: _archived, report: _report, comments: _comments, category: _category, element: _element, attachments: _attachments, links: _links, ...metadata } = frontmatter;
   return {
     id: frontmatter.id || "",
     title: frontmatter.title || frontmatter.id || "Untitled task",
@@ -1690,9 +1790,10 @@ function extractSubtasks(body) {
     }
     if (m && inQuestionSection) {
       const raw = m[2]?.trim() ?? "";
-      const numbered = raw.match(/^Q\.(\d+):?\s*(.*)$/i);
+      const numbered = raw.match(/^Q\.(\d+)(?:\.(\d+))?:?\s*(.*)$/i);
       const question = numbered ? Number(numbered[1]) : nextQuestionNumber(subtasks);
-      subtasks.push({ done: (m[1]?.toLowerCase() ?? "") === "x", text: numbered ? (numbered[2] ?? "").trim() : raw, question });
+      const followUp = numbered?.[2] ? { followUp: Number(numbered[2]) } : {};
+      subtasks.push({ done: (m[1]?.toLowerCase() ?? "") === "x", text: numbered ? (numbered[3] ?? "").trim() : raw, question, ...followUp });
       continue;
     }
     const descMatch = line.match(/^\s*\[DESC\]\s?(.*)$/);
@@ -1710,6 +1811,21 @@ ${nextLine}`;
       subtask.answer = subtask.answer === void 0 ? nextLine : `${subtask.answer}
 ${nextLine}`;
       continue;
+    }
+    const ownItem = inSubtaskSection || inQuestionSection ? subtasks[subtasks.length - 1] : void 0;
+    const fieldMatch = ownItem && line.match(/^\s*\[(CHOICE|ASSIGNEE)\]\s*(\S+)\s*$/);
+    if (fieldMatch) {
+      const value = fieldMatch[2];
+      if (fieldMatch[1] === "CHOICE") ownItem.choice = value;
+      else if (value === "human" || value === "ki") ownItem.assignee = value;
+      continue;
+    }
+    if (ownItem) {
+      const comments = ownItem.comments ?? [];
+      if (readCommentLine(line, comments)) {
+        ownItem.comments = comments;
+        continue;
+      }
     }
     const reportMatch = line.match(/^\s*\[REPORT\]\s?(.*)$/);
     if (reportMatch && subtasks.length > 0) {
@@ -1747,17 +1863,24 @@ function injectSubtasks(body, subtasks) {
     return value.replace(/\r\n?/g, "\n").split("\n").map((line) => `  [${marker}] ${line}`);
   };
   const isQuestion2 = (item) => typeof item.question === "number";
+  const fieldLine = (marker, value) => value ? [`  [${marker}] ${value}`] : [];
+  const comments = (item) => (item.comments ?? []).flatMap(commentLines).map((line) => `  ${line}`);
   const subtaskLines = safeSubtasks.filter((item) => !isQuestion2(item)).flatMap((subtask) => [
     `- [${subtask.done ? "x" : " "}] ${(subtask.text ?? "").replace(/\r?\n/g, " ")}`,
+    ...fieldLine("ASSIGNEE", subtask.assignee),
     ...detailLines("DESC", subtask.description),
-    ...detailLines("REPORT", subtask.report)
+    ...detailLines("REPORT", subtask.report),
+    ...comments(subtask)
   ]);
   const questions = safeSubtasks.filter(isQuestion2);
   const questionLines = questions.flatMap((question) => [
-    `- [${question.done ? "x" : " "}] Q.${question.question}: ${(question.text ?? "").replace(/\r?\n/g, " ")}`,
+    `- [${question.done ? "x" : " "}] Q.${questionLabel(question)}: ${(question.text ?? "").replace(/\r?\n/g, " ")}`,
+    ...fieldLine("ASSIGNEE", question.assignee),
     ...detailLines("DESC", question.description),
+    ...fieldLine("CHOICE", question.choice),
     ...detailLines("ANSWER", question.answer),
-    ...detailLines("REPORT", question.report)
+    ...detailLines("REPORT", question.report),
+    ...comments(question)
   ]);
   const hasQuestionSection = safeBody.split("\n").some((line) => QUESTION_HEADING.test(line));
   const withQuestions = questions.length > 0 || hasQuestionSection ? injectSection(safeBody, QUESTION_HEADING, "## Questions", questionLines, SUBTASK_HEADING) : safeBody;
@@ -1799,7 +1922,7 @@ ${subtaskLines.join("\n")}
   while (sectionEndIdx < lines.length && !/^#{1,6}\s+/.test(lines[sectionEndIdx] ?? "")) {
     sectionEndIdx++;
   }
-  const preservedSectionLines = lines.slice(subtaskHeaderIdx + 1, sectionEndIdx).filter((line) => !/^\s*-\s+\[([ xX])\]\s*/.test(line) && !/^\s*\[(DESC|REPORT|ANSWER)\]\s?/i.test(line) && !/^\s+(description|report):\s*/i.test(line));
+  const preservedSectionLines = lines.slice(subtaskHeaderIdx + 1, sectionEndIdx).filter((line) => !/^\s*-\s+\[([ xX])\]\s*/.test(line) && !/^\s*\[(DESC|REPORT|ANSWER|CHOICE|ASSIGNEE|COMMENT(?: [^\]]*)?)\]\s?/i.test(line) && !/^\s+(description|report):\s*/i.test(line));
   while (preservedSectionLines[0]?.trim() === "") preservedSectionLines.shift();
   while (preservedSectionLines[preservedSectionLines.length - 1]?.trim() === "") preservedSectionLines.pop();
   const suffixLines = lines.slice(sectionEndIdx);
@@ -1829,6 +1952,8 @@ var init_parser = __esm({
     init_task_title_category();
     init_rank();
     init_done_date();
+    init_comments();
+    init_questions();
     SUBTASK_HEADING = /^#{1,6}\s+(subtasks?|sous[- ]t[âa]ches?|crit[èe]res?)/i;
     QUESTION_HEADING = /^#{1,6}\s+questions?\s*$/i;
   }
@@ -1857,7 +1982,7 @@ function serializeValue(key, value, lines, indent) {
     return;
   }
   if (typeof value === "string") {
-    const list = indent === 0 && (key === "attachments" || key === "links" || key === "sessions") && !value.endsWith("\n");
+    const list = indent === 0 && (key === "attachments" || key === "links" || key === "sessions" || key === "comments") && !value.endsWith("\n");
     if (list || value.includes("\n")) {
       lines.push(`${pad}${key}: |`);
       const childPad = " ".repeat(indent + 2);
@@ -6321,15 +6446,6 @@ init_done_date();
 init_parser();
 
 // src/lib/task-body-edit.ts
-function appendReportField(current, report, date) {
-  const entry = `**${date}**
-
-${report.replace(/\r\n?/g, "\n").trim()}`;
-  const earlier = typeof current === "string" ? current.replace(/\r\n?/g, "\n").trim() : "";
-  return earlier ? `${earlier}
-
-${entry}` : entry;
-}
 function applyTextEdits(body, edits) {
   let text = body ?? "";
   edits.forEach((edit, index) => {
@@ -6347,6 +6463,8 @@ function applyTextEdits(body, edits) {
 }
 
 // src/cli/lib/mcp.ts
+init_comments();
+init_questions();
 init_elements();
 function startMcpServer(kandownDir) {
   process.stdin.setEncoding("utf8");
@@ -6417,10 +6535,26 @@ function loadTaskForEdit(kandownDir, taskId) {
 function saveEditedTask(kandownDir, id, frontmatter, body) {
   writeTaskContent(kandownDir, id, serializeTaskFile(stampUpdated(withDoneDate(frontmatter, frontmatter.status, loadConfig(kandownDir))), body), { useGit: false });
 }
-function todayStamp() {
-  const now = /* @__PURE__ */ new Date();
-  const pad = (n2) => String(n2).padStart(2, "0");
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+function subtaskAt(task, value) {
+  const all = extractSubtasks(task.body).subtasks;
+  const positions = all.map((item, i) => isQuestion(item) ? -1 : i).filter((i) => i >= 0);
+  const index = Number(value);
+  if (!Number.isInteger(index) || index < 1 || index > positions.length) {
+    throw new McpToolError(`index must be between 1 and ${positions.length} (task ${task.id} has ${positions.length} subtasks)`);
+  }
+  return { all, at: positions[index - 1], index };
+}
+function guardBodyEdit(before, after) {
+  const old = extractSubtasks(before).subtasks;
+  const next = extractSubtasks(after).subtasks;
+  const comments = (items) => JSON.stringify(items.flatMap((item) => item.comments ?? []));
+  if (comments(old) !== comments(next)) throw new McpToolError("Comments cannot be added, changed or removed through the body; use add_comment");
+  const kept = new Set(next.filter(isQuestion).map((item) => JSON.stringify(item)));
+  const lost = old.filter(isQuestion).find((item) => !kept.has(JSON.stringify(item)));
+  if (lost) throw new McpToolError(`Q.${questionLabel(lost)} cannot be changed or removed; ask a new one with add_question`);
+  const checkedByUser = new Set(old.filter((item) => item.assignee === "human" && item.done).map((item) => item.text));
+  const forged = next.find((item) => !isQuestion(item) && item.assignee === "human" && item.done && !checkedByUser.has(item.text));
+  if (forged) throw new McpToolError(`"${forged.text}" is assigned to the human: only the user checks it`);
 }
 function dependencyList(value) {
   const raw = Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : [];
@@ -6479,7 +6613,7 @@ function handleJsonRpc(kandownDir, req) {
           },
           {
             name: "get_task",
-            description: "Get details and full content of a specific task by ID",
+            description: "Get details and full content of a specific task by ID. questions: done = answered, answer = chosen option or own text (done false with an answer: text without a chosen option, not final). comments: on the task; each subtask has its own comments and assignee.",
             inputSchema: {
               type: "object",
               properties: {
@@ -6519,13 +6653,26 @@ function handleJsonRpc(kandownDir, req) {
             }
           },
           {
-            name: "add_report",
-            description: "Append a dated entry to the task's Report (the report: field, shown as the Report area in the browser). Earlier reports, the description and the subtasks are kept.",
+            name: "add_comment",
+            description: "Add a comment (author KI, current time) to a task, or to one of its checklist items (subtask). This is where results belong: write only what is new in this run (what changed, how it was tested, what is open), never repeat earlier comments. Comments cannot be changed afterwards.",
             inputSchema: {
               type: "object",
               properties: {
                 id: { type: "string", description: "Task ID" },
-                report: { type: "string", description: "Markdown report content to append to the Report" }
+                text: { type: "string", description: "The comment (markdown)" },
+                subtask: { type: "number", description: "1-based position of the checklist item, as listed by get_task; without it the comment belongs to the task itself" }
+              },
+              required: ["id", "text"]
+            }
+          },
+          {
+            name: "add_report",
+            description: "Old name of add_comment for the task itself: the text becomes a comment. Use add_comment.",
+            inputSchema: {
+              type: "object",
+              properties: {
+                id: { type: "string", description: "Task ID" },
+                report: { type: "string", description: "The comment (markdown)" }
               },
               required: ["id", "report"]
             }
@@ -6560,21 +6707,22 @@ function handleJsonRpc(kandownDir, req) {
           },
           {
             name: "add_subtask",
-            description: `Add a checklist item to the task's ## Subtasks section (shown as Subtasks or DOD in the browser). Start the text with "HUMAN: " when only a human can do or test it, and say exactly what to check; an item without a human mark is yours to do.`,
+            description: `Add a checklist item to the task's ## Subtasks section (shown as Subtasks or DOD in the browser). Set assignee "human" when only a human can do or test it, and say exactly what to check; an item without an assignee is yours to do.`,
             inputSchema: {
               type: "object",
               properties: {
                 id: { type: "string", description: "Task ID" },
                 text: { type: "string", description: "Item text (one line)" },
-                description: { type: "string", description: "Optional details for the item" },
-                done: { type: "boolean", description: "Add it already checked (default false)" }
+                description: { type: "string", description: "Optional details, e.g. what exactly to check; they become the first comment of the item" },
+                assignee: { type: "string", enum: ["human", "ki"], description: "Who does it and decides whether it is good (default: nobody)" },
+                done: { type: "boolean", description: 'Add it already checked (default false); not for assignee "human"' }
               },
               required: ["id", "text"]
             }
           },
           {
             name: "check_subtask",
-            description: 'Check or uncheck one checklist item. get_task lists the items with their index. Never check an item marked for a human in any spelling ("HUMAN:", "human:", "[Human]", "(human)"): only the user does. Check any other item yourself once you have verified it.',
+            description: 'Check or uncheck one checklist item. get_task lists the items with their index. An item with assignee "human" is refused: only the user checks it. The same holds for older items without an assignee whose text is marked for a human ("HUMAN:", "[Human]"). Check any other item yourself once you have verified it.',
             inputSchema: {
               type: "object",
               properties: {
@@ -6611,7 +6759,7 @@ function handleJsonRpc(kandownDir, req) {
           },
           {
             name: "add_question",
-            description: "Add a question to the task's Questions section (above the DOD). It gets the next number (Q.1, Q.2 ...) and starts unchecked (not settled). Answer options are lettered A, B, C ... (at most 26). Attachments named here must already be attached to the task (add_attachment); they are named in the question.",
+            description: `Add a question to the task's Questions section (above the DOD). It gets the next number (Q.1, Q.2 ...); with follow_up_to: 2 it becomes Q.2.1 and stands right below Q.2. The user picks one option or "Other" with an own text (always offered, do not list it); then the question is answered. Questions cannot be changed afterwards: when an answer is not enough, ask a follow-up. Answer options are lettered A, B, C ... (at most 26). Attachments named here must already be attached to the task (add_attachment); they are named in the question.`,
             inputSchema: {
               type: "object",
               properties: {
@@ -6619,35 +6767,10 @@ function handleJsonRpc(kandownDir, req) {
                 text: { type: "string", description: "The question (one line)" },
                 description: { type: "string", description: "Optional explanation, shown before the options" },
                 options: { type: "array", items: { type: "string" }, description: "Answer options, lettered A, B, C ... in this order (at most 26)" },
+                follow_up_to: { type: "number", description: "Number of the question this one follows up on, e.g. 2 for Q.2" },
                 attachments: { type: "array", items: { type: "string" }, description: 'File names of attachments of this task that belong to the question, e.g. ["t98-bild.png"]' }
               },
               required: ["id", "text"]
-            }
-          },
-          {
-            name: "check_question",
-            description: "Mark a question as settled (checked) or as open again (unchecked). get_task lists the questions with their number.",
-            inputSchema: {
-              type: "object",
-              properties: {
-                id: { type: "string", description: "Task ID" },
-                number: { type: "number", description: "Question number, e.g. 3 for Q.3" },
-                done: { type: "boolean", description: "true = settled, false = open again (default true)" }
-              },
-              required: ["id", "number"]
-            }
-          },
-          {
-            name: "add_question_note",
-            description: `Continue the discussion of a question: appends a line starting with "KI:" to the question's description.`,
-            inputSchema: {
-              type: "object",
-              properties: {
-                id: { type: "string", description: "Task ID" },
-                number: { type: "number", description: "Question number, e.g. 3 for Q.3" },
-                text: { type: "string", description: "The note (markdown)" }
-              },
-              required: ["id", "number", "text"]
             }
           },
           {
@@ -6681,9 +6804,22 @@ function handleJsonRpc(kandownDir, req) {
       const task = readTask(kandownDir, args.id);
       const checklist = extractSubtasks(task.body).subtasks;
       const subtasks = checklist.filter((item) => !isQuestion(item)).map((subtask, i) => ({ index: i + 1, ...subtask }));
-      const questions = checklist.filter(isQuestion).map(({ question, done, text, description, answer }) => ({ number: question, done, text, ...description ? { description } : {}, ...answer ? { answer } : {} }));
+      const questions = checklist.filter(isQuestion).map((item) => {
+        const answer = answerText(item);
+        return {
+          number: item.followUp ? questionLabel(item) : item.question,
+          done: item.done,
+          text: item.text,
+          ...item.assignee ? { assignee: item.assignee } : {},
+          ...item.description ? { description: item.description } : {},
+          ...answer ? { answer } : {},
+          ...item.comments ? { comments: item.comments } : {}
+        };
+      });
+      const { comments: stored, ...frontmatter } = task.frontmatter;
+      const comments = parseComments(stored);
       const dependsOn = dependencyList(task.frontmatter.depends_on);
-      sendResponse(id, { result: { content: [{ type: "text", text: JSON.stringify({ ...task, subtasks, ...questions.length > 0 ? { questions } : {}, depends_on: dependsOn }, null, 2) }] } });
+      sendResponse(id, { result: { content: [{ type: "text", text: JSON.stringify({ ...task, frontmatter, subtasks, ...questions.length > 0 ? { questions } : {}, ...comments.length > 0 ? { comments } : {}, depends_on: dependsOn }, null, 2) }] } });
       return;
     }
     if (name === "create_task") {
@@ -6719,13 +6855,21 @@ function handleJsonRpc(kandownDir, req) {
         return { result: { content: [{ type: "text", text: `Moved ${args.id} to ${args.status}` }] } };
       });
     }
-    if (name === "add_report") {
+    if (name === "add_comment" || name === "add_report") {
       editTool(id, () => {
-        if (typeof args.report !== "string" || !args.report.trim()) throw new McpToolError("report is empty");
+        const text = name === "add_report" ? args.report : args.text;
+        if (typeof text !== "string" || !text.trim()) throw new McpToolError(`${name === "add_report" ? "report" : "text"} is empty`);
         const task = loadTaskForEdit(kandownDir, args.id);
-        const frontmatter = { ...task.frontmatter, report: appendReportField(task.frontmatter.report, args.report, todayStamp()) };
-        saveEditedTask(kandownDir, task.id, frontmatter, task.body);
-        return `Appended report to ${task.id}`;
+        const comment = newComment(COMMENT_KI, text);
+        if (name === "add_comment" && args.subtask !== void 0) {
+          const { all, at, index } = subtaskAt(task, args.subtask);
+          all[at] = { ...all[at], comments: [...all[at].comments ?? [], comment] };
+          saveEditedTask(kandownDir, task.id, task.frontmatter, injectSubtasks(task.body, all));
+          return `Added a comment to subtask ${index} of ${task.id}`;
+        }
+        const comments = serializeComments([...parseComments(task.frontmatter.comments), comment]);
+        saveEditedTask(kandownDir, task.id, { ...task.frontmatter, comments }, task.body);
+        return `Added a comment to ${task.id}`;
       });
       return;
     }
@@ -6768,6 +6912,7 @@ function handleJsonRpc(kandownDir, req) {
           }
           changed.push(`body (${args.edits.length} edit${args.edits.length === 1 ? "" : "s"})`);
         }
+        if (body !== task.body) guardBodyEdit(task.body, body);
         if (!changed.length) throw new McpToolError("Nothing to change: give title, category, element, priority, body or edits");
         saveEditedTask(kandownDir, task.id, fm, body);
         return `Updated ${task.id}: ${changed.join(", ")}`;
@@ -6781,7 +6926,9 @@ function handleJsonRpc(kandownDir, req) {
         const task = loadTaskForEdit(kandownDir, args.id);
         const { subtasks } = extractSubtasks(task.body);
         const description = typeof args.description === "string" && args.description.trim() ? args.description.trim() : void 0;
-        subtasks.push({ done: args.done === true, text, ...description ? { description } : {} });
+        if (args.assignee !== void 0 && args.assignee !== "human" && args.assignee !== "ki") throw new McpToolError('assignee must be "human" or "ki"');
+        if (args.assignee === "human" && args.done === true) throw new McpToolError("An item of the human is checked by the user only");
+        subtasks.push({ done: args.done === true, text, ...args.assignee ? { assignee: args.assignee } : {}, ...description ? { comments: [newComment(COMMENT_KI, description)] } : {} });
         saveEditedTask(kandownDir, task.id, task.frontmatter, injectSubtasks(task.body, subtasks));
         return `Added subtask ${subtasks.filter((item) => !isQuestion(item)).length} to ${task.id}`;
       });
@@ -6790,15 +6937,11 @@ function handleJsonRpc(kandownDir, req) {
     if (name === "check_subtask") {
       editTool(id, () => {
         const task = loadTaskForEdit(kandownDir, args.id);
-        const all = extractSubtasks(task.body).subtasks;
-        const positions = all.map((item, i) => isQuestion(item) ? -1 : i).filter((i) => i >= 0);
-        const subtasks = positions.map((i) => all[i]);
-        const index = Number(args.index);
-        if (!Number.isInteger(index) || index < 1 || index > subtasks.length) {
-          throw new McpToolError(`index must be between 1 and ${subtasks.length} (task ${task.id} has ${subtasks.length} subtasks)`);
-        }
+        const { all, at, index } = subtaskAt(task, args.index);
         const done = args.done !== false;
-        const at = positions[index - 1];
+        if (all[at].assignee === "human") {
+          throw new McpToolError(`Subtask ${index} of ${task.id} is assigned to the human: only the user checks or unchecks it. Leave a comment with add_comment instead.`);
+        }
         all[at] = { ...all[at], done };
         saveEditedTask(kandownDir, task.id, task.frontmatter, injectSubtasks(task.body, all));
         return `${done ? "Checked" : "Unchecked"} subtask ${index} of ${task.id}`;
@@ -6853,37 +6996,14 @@ function handleJsonRpc(kandownDir, req) {
           ...names.length > 0 ? [`Attachment: ${names.join(", ")}`] : []
         ];
         const all = extractSubtasks(task.body).subtasks;
-        const number = nextQuestionNumber(all);
-        all.push({ done: false, text, question: number, ...lines.length > 0 ? { description: lines.join("\n") } : {} });
-        saveEditedTask(kandownDir, task.id, task.frontmatter, injectSubtasks(task.body, all));
-        return `Added Q.${number} to ${task.id}`;
-      });
-      return;
-    }
-    if (name === "check_question" || name === "add_question_note") {
-      editTool(id, () => {
-        const task = loadTaskForEdit(kandownDir, args.id);
-        const all = extractSubtasks(task.body).subtasks;
-        const number = Number(args.number);
-        const at = all.findIndex((item) => item.question === number);
-        if (at === -1) {
-          const known = all.filter(isQuestion).map((item) => `Q.${item.question}`);
-          throw new McpToolError(`${task.id} has no Q.${args.number} (questions: ${known.join(", ") || "none"})`);
+        const parent = args.follow_up_to === void 0 ? void 0 : Number(args.follow_up_to);
+        if (parent !== void 0 && !all.some((item) => item.question === parent)) {
+          const known = all.filter(isQuestion).map((item) => `Q.${questionLabel(item)}`);
+          throw new McpToolError(`${task.id} has no Q.${args.follow_up_to} (questions: ${known.join(", ") || "none"})`);
         }
-        const question = all[at];
-        if (name === "check_question") {
-          const done = args.done !== false;
-          all[at] = { ...question, done };
-          saveEditedTask(kandownDir, task.id, task.frontmatter, injectSubtasks(task.body, all));
-          return `${done ? "Checked" : "Unchecked"} Q.${number} of ${task.id}`;
-        }
-        const note = typeof args.text === "string" ? args.text.trim() : "";
-        if (!note) throw new McpToolError("text is empty");
-        const line = `KI: ${note}`;
-        all[at] = { ...question, description: question.description ? `${question.description}
-${line}` : line };
-        saveEditedTask(kandownDir, task.id, task.frontmatter, injectSubtasks(task.body, all));
-        return `Added a note to Q.${number} of ${task.id}`;
+        const { items, added } = insertQuestion(all, { done: false, text, assignee: "human", ...lines.length > 0 ? { description: lines.join("\n") } : {} }, parent);
+        saveEditedTask(kandownDir, task.id, task.frontmatter, injectSubtasks(task.body, items));
+        return `Added Q.${questionLabel(added)} to ${task.id}`;
       });
       return;
     }
@@ -8423,11 +8543,10 @@ var BOARD_STEPS = {
   update_task: "\xE4ndert Ticket",
   move_task: "verschiebt Ticket",
   add_question: "stellt eine Frage in Ticket",
-  add_question_note: "erg\xE4nzt eine Frage in Ticket",
-  check_question: "hakt eine Frage ab in Ticket",
   add_subtask: "erg\xE4nzt die Checkliste in Ticket",
   check_subtask: "hakt einen Punkt ab in Ticket",
-  add_report: "schreibt den Bericht in Ticket",
+  add_comment: "schreibt einen Kommentar in Ticket",
+  add_report: "schreibt einen Kommentar in Ticket",
   add_attachment: "h\xE4ngt eine Datei an Ticket",
   add_dependencies: "verkn\xFCpft Ticket"
 };
@@ -8492,7 +8611,8 @@ function progressLine(block) {
   const b = block;
   if (b.type === "tool_use" && typeof b.name === "string") {
     const input = b.input && typeof b.input === "object" ? b.input : {};
-    return { kind: "step", text: clean(describeTool(b.name, input), STEP_LENGTH) };
+    const command = typeof input.command === "string" ? clean(input.command.trim().split("\n")[0] ?? "", MESSAGE_LENGTH) : "";
+    return { kind: "step", text: clean(describeTool(b.name, input), STEP_LENGTH), ...command ? { command } : {} };
   }
   const text = clean(messageText(block), MESSAGE_LENGTH);
   return text ? { kind: "message", text } : null;
@@ -8507,12 +8627,30 @@ var ProgressFile = class {
   path(ticket) {
     return join22(this.stateDir, `verlauf-${this.projectKey}-${ticket}.jsonl`);
   }
-  /** Empties the file for a new run. */
-  start(ticket) {
+  logPath(ticket) {
+    return join22(this.stateDir, `protokoll-${this.projectKey}-${ticket}.log`);
+  }
+  /** Empties the live file for a new run; the log goes on below the earlier runs. */
+  start(ticket, prompt, at) {
     mkdirSync10(this.stateDir, { recursive: true });
     writeFileSync6(this.path(ticket), "", { mode: 384 });
+    this.log(ticket, `
+===== Lauf ${at.toISOString()} =====
+Auftrag:
+${hideSecrets(prompt)}
+
+`);
   }
-  add(ticket, line) {
+  log(ticket, text) {
+    try {
+      appendFileSync(this.logPath(ticket), text, { mode: 384 });
+    } catch {
+    }
+  }
+  add(ticket, { command, ...line }) {
+    this.log(ticket, `${line.at} ${line.kind === "message" ? "KI: " : ""}${line.text}${command ? `
+    $ ${command}` : ""}
+`);
     try {
       appendFileSync(this.path(ticket), `${JSON.stringify(line)}
 `, { mode: 384 });
@@ -8539,12 +8677,6 @@ var ProgressFile = class {
     rmSync2(this.path(ticket), { force: true });
   }
 };
-function reportOfRun(lines) {
-  const messages = lines.filter((l) => l.kind === "message");
-  if (!messages.length) return null;
-  const time = (iso) => new Date(iso).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-  return ["Verlauf des Laufs:", "", ...messages.map((l) => `- ${time(l.at)} ${l.text}`)].join("\n");
-}
 
 // src/cli/lib/ki/run.ts
 init_ki_limit();
@@ -8801,8 +8933,8 @@ function findClaudeBin(onPath, home = homedir11(), askVersion = () => "") {
 function mergeLines(folders, projectRoot = "", sameRun = false) {
   const mains = folders.map((f) => `${f.key}: ${f.mainBranch}`).join("; ");
   const start2 = sameRun ? [
-    "Ist die Arbeit fertig, committet und getestet, lies das Ticket mit get_task neu und pr\xFCfe die Bedingungen f\xFCr \u201EDone\u201C: mindestens ein DOD, alle DODs abgehakt ([KI] mit Beleg, [Human] nur vom Nutzer, nie von dir) und alle Fragen abgehakt.",
-    "Fehlt eine Bedingung (z. B. ein [Human]-DOD offen, eine Frage offen, kein DOD): nicht zusammenf\xFChren, pushen, PR erstellen, Ticket nach \u201EReview\u201C.",
+    "Ist die Arbeit fertig, committet und getestet, lies das Ticket mit get_task neu und pr\xFCfe die Bedingungen f\xFCr \u201EDone\u201C: mindestens ein DOD, alle DODs abgehakt (deine mit Beleg, die mit \u201Eassignee: human\u201C nur vom Nutzer) und alle Fragen beantwortet (done).",
+    "Fehlt eine Bedingung (z. B. ein DOD des Nutzers offen, eine Frage offen, kein DOD): nicht zusammenf\xFChren, pushen, PR erstellen, Ticket nach \u201EReview\u201C.",
     `Sind alle erf\xFCllt: nicht nach \u201EReview\u201C schieben, sondern in diesem Lauf direkt zusammenf\xFChren, ohne R\xFCckfrage und ohne Approve (Hauptzweige: ${mains}):`
   ] : [`Das Ticket liegt in \u201EReview\u201C, alle DODs und Fragen sind abgehakt. F\xFChre es jetzt fertig zusammen, ohne R\xFCckfrage und ohne Approve (Hauptzweige: ${mains}). Baue nichts Neues.`];
   return [
@@ -8812,9 +8944,9 @@ function mergeLines(folders, projectRoot = "", sameRun = false) {
     // 📖 t137: ticket branches carry no build output and no version number; the main branch gets both here.
     "Nur f\xFCr Repos mit scripts/generated-files.mjs (Kandown-Fork): Ticket-Zweige enthalten keine erzeugten Dateien und keine neue Versionsnummer. Bringt der Ticket-Zweig noch welche mit oder gibt es dort Konflikte: \u201Enode scripts/generated-files.mjs take <Hauptzweig auf GitHub>\u201C im Ticket-Zweig. Nach dem Zusammenf\xFChren des PR, als Teil von Schritt 3, im Ticket-Ordner: git fetch, \u201Egit checkout --detach <Hauptzweig auf GitHub>\u201C, \u201Enode scripts/generated-files.mjs release\u201C (z\xE4hlt die Version hoch, baut und merkt die erzeugten Dateien vor), alle Tests, committen (z. B. \u201E0.59.81: t137\u201C) und mit \u201Egit push <Remote> HEAD:<Hauptzweig>\u201C direkt auf den Hauptzweig pushen, nie erzwingen (einzige Ausnahme von \u201Enie auf dem Hauptzweig\u201C). Lehnt GitHub ab, weil der Hauptzweig weiter ist: den eigenen Commit verwerfen und ab git fetch wiederholen. Zum Schluss \u201Egit checkout <Ticket-Zweig>\u201C.",
     "3. Hauptzweig erneut holen (git fetch) und genau diesen Stand testen. Den lokalen Hauptzweig im Projektordner ziehst du mit \u201Egit merge --ff-only\u201C nach, wo die Sandbox es erlaubt (Ausnahme von der Ordner-Regel); sonst macht es das Skript nach deinem Lauf. Im Kandown-Fork danach dort auch \u201Evite build\u201C.",
-    "4. Testergebnis als Kommentar in den PR und mit add_report ins Ticket, dann das Ticket nach \u201EDone\u201C schieben.",
-    "Test rot oder Konflikt nicht l\xF6sbar: nicht zusammenf\xFChren, Bericht mit add_report, Ticket nach \u201ETodo\u201C. Wird erst der Hauptzweig nach dem Zusammenf\xFChren rot: ebenso Bericht und \u201ETodo\u201C, nicht \u201EDone\u201C.",
-    `Alle Commits, Pushes und Aufrufe mit dem KI-Konto (Zugang: ${projectRoot}/CLAUDE.md, Abschnitt \u201EGitHub aus der Sandbox\u201C). Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Berichte schreiben. Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge.`
+    "4. Testergebnis als Kommentar in den PR und mit add_comment ins Ticket, dann das Ticket nach \u201EDone\u201C schieben.",
+    "Test rot oder Konflikt nicht l\xF6sbar: nicht zusammenf\xFChren, Kommentar mit add_comment, Ticket nach \u201ETodo\u201C. Wird erst der Hauptzweig nach dem Zusammenf\xFChren rot: ebenso Kommentar und \u201ETodo\u201C, nicht \u201EDone\u201C.",
+    `Alle Commits, Pushes und Aufrufe mit dem KI-Konto (Zugang: ${projectRoot}/CLAUDE.md, Abschnitt \u201EGitHub aus der Sandbox\u201C). Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Kommentare schreiben. Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge.`
   ];
 }
 function ruleLines(working, projectRoot = "", sameRun = false) {
@@ -8825,21 +8957,23 @@ function ruleLines(working, projectRoot = "", sameRun = false) {
     sameRun ? "- Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge. Am Ende schiebst du das Ticket selbst weiter: R\xFCckfragen \u2192 \u201ETodo\u201C." : "- Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge. Am Ende schiebst du das Ticket selbst weiter: R\xFCckfragen \u2192 \u201ETodo\u201C, fertig \u2192 \u201EReview\u201C.",
     "- Nur bauen, was gew\xFCnscht ist. Ist etwas mehrdeutig oder h\xE4ltst du Zus\xE4tzliches f\xFCr sinnvoll: vorher im Ticket fragen, nicht im Chat und nicht im Klickdialog.",
     "- Vor dem Fragen die ganze Umsetzung durchdenken und alle Fragen, die unabh\xE4ngig voneinander beantwortbar sind, auf einmal stellen. Fragen, die von einer Antwort abh\xE4ngen, kommen in der n\xE4chsten Runde.",
-    "- Jede Frage mit add_question, auf Deutsch: Optionen A, B, C, ein konkretes Beispiel aus dem Ticket, Fachbegriffe erkl\xE4rt. Bilder zuerst mit add_attachment anh\xE4ngen und dann in der Frage nennen.",
+    "- Jede Frage mit add_question, auf Deutsch: Optionen als Liste \u201Eoptions\u201C (eine eigene Antwort \u201EOther\u201C gibt es immer), ein konkretes Beispiel aus dem Ticket, Fachbegriffe erkl\xE4rt. Bilder zuerst mit add_attachment anh\xE4ngen und dann in der Frage nennen.",
     "- Taucht eine Frage erst mitten im Bauen auf: den unstrittigen Teil fertig bauen und testen, dann fragen.",
-    "- Ist eine Antwort ausreichend, die Frage mit check_question abhaken; sonst mit add_question_note weiter kl\xE4ren und offen lassen. Beantwortete Fragen bleiben stehen.",
+    "- Hat der Nutzer eine Option gew\xE4hlt, ist die Frage beantwortet (done). Reicht dir die Antwort nicht, stell mit add_question und follow_up_to eine Folgefrage (zu Q.2 wird das Q.2.1). Fragen \xE4nderst du nicht mehr.",
+    "- Lies auch die Kommentare am Ticket und an jedem DOD: Der neueste Kommentar des Nutzers (\u201EHuman\u201C) an einem offenen DOD sagt, was dort noch fehlt.",
     "- Bemerkte Abh\xE4ngigkeiten zu anderen Tickets sofort mit add_dependencies eintragen.",
-    ...working ? [`- Git nur auf dem Ticket-Zweig, nie auf dem Hauptzweig. Vor \u201EReview\u201C mit dem KI-Konto committen, pushen und den PR erstellen${account}. Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Berichte schreiben. Zusammengef\xFChrt wird in einem eigenen Lauf, sobald alle DODs und Fragen abgehakt sind.`] : [],
+    ...working ? [`- Git nur auf dem Ticket-Zweig, nie auf dem Hauptzweig. Vor \u201EReview\u201C mit dem KI-Konto committen, pushen und den PR erstellen${account}. Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Kommentare schreiben. Zusammengef\xFChrt wird in einem eigenen Lauf, sobald alle DODs abgehakt und alle Fragen beantwortet sind.`] : [],
     ...working ? ["- Hat das Repo scripts/generated-files.mjs (Kandown-Fork): Auf dem Ticket-Zweig nur echten Code committen, keine erzeugten Dateien (Liste: .githooks/generated-files) und keine neue Versionsnummer in package.json oder package-lock.json; beides entsteht beim Zusammenf\xFChren auf dem Hauptzweig. Bauen zum Testen ist erlaubt, der Commit-Hook l\xE4sst die Dateien weg. Vor dem PR mit \u201Egit diff --name-only <Hauptzweig>...HEAD\u201C pr\xFCfen."] : [],
-    "- Vor dem Weiterschieben das Ergebnis mit add_report ins Ticket: was ge\xE4ndert, wie getestet, was ungepr\xFCft ist. Im Chat nur eine Zeile, z. B. \u201Et99: 4 R\xFCckfragen, nach Todo geschoben\u201C."
+    "- Vor dem Weiterschieben das Ergebnis mit add_comment als Kommentar ans Ticket: kurz und nur, was in diesem Lauf neu ist (was ge\xE4ndert, wie getestet, was ungepr\xFCft ist), nichts aus fr\xFCheren Kommentaren wiederholen. Was nur einen DOD betrifft, als Kommentar an diesen DOD (subtask). Im Chat nur eine Zeile, z. B. \u201Et99: 4 R\xFCckfragen, nach Todo geschoben\u201C."
   ];
 }
 function dodOwnerLines() {
   return [
-    "Zust\xE4ndigkeit der DODs (gilt vor \xE4lteren Regeln, auch vor \u201EDODs ohne Vorsilbe gelten als [Human]\u201C in CLAUDE.md):",
-    "- Steht am DOD oder in der Beschreibung \u201EHuman\u201C als Kennzeichnung, egal wie geschrieben (\u201EHUMAN:\u201C, \u201Ehuman:\u201C, \u201E[Human]\u201C, \u201E(human)\u201C), macht, pr\xFCft oder best\xE4tigt es der Nutzer. Solche DODs hakst du nie ab.",
-    "- Ohne diese Kennzeichnung entscheidest du selbst und machst es m\xF6glichst selbst: umsetzen, pr\xFCfen und mit Beleg (Test, VM, Foto) abhaken.",
-    "- Muss etwas getestet werden, das du nicht testen kannst, sondern nur ein Mensch: Lege daf\xFCr mit add_subtask einen DOD \u201EHUMAN: \u2026\u201C an und schreib hinein, was genau zu pr\xFCfen ist. Hake nichts ab, was du nicht gepr\xFCft hast."
+    "Zust\xE4ndigkeit der DODs (gilt vor \xE4lteren Regeln in CLAUDE.md): Es z\xE4hlt das Feld \u201Eassignee\u201C am DOD. Wem der DOD geh\xF6rt, der entscheidet mit dem H\xE4kchen, ob er gut ist.",
+    "- \u201Ehuman\u201C: macht, pr\xFCft oder best\xE4tigt der Nutzer. Solche DODs hakst du nie ab.",
+    "- \u201Eki\u201C oder kein assignee: machst du selbst: umsetzen, pr\xFCfen und mit Beleg (Test, VM, Foto) abhaken.",
+    "- \xC4ltere DODs ohne assignee, die im Text mit \u201EHuman\u201C gekennzeichnet sind (\u201EHUMAN:\u201C, \u201E[Human]\u201C), geh\xF6ren weiter dem Nutzer.",
+    "- Muss etwas getestet werden, das du nicht testen kannst, sondern nur ein Mensch: Lege daf\xFCr mit add_subtask einen DOD mit assignee \u201Ehuman\u201C an und schreib hinein, was genau zu pr\xFCfen ist. Hake nichts ab, was du nicht gepr\xFCft hast."
   ];
 }
 function buildPrompt2(input) {
@@ -8860,7 +8994,7 @@ function buildPrompt2(input) {
     }
   }
   for (const f of input.merge ? [] : working.filter((f2) => isKandownCheckout(f2.path))) {
-    lines.push(`Der Nutzer probiert \xC4nderungen an Kandown vor dem Zusammenf\xFChren selbst aus: Im Ticket unter \u201EAnh\xE4nge und Links\u201C startet \u201EOpen test board\u201C (deutsch \u201ETestboard \xF6ffnen\u201C) den Stand von ${f.path} mit den Dummy-Tickets aus examples/test-board. Baue deshalb vor \u201EReview\u201C dort zuletzt noch einmal vollst\xE4ndig (dist/ und bin/) und beschreibe \u201EHUMAN: \u2026\u201C-DODs so, dass sie sich im Testboard pr\xFCfen lassen, mit Nummer des Dummy-Tickets. Fehlt daf\xFCr ein passendes Dummy-Ticket, erg\xE4nze es in examples/test-board/tasks. Das Skript \u201Ekandown ki\u201C l\xE4uft im Testboard nicht.`);
+    lines.push(`Der Nutzer probiert \xC4nderungen an Kandown vor dem Zusammenf\xFChren selbst aus: Im Ticket unter \u201EAnh\xE4nge und Links\u201C startet \u201EOpen test board\u201C (deutsch \u201ETestboard \xF6ffnen\u201C) den Stand von ${f.path} mit den Dummy-Tickets aus examples/test-board. Baue deshalb vor \u201EReview\u201C dort zuletzt noch einmal vollst\xE4ndig (dist/ und bin/) und beschreibe DODs mit assignee \u201Ehuman\u201C so, dass sie sich im Testboard pr\xFCfen lassen, mit Nummer des Dummy-Tickets. Fehlt daf\xFCr ein passendes Dummy-Ticket, erg\xE4nze es in examples/test-board/tasks. Das Skript \u201Ekandown ki\u201C l\xE4uft im Testboard nicht.`);
   }
   for (const line of input.extra ?? []) lines.push(line);
   lines.push("Gib bei jedem Befehl (Bash) im Feld \u201Edescription\u201C kurz auf Deutsch an, was er tut, z. B. \u201ELogik-Tests ausf\xFChren\u201C: Der Nutzer liest diese Zeile im Terminal mit.");
@@ -8873,7 +9007,7 @@ function buildPrompt2(input) {
   if (input.mergeWhenComplete) lines.push(...mergeLines(input.folders, input.projectRoot, true));
   return lines.join("\n");
 }
-function parseLimitReset(text, now) {
+function parseLimitReset(text, now2) {
   const epoch = text.match(/\|(\d{10})\b/);
   if (epoch) return new Date(Number(epoch[1]) * 1e3);
   const m = text.match(/resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
@@ -8884,9 +9018,9 @@ function parseLimitReset(text, now) {
   if (ampm === "pm" && hour < 12) hour += 12;
   if (ampm === "am" && hour === 12) hour = 0;
   if (hour > 23 || minute > 59) return null;
-  const at = new Date(now);
+  const at = new Date(now2);
   at.setHours(hour, minute, 0, 0);
-  if (at.getTime() <= now.getTime()) at.setDate(at.getDate() + 1);
+  if (at.getTime() <= now2.getTime()) at.setDate(at.getDate() + 1);
   return at;
 }
 function isLimitText(text) {
@@ -10765,20 +10899,20 @@ function createSessionEditTracker(projectRoot, tasksDir, broadcast, options = {}
   const idleTimeoutMs = options.idleTimeoutMs ?? IDLE_TIMEOUT_MS;
   const turnLingerMs = options.turnLingerMs ?? TURN_LINGER_MS;
   const subscribe = options.subscribe ?? subscribeAgentSession;
-  const now = options.now ?? (() => Date.now());
+  const now2 = options.now ?? (() => Date.now());
   const archiveDir = join28(tasksDir, "archive");
   const sessions2 = /* @__PURE__ */ new Map();
   const unsubscribes = /* @__PURE__ */ new Map();
   const idleTimers = /* @__PURE__ */ new Map();
   const closeTimers = /* @__PURE__ */ new Map();
   let listingCache = null;
-  const iso = () => new Date(now()).toISOString();
+  const iso = () => new Date(now2()).toISOString();
   function listTaskNames(dir) {
-    if (listingCache && listingCache.dir === dir && now() - listingCache.atMs < LISTING_TTL_MS) {
+    if (listingCache && listingCache.dir === dir && now2() - listingCache.atMs < LISTING_TTL_MS) {
       return listingCache.names;
     }
     const names = listTaskFilenames(dir);
-    listingCache = { dir, names, atMs: now() };
+    listingCache = { dir, names, atMs: now2() };
     return names;
   }
   function taskIdForPath(absolutePath) {
@@ -10833,7 +10967,7 @@ function createSessionEditTracker(projectRoot, tasksDir, broadcast, options = {}
       closeTimers.delete(pairKey(sessionId, taskId));
     }
     if (!existing) {
-      byTask.set(taskId, { taskId, harnessId, startedAtMs: now(), lastActivityMs: now() });
+      byTask.set(taskId, { taskId, harnessId, startedAtMs: now2(), lastActivityMs: now2() });
       sessions2.set(sessionId, byTask);
       broadcast({
         type: "agent_edit_started",
@@ -10843,7 +10977,7 @@ function createSessionEditTracker(projectRoot, tasksDir, broadcast, options = {}
         at: iso()
       });
     } else {
-      existing.lastActivityMs = now();
+      existing.lastActivityMs = now2();
     }
     armIdleTimer(sessionId, taskId);
   }
@@ -10918,7 +11052,7 @@ function createSessionEditTracker(projectRoot, tasksDir, broadcast, options = {}
       for (const [sessionId, byTask] of sessions2) {
         const pair = byTask.get(taskId);
         if (!pair) continue;
-        pair.lastActivityMs = now();
+        pair.lastActivityMs = now2();
         armIdleTimer(sessionId, taskId);
         const clippedBefore = clip(before ?? "");
         const clippedAfter = clip(after);
@@ -12482,7 +12616,7 @@ var FSWatcher = class extends EventEmitter2 {
     if (this.options.cwd && !sysPath2.isAbsolute(path)) {
       fullPath = sysPath2.join(this.options.cwd, path);
     }
-    const now = /* @__PURE__ */ new Date();
+    const now2 = /* @__PURE__ */ new Date();
     const writes = this._pendingWrites;
     function awaitWriteFinishFn(prevStat) {
       statcb(fullPath, (err3, curStat) => {
@@ -12491,12 +12625,12 @@ var FSWatcher = class extends EventEmitter2 {
             awfEmit(err3);
           return;
         }
-        const now2 = Number(/* @__PURE__ */ new Date());
+        const now3 = Number(/* @__PURE__ */ new Date());
         if (prevStat && curStat.size !== prevStat.size) {
-          writes.get(path).lastChange = now2;
+          writes.get(path).lastChange = now3;
         }
         const pw = writes.get(path);
-        const df = now2 - pw.lastChange;
+        const df = now3 - pw.lastChange;
         if (df >= threshold) {
           writes.delete(path);
           awfEmit(void 0, curStat);
@@ -12507,7 +12641,7 @@ var FSWatcher = class extends EventEmitter2 {
     }
     if (!writes.has(path)) {
       writes.set(path, {
-        lastChange: now,
+        lastChange: now2,
         cancelWait: () => {
           writes.delete(path);
           clearTimeout(timeoutHandler);
@@ -13618,14 +13752,14 @@ function createDefaultRunner(kandownDir) {
         prompt: compiled.markdown,
         permissionMode: config.agent.permissionMode
       });
-      const now = (/* @__PURE__ */ new Date()).toISOString();
+      const now2 = (/* @__PURE__ */ new Date()).toISOString();
       upsertSessionIndexEntry(root, {
         id: session.id,
         harnessId: session.harnessId,
         title: indexEntryForPrompt(`${request.taskId} ${compiled.markdown}`),
         taskId: request.taskId,
-        createdAt: now,
-        updatedAt: now
+        createdAt: now2,
+        updatedAt: now2
       });
       return {
         runnerId: "default",
@@ -13682,10 +13816,10 @@ function herdrSocketPath() {
   return join37(base, "herdr", "herdr.sock");
 }
 function detectHerdr() {
-  const now = Date.now();
-  if (cached && now - cached.at < DETECT_TTL_MS) return cached.value;
+  const now2 = Date.now();
+  if (cached && now2 - cached.at < DETECT_TTL_MS) return cached.value;
   const value = probe();
-  cached = { at: now, value };
+  cached = { at: now2, value };
   return value;
 }
 function probe() {
@@ -14049,15 +14183,15 @@ function createHerdrRunner(kandownDir) {
         rollbackTaskStatus(kandownDir, request.taskId, prepared.originalStatus);
         throw new Error(`Herdr could not start ${prepared.agentName}: ${ran.error}`);
       }
-      const now = (/* @__PURE__ */ new Date()).toISOString();
-      startedAt.set(tab.paneId, now);
+      const now2 = (/* @__PURE__ */ new Date()).toISOString();
+      startedAt.set(tab.paneId, now2);
       return {
         runnerId: "herdr",
         runId: tab.paneId,
         taskId: request.taskId,
         agentId: request.agentId,
         state: "starting",
-        startedAt: now,
+        startedAt: now2,
         label: tabLabelForTask(request.taskId),
         workspaceId: tab.workspaceId,
         tabId: tab.tabId
@@ -14137,8 +14271,8 @@ var Instance = class {
     }
   }
   record(mode, status) {
-    const now = this.deps.now().toISOString();
-    return { pid: this.deps.pid, started: now, mode, status, updated: now };
+    const now2 = this.deps.now().toISOString();
+    return { pid: this.deps.pid, started: now2, mode, status, updated: now2 };
   }
   acquire(mode) {
     mkdirSync17(join39(this.path, ".."), { recursive: true });
@@ -14190,10 +14324,10 @@ function describeInstance(other, requestedMode = other.mode) {
   const s = other.status ?? { activity: "?" };
   const one = (ticket, sessionId, since) => `${ticket}${sessionId ? ` (Session ${sessionId.slice(0, 8)}\u2026, seit ${dayTime(since)})` : ""}`;
   const runs = s.runs?.length ? s.runs : s.ticket ? [{ ticket: s.ticket, sessionId: s.sessionId, since: s.since }] : [];
-  const now = runs.length === 0 ? [`  Jetzt: ${s.activity}`] : runs.length === 1 ? [`  Jetzt: ${s.activity} ${one(runs[0].ticket, runs[0].sessionId, runs[0].since)}`] : [`  Jetzt: ${runs.length} L\xE4ufe`, ...runs.map((r) => `    ${one(r.ticket, r.sessionId, r.since)}`)];
+  const now2 = runs.length === 0 ? [`  Jetzt: ${s.activity}`] : runs.length === 1 ? [`  Jetzt: ${s.activity} ${one(runs[0].ticket, runs[0].sessionId, runs[0].since)}`] : [`  Jetzt: ${runs.length} L\xE4ufe`, ...runs.map((r) => `    ${one(r.ticket, r.sessionId, r.since)}`)];
   return [
     `kandown ki l\xE4uft schon f\xFCr dieses Projekt (Prozess ${other.pid}, seit ${dayTime(other.started)}, Modus \u201E${other.mode}\u201C).`,
-    ...now,
+    ...now2,
     `  Stand von ${dayTime(other.updated)}`,
     `Die laufende Instanz beenden und neu starten: kandown ki --modus ${requestedMode} --ersetzen`
   ];
@@ -15100,7 +15234,7 @@ ${message}`;
         ...model ? { model } : {}
       });
       const titleOverride = typeof body.title === "string" && body.title.trim() ? body.title.trim() : void 0;
-      const now = (/* @__PURE__ */ new Date()).toISOString();
+      const now2 = (/* @__PURE__ */ new Date()).toISOString();
       const indexEntry = {
         id: session.id,
         harnessId: session.harnessId,
@@ -15109,8 +15243,8 @@ ${message}`;
         // 📖 t337 round 5: keep the user's opening prompt (capped) so a
         // harness that dies before registering never eats the typed text.
         ...message ? { promptPreview: message.slice(0, 400) } : {},
-        createdAt: now,
-        updatedAt: now
+        createdAt: now2,
+        updatedAt: now2
       };
       upsertSessionIndexEntry(projectRoot, indexEntry);
       const editRuntime = getAgentEditRuntime(kandownDir);
@@ -16237,8 +16371,8 @@ function formatDuration(ms) {
   const m = Math.floor(seconds / 60) % 60;
   return h ? `${h}:${two(m)}:${two(seconds % 60)}` : `${m}:${two(seconds % 60)}`;
 }
-function runStatusLine(run2, now) {
-  const duration = formatDuration(now.getTime() - new Date(run2.since).getTime());
+function runStatusLine(run2, now2) {
+  const duration = formatDuration(now2.getTime() - new Date(run2.since).getTime());
   const last = run2.lastStep ? `, zuletzt: ${run2.lastStep}` : "";
   return `\u23F3 ${run2.ticket} l\xE4uft seit ${duration}, ${run2.output.toLocaleString("de-DE")} Output-Tokens${last}`;
 }
@@ -16281,6 +16415,7 @@ init_sessions();
 import { resolve as resolve15 } from "path";
 
 // src/cli/lib/ki/board.ts
+init_comments();
 init_config();
 init_done_date();
 init_dependencies();
@@ -16333,14 +16468,14 @@ var STATES = {
   vmCrashed: { assignee: null, toReady: "never", again: "afterPoll", colour: "yellow" },
   vmInUse: { assignee: null, toReady: "never", again: "afterPoll", colour: "yellow" }
 };
-function endState(end, statusBefore, statusAfter, roleOf, now) {
+function endState(end, statusBefore, statusAfter, roleOf, now2) {
   if (end.modeMismatch) return { kind: "error", note: modeMismatchNote(end.modeMismatch.expected, end.modeMismatch.actual) };
   if (end.limitStop) return { kind: "limit", note: NOTES.limit };
   if (end.vm?.kind === "crashed") return { kind: "vmCrashed", note: NOTES.vmCrashed };
   const failed = end.resultError || end.code !== 0;
   if (failed && end.usageLimit) {
     const until = end.usageLimit.until;
-    const waitUntil = until ?? new Date(now.getTime() + FALLBACK_PAUSE_MINUTES * 6e4);
+    const waitUntil = until ?? new Date(now2.getTime() + FALLBACK_PAUSE_MINUTES * 6e4);
     return { kind: "paused", note: pausedNote(until), waitUntil };
   }
   const sameColumn = statusAfter.toLowerCase() === statusBefore.toLowerCase();
@@ -16457,19 +16592,12 @@ var Board = class {
     });
   }
   /**
-   * t107 Q.34: appends a line to the ticket's report, with the date as a prefix.
+   * t107 Q.34: a comment on the ticket (t149: before, a line in its report).
    * Used when the AI stopped without moving the ticket, so the user sees why.
    */
-  async appendReport(id, line) {
-    const stamp = this.deps.now().toISOString().slice(0, 10);
+  async addComment(id, text) {
     await this.changeTask(id, (fm) => {
-      const previous = typeof fm.report === "string" ? fm.report : "";
-      const entry = `**${stamp}**
-
-${line}`;
-      fm.report = previous.trim() ? `${previous}
-
-${entry}` : entry;
+      fm.comments = serializeComments([...parseComments(fm.comments), newComment(COMMENT_KI, text, this.deps.now())]);
     });
   }
   /**
@@ -16881,19 +17009,19 @@ var VmResource = class {
    * unowned VM down after the idle time (Q.26 A). `stopRun` ends a run of this script.
    */
   async tick(liveTickets, stopRun) {
-    const now = this.deps.now().getTime();
+    const now2 = this.deps.now().getTime();
     let lock = this.owner();
     if (lock && lock.project === this.project && !liveTickets.has(lock.ticket) && !this.deps.isProcessAlive(lock.pid)) {
       this.files.free();
       this.deps.log(`VM ${this.vm.name} freigegeben (Session von ${lock.ticket} l\xE4uft nicht mehr)`);
       lock = null;
-      this.idleSince = now;
+      this.idleSince = now2;
     }
     if (lock) {
       this.idleSince = null;
       const mine = lock.project === this.project && liveTickets.has(lock.ticket);
-      if (mine && lock.ready && !this.crashed.has(lock.ticket) && now - this.lastCheck >= this.vm.checkSeconds * 1e3) {
-        this.lastCheck = now;
+      if (mine && lock.ready && !this.crashed.has(lock.ticket) && now2 - this.lastCheck >= this.vm.checkSeconds * 1e3) {
+        this.lastCheck = now2;
         if (!await this.answers()) {
           this.deps.log(`${lock.ticket}: VM ${this.vm.name} antwortet nicht, Lauf wird angehalten und sp\xE4ter fortgesetzt`);
           this.crashed.add(lock.ticket);
@@ -16912,10 +17040,10 @@ var VmResource = class {
       return;
     }
     if (this.idleSince === null) {
-      this.idleSince = now;
+      this.idleSince = now2;
       return;
     }
-    if (now - this.idleSince >= this.vm.idleMinutes * 6e4) {
+    if (now2 - this.idleSince >= this.vm.idleMinutes * 6e4) {
       this.deps.log(`VM ${this.vm.name} seit ${this.vm.idleMinutes} Minuten ohne Lauf, wird heruntergefahren`);
       this.deps.stopVm(this.vm.name);
       this.files.forgetStartedByScript();
@@ -17151,14 +17279,14 @@ var KiRunner = class {
   }
   /** The status line of the terminal: one line per run that is on (t107 Q.37 C). */
   statusLines() {
-    const now = this.deps.now();
+    const now2 = this.deps.now();
     return [...this.active.values()].map(({ info: info2, lastStep }) => runStatusLine({
       ticket: info2.ticket,
       since: info2.since,
       // 📖 The same number the run's row gets at the end.
       output: this.board.sessionRecord(info2.ticket, { id: info2.sessionId, run: info2.since }, NOTES.running).output,
       lastStep
-    }, now));
+    }, now2));
   }
   /** Ends every run that is on (the sessions stay; state "abgebrochen", resumed later). */
   stopRuns() {
@@ -17186,18 +17314,14 @@ var KiRunner = class {
       const latest = rows[rows.length - 1];
       const key = { id: file.sessionId, run: latest && !latest.run ? void 0 : file.started };
       await this.board.noteSession(file.ticket, key, NOTES.aborted);
-      await this.reportProgress(file.ticket);
+      const lastMessage = this.progress.read(file.ticket).filter((line) => line.kind === "message").pop()?.text;
+      await this.board.addComment(file.ticket, `Lauf ${NOTES.aborted}, wird fortgesetzt.${lastMessage ? ` Letzte Meldung der KI: ${lastMessage}` : ""}`);
+      this.progress.remove(file.ticket);
       this.registry.remove(file.ticket);
       this.vm?.endOfRun(file.ticket);
       this.deps.log(`${file.ticket}: letzter Lauf wurde abgebrochen (Prozess ${file.pid} l\xE4uft nicht mehr), wird fortgesetzt`);
     }
     return live;
-  }
-  /** t128 Q.2: at the end of a run its messages go into the report; the live file goes away. */
-  async reportProgress(id) {
-    const entry = reportOfRun(this.progress.read(id));
-    if (entry) await this.board.appendReport(id, entry);
-    this.progress.remove(id);
   }
   /** What follows a state, from the table: skip, retry later, the source waits, wait for the VM. */
   follow(id, outcome, source) {
@@ -17258,7 +17382,8 @@ var KiRunner = class {
     });
     const cwdLabel = folders[0]?.path ?? this.settings.worktreeRoot;
     this.deps.log(`${task.id}: ${resume ? "setze Session fort" : "starte neue Session"} ${sessionId.slice(0, 8)}\u2026 in ${cwdLabel} (Modus ${this.mode}, ${model}, ${effort}, bisher ${usedBefore.toFixed(2)} \u20AC von ${(stopAt / 2).toFixed(2)} \u20AC)`);
-    this.progress.start(task.id);
+    this.progress.start(task.id, prompt, this.deps.now());
+    this.deps.log(`${task.id}: Protokoll mit Auftrag und Befehlen: ${this.progress.logPath(task.id)}`);
     const started = startRun({
       ticket: task.id,
       prompt,
@@ -17309,14 +17434,14 @@ var KiRunner = class {
         if ((merge || finished) && outcome.kind === "limit") outcome.kind = "limitReview";
         if (end.sessionId !== sessionId) await this.board.renameSession(task.id, sessionId, end.sessionId);
         await this.board.applyState(task.id, outcome, this.board.sessionRecord(task.id, { id: end.sessionId, run: since }, outcome.note), active);
-        await this.reportProgress(task.id);
+        this.progress.remove(task.id);
         if (end.lastAssistantText && (outcome.kind === "noMove" || outcome.kind === "aborted" || outcome.kind === "error")) {
-          await this.board.appendReport(task.id, `${outcome.note}. Letzte Meldung der KI: ${end.lastAssistantText}`);
+          await this.board.addComment(task.id, `${outcome.note}. Letzte Meldung der KI: ${end.lastAssistantText}`);
         }
         if ((merge || finished) && STATES[outcome.kind].colour === "green") {
           const problems = this.folders.updateMain(task);
           for (const problem of problems) this.deps.log(`${task.id}: ${problem}`);
-          if (problems.length) await this.board.appendReport(task.id, problems.join("\n"));
+          if (problems.length) await this.board.addComment(task.id, problems.join("\n"));
         }
         this.registry.remove(task.id);
         this.follow(task.id, outcome, source);
@@ -17332,9 +17457,9 @@ var KiRunner = class {
   }
   /** Fills one free place of a source: pick, check, start. */
   async startNext(source) {
-    const now = this.deps.now().getTime();
+    const now2 = this.deps.now().getTime();
     const until = this.pausedUntil.get(source);
-    if (until !== void 0 && now < until) return { kind: "paused" };
+    if (until !== void 0 && now2 < until) return { kind: "paused" };
     this.pausedUntil.delete(source);
     const live = await this.recoverAborted();
     if (live.size >= this.maxParallel) return { kind: "idle" };
@@ -17346,7 +17471,7 @@ var KiRunner = class {
     const blocked = new Set(tasks.filter((t) => inReview.has(t.id) && isMoney(t.assignee) && !checkStart(t, this.settings.eurLimit, eurPerUsd).ok).map((t) => t.id));
     const config = this.board.config();
     const crossed = /* @__PURE__ */ new Map();
-    const next = () => pickNext(tasks, config, (id) => live.has(id) || crossed.has(id) || merging && inReview.has(id) || blocked.has(id) || this.skipped.has(id) || (this.retryAfter.get(id) ?? 0) > now || this.waitingForVm.has(id) && !!this.vm?.busyFor(id));
+    const next = () => pickNext(tasks, config, (id) => live.has(id) || crossed.has(id) || merging && inReview.has(id) || blocked.has(id) || this.skipped.has(id) || (this.retryAfter.get(id) ?? 0) > now2 || this.waitingForVm.has(id) && !!this.vm?.busyFor(id));
     let pick = next();
     while (pick.task) {
       const other = crossingRun(pick.task.id, live, tasks, config);
@@ -17403,13 +17528,13 @@ var KiRunner = class {
         }
       }
       if (shouldStop()) break;
-      const now = this.deps.now().getTime();
+      const now2 = this.deps.now().getTime();
       let wait = this.settings.pollSeconds * 1e3;
       if (pausedTill !== null) {
         if (loggedPause !== pausedTill) this.deps.log(`Nutzungslimit: warte bis ${hhmm(new Date(pausedTill))}`);
         loggedPause = pausedTill;
         this.emitStatus(`wartet: Nutzungslimit bis ${hhmm(new Date(pausedTill))}`);
-        wait = Math.min(wait, Math.max(1e3, pausedTill - now));
+        wait = Math.min(wait, Math.max(1e3, pausedTill - now2));
       } else {
         this.emitStatus();
       }
