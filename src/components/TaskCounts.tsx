@@ -3,20 +3,23 @@
  * @description DODs and questions are counted apart everywhere a ticket shows
  * a number, on cards and list rows each with its own bar. The € amount is "used / limit": the same sum as in the Sessions
  * table, and the limit the KI script checks (the ticket's own one, otherwise
- * the general one of ki.json). Tickets without KI run and without own limit
+ * the general one of ki.json). Its bar shows how expensive the ticket was so far
+ * (t151, src/lib/cost-bar.ts) and counts live during a run. Tickets without KI run and without own limit
  * show no amount.
  *
  * @functions
  *  → showsEur: has the ticket an amount to show
- *  → EurBadge: used € / limit, red from the limit on
+ *  → EurBar: bar and used € / limit, the numbers red from the limit on
  *  → CountBars: one bar with its number for the DODs, one for the questions
  *  → ChecklistCounts: "DOD 3/5 · Q 1/2" as text
- * @exports showsEur, EurBadge, CountBars, ChecklistCounts
+ * @exports showsEur, EurBar, CountBars, ChecklistCounts
  */
 
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatEuro, parseEurLimit, shownEur, usedEur } from '../lib/ki-limit';
+import { costBar } from '../lib/cost-bar';
+import { parseEurLimit, shownEur, usedEur } from '../lib/ki-limit';
+import { useLiveSessions } from '../lib/ki-live';
 import { parseSessions } from '../lib/sessions';
 import { useStore } from '../lib/store';
 import type { TaskProgress } from '../lib/types';
@@ -27,28 +30,56 @@ export function showsEur(frontmatter: Record<string, unknown>): boolean {
   return parseSessions(frontmatter.sessions).length > 0 || parseEurLimit(frontmatter.eur_limit) !== undefined;
 }
 
-export function EurBadge({ frontmatter, className = '' }: { frontmatter: Record<string, unknown>; className?: string }) {
+interface EurBarProps {
+  taskId: string;
+  frontmatter: Record<string, unknown>;
+  /** card: whole euros, full width. row: whole euros, short bar. ticket: to the cent. */
+  view: 'card' | 'row' | 'ticket';
+  className?: string;
+}
+
+export function EurBar({ taskId, frontmatter, view, className = '' }: EurBarProps) {
   const { t, i18n } = useTranslation();
   const eurPerUsd = useStore(s => s.config.agent?.eurPerUsd);
   const general = useGeneralEurLimit(s => s.eur);
-  const sessions = parseSessions(frontmatter.sessions);
+  const sessions = useLiveSessions(taskId, frontmatter.sessions);
   const own = parseEurLimit(frontmatter.eur_limit);
   const shown = showsEur(frontmatter);
   useEffect(() => { if (shown) void loadGeneralEurLimit(); }, [shown]);
   if (!shown) return null;
-  const language = i18n.language || 'en';
   const used = usedEur(sessions, eurPerUsd);
   const limit = own ?? general;
   // 📖 Amount and mark ("≥", "≈") as in the Sessions table; red follows the script's own check.
   const { eur, mark } = shownEur(sessions, eurPerUsd);
+  const digits = view === 'ticket' ? 2 : 0;
+  const amount = (value: number) => new Intl.NumberFormat(i18n.language || 'en', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
+  const bar = costBar(eur);
+  const track = view === 'row' ? 'h-[5px] w-16 flex-none' : view === 'card' ? 'h-[6px] min-w-0 flex-1' : 'h-[8px] min-w-0 flex-1';
   return (
-    <span
-      data-task-eur
-      className={`font-mono text-[11px] leading-none tabular-nums whitespace-nowrap ${used >= limit ? 'font-semibold text-red-600 dark:text-red-400' : 'text-fg-muted'} ${className}`}
+    <div
+      data-task-cost={view}
+      className={`${view === 'row' ? 'inline-flex flex-none' : 'flex'} items-center gap-2 ${className}`}
       title={t('card.eurUsed', 'Used by KI runs / limit of this ticket')}
     >
-      {mark ? `${mark} ` : ''}{formatEuro(eur, language)} / {formatEuro(limit, language)}
-    </span>
+      {bar ? (
+        <div className={`${track} overflow-hidden rounded-full bg-black/[0.06] dark:bg-white/[0.1]`}>
+          <div
+            data-cost-fill
+            className="h-full rounded-full transition-[width,background-color] duration-300 ease-out"
+            style={{ width: `${bar.percent.toFixed(1)}%`, backgroundColor: bar.color }}
+          />
+        </div>
+      ) : (
+        <div className={`${track} rounded-full border border-dashed border-black/20 dark:border-white/25`} />
+      )}
+      {/* 📖 Fixed least width on cards: the same amount gives the same bar length on every card of the column. */}
+      <span
+        data-task-eur
+        className={`font-mono leading-none tabular-nums whitespace-nowrap ${view === 'ticket' ? 'text-[12.5px]' : 'text-[11px]'} ${view === 'card' ? 'min-w-[88px] text-right' : ''} ${used >= limit ? 'font-semibold text-red-600 dark:text-red-400' : 'text-fg-muted'}`}
+      >
+        {mark ? `${mark} ` : ''}€ {amount(eur)} / {amount(limit)}
+      </span>
+    </div>
   );
 }
 

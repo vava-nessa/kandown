@@ -63,11 +63,11 @@ describe.each(['card', 'row'] as const)('%s', view => {
     render(view, '');
     expect(bar('dods')).toEqual({ text: 'DOD 0/0', width: 'hinted' });
   });
-  it('shows used € / general limit, or the own limit of the ticket', () => {
+  it('shows used € / general limit in whole euros (t151), or the own limit of the ticket', () => {
     render(view, SESSION);
-    expect(eur()).toMatch(/1[.,]75.*\/.*2[.,]00/);
+    expect(eur()).toMatch(/€ 2 \/ 2$/);
     render(view, `${SESSION}eur_limit: 5\n`);
-    expect(eur()).toMatch(/1[.,]75.*\/.*5[.,]00/);
+    expect(eur()).toMatch(/€ 2 \/ 5$/);
   });
   it('no KI run and no own limit: no amount', () => {
     render(view, '', BODY);

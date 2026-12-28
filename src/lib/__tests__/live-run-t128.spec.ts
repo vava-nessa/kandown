@@ -13,7 +13,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { LiveRun } from '../live-run';
 
 const readLiveRun = vi.fn<(id: string) => Promise<LiveRun | null>>();
-vi.mock('../filesystem', () => ({ readLiveRun: (id: string) => readLiveRun(id) }));
+vi.mock('../filesystem', async original => ({ ...await original<typeof import('../filesystem')>(), readLiveRun: (id: string) => readLiveRun(id) }));
 
 import { SessionsSection } from '../../components/SessionsSection';
 import { initI18n } from '../i18n';
