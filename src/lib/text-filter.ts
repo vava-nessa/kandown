@@ -20,6 +20,7 @@
  * @exports TEXT_SECTIONS, TextSection, TextFilter, TaskSearchText, DEFAULT_TEXT_FILTER, taskSearchText, buildTaskTexts, isTextFilterActive, passesTextFilter, textFilterStorageKey, readTextFilter, writeTextFilter
  */
 
+import { parseComments } from './comments';
 import type { Subtask, TaskContent } from './types';
 
 export const TEXT_SECTIONS = ['title', 'description', 'subtasks', 'questions', 'report'] as const;
@@ -43,7 +44,7 @@ export const DEFAULT_TEXT_FILTER: TextFilter = {
 /** 📖 The headings of the two lists stay in the body; without this, "questions" would match every task that has the section. */
 const LIST_HEADING = /^#{1,6}\s+(subtasks?|questions?)\s*$/gim;
 
-const itemText = (item: Subtask) => [item.text, item.description, item.answer, item.report].filter(Boolean).join('\n');
+const itemText = (item: Subtask) => [item.text, item.description, item.answer, item.report, ...(item.comments ?? []).map(comment => comment.text)].filter(Boolean).join('\n');
 
 export function taskSearchText({ frontmatter, subtasks, body }: TaskContent): TaskSearchText {
   const isQuestion = (item: Subtask) => typeof item.question === 'number';
@@ -51,7 +52,8 @@ export function taskSearchText({ frontmatter, subtasks, body }: TaskContent): Ta
     description: body.replace(LIST_HEADING, ''),
     subtasks: subtasks.filter(item => !isQuestion(item)).map(itemText).join('\n'),
     questions: subtasks.filter(isQuestion).map(itemText).join('\n'),
-    report: typeof frontmatter.report === 'string' ? frontmatter.report : '',
+    // 📖 t149: comments took the place of the report, both are searched together.
+    report: [frontmatter.report, ...parseComments(frontmatter.comments).map(comment => comment.text)].filter(text => typeof text === 'string' && text).join('\n'),
   };
 }
 

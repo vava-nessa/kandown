@@ -300,7 +300,30 @@
     "progress": "{{done}} von {{total}} DODs erledigt",
     "tooltip": "DOD"
   },
+  "comments": {
+    "heading": "Kommentare",
+    "placeholder": "Kommentar schreiben...",
+    "send": "Kommentieren",
+    "save": "Speichern",
+    "cancel": "Abbrechen",
+    "edit": "Kommentar bearbeiten",
+    "edited": "bearbeitet"
+  },
+  "question": {
+    "heading": "Fragen",
+    "add": "Frage hinzufügen",
+    "placeholder": "Frage...",
+    "empty": "Noch keine Fragen.",
+    "progress": "{{done}} von {{total}} Fragen beantwortet",
+    "clear": "Antwort löschen",
+    "other": "Andere (eigene Antwort)",
+    "answerPlaceholder": "Antwort...",
+    "remove": "Frage entfernen",
+    "confirmRemove": "Diese Frage wirklich löschen?\n\n\"{{question}}\""
+  },
   "subtask": {
+    "assignee": "Zuständig",
+    "nobody": "<keiner>",
     "placeholder": "Unteraufgabe...",
     "rename": "Punkt umbenennen",
     "description": "Beschreibung",

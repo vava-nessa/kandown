@@ -50,8 +50,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const rows = () => [...host.querySelectorAll<HTMLElement>('[data-subtask-open], .flex.flex-col.rounded-\\[6px\\]')];
-const row = (i: number) => host.querySelectorAll<HTMLElement>('.flex.flex-col.rounded-\\[6px\\]')[i]!;
+const rows = () => [...host.querySelectorAll<HTMLElement>('[data-subtask-open], .flex.flex-col.rounded-\\[9px\\]')];
+const row = (i: number) => host.querySelectorAll<HTMLElement>('.flex.flex-col.rounded-\\[9px\\]')[i]!;
 const state = () => [0, 1].map(i => row(i).dataset.subtaskOpen ?? 'closed');
 const enter = (el: Element) => act(() => { el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: outside })); });
 const leave = (el: Element, to: Element = outside) => act(() => { el.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: to })); });
