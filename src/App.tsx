@@ -67,6 +67,7 @@ export function App() {
   const reloadBoard = useStore(s => s.reloadBoard);
   const openDrawer = useStore(s => s.openDrawer);
   const closeDrawer = useStore(s => s.closeDrawer);
+  const saveCommentDrafts = useStore(s => s.saveCommentDrafts);
   const recentProjects = useStore(s => s.recentProjects);
   const openRecentProject = useStore(s => s.openRecentProject);
   const tryAutoOpenServerProject = useStore(s => s.tryAutoOpenServerProject);
@@ -131,14 +132,27 @@ export function App() {
   useEffect(() => {
     if (!isOpen && !dirHandle) return;
     if (!urlTaskId) {
-      if (drawerTaskId) closeDrawer({ syncUrl: false });
+      // 📖 The browser's Back: a comment being written is saved first (t153).
+      if (drawerTaskId) {
+        void saveCommentDrafts().then(saved => {
+          if (saved && useStore.getState().drawerTaskId === drawerTaskId && !getTaskIdFromLocation(window.location)) closeDrawer({ syncUrl: false });
+        });
+      }
       return;
     }
     if (drawerTaskId === urlTaskId) return;
 
     const urlStillHasTask = getTaskIdFromLocation(window.location) === urlTaskId;
     void openDrawer(urlTaskId, { syncUrl: !urlStillHasTask, replace: !urlStillHasTask });
-  }, [isOpen, dirHandle, urlTaskId, drawerTaskId, openDrawer, closeDrawer]);
+  }, [isOpen, dirHandle, urlTaskId, drawerTaskId, openDrawer, closeDrawer, saveCommentDrafts]);
+
+  // 📖 t153: closing or reloading the tab leaves the task as well. The write
+  // outlives the page (`keepalive` in src/lib/filesystem.ts).
+  useEffect(() => {
+    const save = () => void saveCommentDrafts();
+    window.addEventListener('pagehide', save);
+    return () => window.removeEventListener('pagehide', save);
+  }, [saveCommentDrafts]);
 
   // 📖 When served via `npx kandown`, window.__KANDOWN_ROOT__ is set. Try to auto-open
   // the matching recent project (if user previously granted access) without showing the picker.

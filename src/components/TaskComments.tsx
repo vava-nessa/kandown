@@ -12,6 +12,7 @@
 
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { taskDraftKey } from '../lib/comment-drafts';
 import { parseComments, serializeComments } from '../lib/comments';
 import type { TaskFrontmatter } from '../lib/types';
 import { CommentThread } from './CommentThread';
@@ -53,7 +54,7 @@ export function TaskComments({ frontmatter, readOnly, onChange }: TaskCommentsPr
         <CommentThread
           comments={comments}
           readOnly={readOnly}
-          draftKey={frontmatter.id}
+          draftKey={taskDraftKey(frontmatter.id)}
           onChange={next => onChange('comments', serializeComments(next))}
         />
       </div>
