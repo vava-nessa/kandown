@@ -4,9 +4,10 @@
  * Q.13 A), from right to left (Q.11 A), inside a column by rank. A ticket
  * with assignee "Human" or "Money" (t125) is left alone, except in the active column (In
  * Progress), which the AI always takes (Q.12 D, Q.18 B). In the review
- * column (t127) the checklist decides instead of the assignee: a ticket with
- * every DOD and question checked is taken to be merged, any other one never
- * (no run, no cost). The caller passes the tickets that are excluded right
+ * column (t127, t150) the DODs and questions decide instead of the ticket's
+ * assignee: while one of the user's is open, the ticket is never taken (no
+ * run, no cost). With only the AI's own (or nobody's) open, or none, it is
+ * taken to settle them and to be merged. The caller passes the tickets that are excluded right
  * now (live run, pause, error, € limit used up in Review).
  *
  * Next to a run that is on, only a ticket that does not cross it may start
@@ -16,10 +17,9 @@
  * In the Backlog (t143) only new tickets are taken, each one once, and only
  * when nobody has changed them for a while (`readyForBacklogCheck`).
  *
- * @exports PickResult, pickNext, BACKLOG_QUIET_MINUTES, readyForBacklogCheck, crossingRun, isMoney, isUsersTicket
+ * @exports PickResult, readyInReview, pickNext, BACKLOG_QUIET_MINUTES, readyForBacklogCheck, crossingRun, isMoney, isUsersTicket
  */
 
-import { isChecklistComplete } from '../../../lib/checklist.js';
 import { resolveColumnRole } from '../../../lib/config.js';
 import { resolveDependencyStatus } from '../../../lib/dependencies.js';
 import { compareRanks, isValidRank } from '../../../lib/rank.js';
@@ -70,6 +70,12 @@ export interface PickResult {
   column?: string;
 }
 
+/** t150: nothing waits for the user. A ticket without any DOD or question gives the AI nothing to do and may not be merged. */
+export function readyInReview(task: KiTask): boolean {
+  const list = task.checklist;
+  return !!list && (list.dods > 0 || list.open > 0) && !task.openForHuman;
+}
+
 /** Picks the next ticket: checked columns from right to left, inside a column by rank. */
 export function pickNext(
   tasks: KiTask[],
@@ -87,7 +93,7 @@ export function pickNext(
       .sort(byRank);
     for (const task of candidates) {
       if (role === 'review') {
-        if (!isChecklistComplete(task.checklist)) continue;
+        if (!readyInReview(task)) continue;
       } else if (isUsersTicket(task.assignee) && role !== 'active') continue;
       return { task, column };
     }

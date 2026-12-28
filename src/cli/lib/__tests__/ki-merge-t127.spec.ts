@@ -1,5 +1,5 @@
 /**
- * @file Merge run of `kandown ki` and the gate for Done (t127, t132)
+ * @file Merge run of `kandown ki` and the gate for Done (t127, t132, t150)
  * @description Real board files, real git with a bare repo as "GitHub" and the
  * shipped extension examples/extensions/nur-mensch-erledigt over the real MCP
  * path. Claude Code is replaced by a function.
@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { checklistState, isChecklistComplete } from '../../../lib/checklist';
+import { checklistState, isChecklistComplete, openForHuman } from '../../../lib/checklist';
 import { normalizeKandownConfig } from '../../../lib/config';
 import { extensionStateDir } from '../../../lib/extensions/state';
 import { parseTaskFile } from '../../../lib/parser';
@@ -34,6 +34,8 @@ const META = {
 };
 const DONE = '## Questions\n\n- [x] Q.1: Frage?\n\n## Subtasks\n\n- [x] [KI] gebaut\n- [x] [Human] geprüft\n';
 const OPEN_DOD = DONE.replace('- [x] [Human]', '- [ ] [Human]');
+/** t150: only the AI's own DOD and question are open; the DOD of the user is checked. */
+const OPEN_KI = '## Questions\n\n- [ ] Q.1: Welche Farbe?\n  [ASSIGNEE] ki\n  [DESC] A: Blau\n  [DESC] B: Grün\n\n## Subtasks\n\n- [ ] gebaut\n- [x] geprüft\n  [ASSIGNEE] human\n';
 const ONLY_QUESTION = '## Questions\n\n- [x] Q.1: Frage?\n';
 const OPEN_QUESTION = DONE.replace('- [x] Q.1', '- [ ] Q.1');
 
@@ -52,6 +54,14 @@ function writeTask(id: string, status: string, body: string, extra = '') {
 }
 function readFm(id: string) {
   return parseTaskFile(readFileSync(join(board, 'tasks', `${id}.md`), 'utf8')).frontmatter;
+}
+
+async function call(name: string, args: Record<string, unknown>): Promise<{ error?: { message: string } }> {
+  const lines: string[] = [];
+  vi.spyOn(process.stdout, 'write').mockImplementation(((chunk: string | Uint8Array) => { lines.push(String(chunk)); return true; }) as typeof process.stdout.write);
+  await handleJsonRpc(kandownDir, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
+  await vi.waitFor(() => expect(lines.length).toBeGreaterThan(0));
+  return JSON.parse(lines.join(''));
 }
 
 beforeEach(() => {
@@ -80,15 +90,22 @@ describe('complete checklist', () => {
   });
 });
 
-describe('gate for Done over MCP', () => {
-  async function call(name: string, args: Record<string, unknown>): Promise<{ error?: { message: string } }> {
-    const lines: string[] = [];
-    vi.spyOn(process.stdout, 'write').mockImplementation(((chunk: string | Uint8Array) => { lines.push(String(chunk)); return true; }) as typeof process.stdout.write);
-    await handleJsonRpc(kandownDir, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
-    await vi.waitFor(() => expect(lines.length).toBeGreaterThan(0));
-    return JSON.parse(lines.join(''));
-  }
+describe('t150: whose open item is it', () => {
+  const open = (text: string, assignee = '') => openForHuman(`## Subtasks\n\n- [ ] ${text}\n${assignee && `  [ASSIGNEE] ${assignee}\n`}`);
 
+  it('the assignee decides; without one the older marks in the text', () => {
+    expect(open('ansehen', 'human')).toBe(1);
+    expect(open('bauen', 'ki')).toBe(0);
+    expect(open('bauen')).toBe(0);
+    for (const text of ['HUMAN: ansehen', '[Human] ansehen', '**HUMAN:** ansehen']) expect(open(text)).toBe(1);
+    expect(open('HUMAN: ansehen', 'ki')).toBe(0);
+    expect(open('[KI] bauen, der Human sieht es')).toBe(0);
+    expect(openForHuman('## Questions\n\n- [ ] Q.1: Frage?\n  [ASSIGNEE] human\n')).toBe(1);
+    expect(openForHuman(DONE)).toBe(0);
+  });
+});
+
+describe('gate for Done over MCP', () => {
   beforeEach(async () => {
     cpSync(join(process.cwd(), 'examples/extensions/nur-mensch-erledigt'), join(kandownDir, 'extensions/nur-mensch-erledigt'), { recursive: true });
     expect(await (await loadExtensionHost(kandownDir)).enable('nur-mensch-erledigt')).toBe(true);
@@ -100,9 +117,10 @@ describe('gate for Done over MCP', () => {
     writeTask('t3', 'Review', OPEN_QUESTION);
     writeTask('t4', 'Review', 'Nur Text\n');
     writeTask('t5', 'Review', ONLY_QUESTION);
+    writeTask('t6', 'Review', OPEN_KI);
     expect((await call('move_task', { id: 't1', status: 'Done' })).error).toBeUndefined();
     expect(readFm('t1').status).toBe('Done');
-    for (const [id, why] of [['t2', '1 von 3 offen'], ['t3', '1 von 3 offen'], ['t4', 'keine DODs'], ['t5', 'keine DODs']]) {
+    for (const [id, why] of [['t2', '1 von 3 offen'], ['t3', '1 von 3 offen'], ['t4', 'keine DODs'], ['t5', 'keine DODs'], ['t6', '2 von 3 offen']]) {
       expect((await call('move_task', { id, status: 'Done' })).error?.message).toContain(why);
       expect(readFm(id).status).toBe('Review');
     }
@@ -120,11 +138,19 @@ describe('gate for Done over MCP', () => {
 describe('choice of tickets in Review', () => {
   const config = normalizeKandownConfig({ board: { columns: COLUMNS, columnMeta: META } });
   const task = (id: string, body: string, assignee: string): KiTask =>
-    ({ id, status: 'Review', assignee, archived: false, elements: [], checklist: checklistState(body) });
+    ({ id, status: 'Review', assignee, archived: false, elements: [], checklist: checklistState(body), openForHuman: openForHuman(body) });
 
-  it('takes a complete ticket although it belongs to Human, never an incomplete one', () => {
-    expect(pickNext([task('t1', OPEN_DOD, 'KI'), task('t2', OPEN_QUESTION, 'Human'), task('t3', '', 'KI')], config, () => false).task).toBeNull();
+  const HUMAN_QUESTION = OPEN_QUESTION.replace('Frage?', 'Frage?\n  [ASSIGNEE] human');
+
+  it('takes a complete ticket although it belongs to Human, never one that waits for the user', () => {
+    expect(pickNext([task('t1', OPEN_DOD, 'KI'), task('t2', HUMAN_QUESTION, 'KI'), task('t3', '', 'KI')], config, () => false).task).toBeNull();
     expect(pickNext([task('t1', OPEN_DOD, 'KI'), task('t4', DONE, 'Human')], config, () => false).task?.id).toBe('t4');
+  });
+
+  it('t150: takes a ticket with only the AI\'s own or nobody\'s items open, not when one of the user is open too', () => {
+    expect(pickNext([task('t1', OPEN_KI, 'Human')], config, () => false).task?.id).toBe('t1');
+    expect(pickNext([task('t1', OPEN_QUESTION, 'Human')], config, () => false).task?.id).toBe('t1');
+    expect(pickNext([task('t1', `${OPEN_KI}- [ ] ansehen\n  [ASSIGNEE] human\n`, 'KI')], config, () => false).task).toBeNull();
   });
 
   it('takes nothing when the column is not checked for the AI', () => {
@@ -279,6 +305,61 @@ describe('merge run', () => {
     writeTask('t1', 'Review', OPEN_DOD, 'assignee: KI\n');
     expect(await runner(() => {}).step()).toBe('idle');
     expect(calls).toHaveLength(0);
+  });
+
+  it('t150: the file of a ticket waiting for the user stays as it is', async () => {
+    writeTask('t1', 'Review', `${OPEN_KI}- [ ] ansehen\n  [ASSIGNEE] human\n`, 'assignee: KI\n');
+    const before = readFileSync(join(board, 'tasks', 't1.md'), 'utf8');
+    const r = runner(() => {});
+    expect(await r.step()).toBe('idle');
+    expect(await r.step()).toBe('idle');
+    expect(calls).toHaveLength(0);
+    expect(readFileSync(join(board, 'tasks', 't1.md'), 'utf8')).toBe(before);
+  });
+
+  it('t150: only items of the AI open: it settles them over MCP and merges in the same run', async () => {
+    writeTask('t1', 'Review', OPEN_KI, 'assignee: Human\n');
+    const r = runner(async cwd => {
+      expect((await call('answer_question', { id: 't1', number: '1', option: 'B' })).error).toBeUndefined();
+      expect((await call('add_comment', { id: 't1', subtask: 1, text: 'Tests grün.' })).error).toBeUndefined();
+      expect((await call('check_subtask', { id: 't1', index: 1 })).error).toBeUndefined();
+      merge(cwd);
+      expect((await call('move_task', { id: 't1', status: 'Done' })).error).toBeUndefined();
+    });
+    expect(await r.step()).toBe('moved');
+    const prompt = calls[0].args[1];
+    for (const part of ['die nicht „human“ gehören', 'answer_question', 'Zuständigkeit der DODs', '[ASSIGNEE] human', 'zusammen, ohne Rückfrage']) expect(prompt).toContain(part);
+    expect(prompt).not.toContain('alle DODs und Fragen sind abgehakt');
+    const text = readFileSync(join(board, 'tasks', 't1.md'), 'utf8');
+    expect(text).toContain('[CHOICE] B');
+    expect(text).toContain('Tests grün.');
+    expect(readFm('t1').status).toBe('Done');
+    expect(head(board)).toBe(head(hub, 'main'));
+  });
+
+  it('t150 Q.1 A: a DOD handed to the user keeps the ticket in Review, without a second run', async () => {
+    writeTask('t1', 'Review', '## Subtasks\n\n- [ ] gebaut\n- [x] geprüft\n', 'assignee: Human\n');
+    const before = head(board);
+    const r = runner(async () => {
+      expect((await call('update_task', { id: 't1', edits: [{ old_text: '- [ ] gebaut', new_text: '- [ ] gebaut\n  [ASSIGNEE] human' }] })).error).toBeUndefined();
+      expect((await call('add_comment', { id: 't1', subtask: 1, text: 'Bitte ansehen.' })).error).toBeUndefined();
+      expect((await call('check_subtask', { id: 't1', index: 1 })).error).toBeDefined();
+    });
+    expect(await r.step()).toBe('review');
+    expect(readFm('t1')).toMatchObject({ status: 'Review', assignee: 'Human' });
+    expect(parseSessions(readFm('t1').sessions)[0].note).toBe(NOTES.waitsForHuman);
+    expect(head(board)).toBe(before);
+    expect(await r.step()).toBe('idle');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('t150: ended with its own DOD still open: Todo, not one run after the other', async () => {
+    writeTask('t1', 'Review', OPEN_KI);
+    const r = runner(() => {});
+    expect(await r.step()).toBe('noMove');
+    expect(readFm('t1').status).toBe('Todo');
+    expect(await r.step()).toBe('idle');
+    expect(calls).toHaveLength(1);
   });
 
   it('red test: the AI moves it to Todo, main stays, the note says so', async () => {

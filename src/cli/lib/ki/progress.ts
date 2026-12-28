@@ -69,6 +69,7 @@ const BOARD_STEPS: Record<string, string> = {
   update_task: 'ändert Ticket',
   move_task: 'verschiebt Ticket',
   add_question: 'stellt eine Frage in Ticket',
+  answer_question: 'beantwortet eine Frage in Ticket',
   add_subtask: 'ergänzt die Checkliste in Ticket',
   check_subtask: 'hakt einen Punkt ab in Ticket',
   add_comment: 'schreibt einen Kommentar in Ticket',

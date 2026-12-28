@@ -13,7 +13,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { COMMENT_KI, newComment, parseComments, serializeComments } from '../../../lib/comments.js';
 import { resolveColumnNameByRole, resolveColumnRole } from '../../../lib/config.js';
-import { checklistState } from '../../../lib/checklist.js';
+import { checklistState, openForHuman } from '../../../lib/checklist.js';
 import { withDoneDate } from '../../../lib/done-date.js';
 import { normalizeDeps } from '../../../lib/dependencies.js';
 import { taskElements } from '../../../lib/elements.js';
@@ -91,6 +91,7 @@ export class Board {
           model: typeof fm.model === 'string' && fm.model.trim() ? fm.model.trim() : undefined,
           effort: parseEffort(fm.effort),
           checklist: checklistState(t.body),
+          openForHuman: openForHuman(t.body),
           created: typeof fm.created === 'string' ? fm.created.trim() : undefined,
           changedAt: this.changedAt(id, fm),
           backlogChecked: typeof fm.backlog_checked === 'string' && fm.backlog_checked.trim() !== '',
