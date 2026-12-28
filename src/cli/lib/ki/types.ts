@@ -8,6 +8,7 @@
  *  5 folders.ts    Arbeitsordner: worktrees, reading folders, memory link, cleanup, main branch after a merge
  *  6 run.ts        Lauf: start or resume Claude Code, count tokens, detect limit and end
  *  7 board.ts      Board: the only place of the script that writes into a ticket
+ *  8 backup.ts     Sicherung: once a day a commit of tickets and attachments (t152)
  *  states.ts       Zustände: one table, every state with its note and what follows
  *  instance.ts     part of 1: only one script per project (t107 Q.30)
  *

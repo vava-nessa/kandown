@@ -15,6 +15,7 @@
  * its trial merge is never outdated by another one; afterwards the local main
  * branch is moved forward (5). A run from In Progress whose ticket is complete at
  * its end merges by itself (t132) when the AI also works in the review column.
+ * Before every pass the daily backup of the tickets runs when it is due (8, t152).
  * Between the passes the VM block checks the VM (4). What follows a state
  * (wait, retry, skip, wait for the VM) comes from the table in states.ts.
  *
@@ -25,6 +26,7 @@ import { resolve } from 'node:path';
 import { usedEur } from '../../../lib/ki-limit.js';
 import { parseSessions } from '../../../lib/sessions.js';
 import { runStatusLine } from './activity.js';
+import type { DailyBackup } from './backup.js';
 import { Board, type RunKey } from './board.js';
 import { checkStart } from './checks.js';
 import { Folders } from './folders.js';
@@ -105,6 +107,7 @@ export class KiRunner {
     readonly settings: KiSettings,
     readonly deps: KiDeps,
     vmDeps?: VmDeps,
+    readonly backup?: DailyBackup,
   ) {
     this.projectRoot = resolve(kandownDir, '..');
     this.board = new Board(kandownDir, settings.claudeProjectsDir, deps);
@@ -413,6 +416,8 @@ export class KiRunner {
   async run(shouldStop: () => boolean = () => false): Promise<void> {
     let loggedPause: number | null = null;
     while (!shouldStop()) {
+      await this.backup?.tick();
+      if (shouldStop()) break;
       await this.vmTick();
       let pausedTill: number | null = null;
       for (const [source, count] of Object.entries(this.sources)) {

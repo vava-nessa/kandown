@@ -16,7 +16,7 @@
 
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { reposForElements, type KiRepo, type KiSettings } from './settings.js';
+import { BACKUP_PATHS, reposForElements, type KiRepo, type KiSettings } from './settings.js';
 import { claudeProjectKey, type KiDeps, type KiFolder, type KiTask } from './types.js';
 
 export class Folders {
@@ -80,6 +80,18 @@ export class Folders {
   }
 
   /**
+   * t152: true when the main branch has only gone on by tickets and settings (the daily backup).
+   * 📖 Then no rebase: it would rewrite commits that are already in an open PR, every day,
+   * and the ticket branch does not need these files.
+   */
+  private onlyBackupsSince(repo: KiRepo, path: string): boolean {
+    if (repo.path !== this.projectRoot) return false;
+    const diff = this.deps.git(['diff', '--name-only', '--no-renames', '-z', `HEAD...${repo.mainBranch}`], path);
+    const files = diff.stdout.split('\0').filter(Boolean);
+    return diff.status === 0 && files.length > 0 && files.every(f => BACKUP_PATHS.some(p => f.startsWith(`${p}/`)));
+  }
+
+  /**
    * Worktree per repo, created on first use and rebased before every run.
    * 📖 `rebase` false for the merge run (t127): the reviewed and pushed commits stay
    * as they are; a rebase would need a force push onto the open PR.
@@ -101,7 +113,8 @@ export class Folders {
         this.deps.log(`${task.id}: Ordner ${path} angelegt (Zweig ${task.id})`);
       }
       this.dropGenerated(path);
-      const conflict = rebase && this.deps.git([...this.gitIdentity(), 'rebase', '--autostash', repo.mainBranch], path).status !== 0;
+      const conflict = rebase && !this.onlyBackupsSince(repo, path)
+        && this.deps.git([...this.gitIdentity(), 'rebase', '--autostash', repo.mainBranch], path).status !== 0;
       this.linkMemory(path);
       out.push({ key: repo.key, path, mainBranch: repo.mainBranch, conflict });
     }
