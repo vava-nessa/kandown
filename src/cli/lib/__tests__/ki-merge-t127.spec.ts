@@ -202,13 +202,13 @@ describe('merge run', () => {
     expect(atStart).toBe(reviewed);
     const prompt = calls[0].args[1];
     expect(prompt).toContain('Führe es jetzt fertig zusammen');
-    expect(prompt).toContain('nicht zusammenführen, Bericht mit add_report, Ticket nach „Todo“');
+    expect(prompt).toContain('nicht zusammenführen, Kommentar mit add_comment, Ticket nach „Todo“');
     expect(prompt).toContain(`${board}/CLAUDE.md`);
     expect(prompt).not.toContain('fertig → „Review“');
     expect(head(board)).toBe(head(hub, 'main'));
     expect(existsSync(join(board, 'neu.txt'))).toBe(true);
     expect(readFm('t1').status).toBe('Done');
-    expect(readFm('t1').report).toBeUndefined();
+    expect(readFm('t1').comments).toBeUndefined();
     expect(await r.step()).toBe('idle');
     expect(calls).toHaveLength(1);
     expect(existsSync(join(root, 'ki', 'app-t1'))).toBe(false);
@@ -222,7 +222,7 @@ describe('merge run', () => {
     expect(prompt).toContain('in diesem Lauf direkt zusammenführen');
     expect(prompt).toContain('mindestens ein DOD');
     expect(prompt).toContain('Fehlt eine Bedingung');
-    expect(prompt).toContain('nicht zusammenführen, Bericht mit add_report, Ticket nach „Todo“');
+    expect(prompt).toContain('nicht zusammenführen, Kommentar mit add_comment, Ticket nach „Todo“');
     expect(prompt).not.toContain('Baue nichts Neues');
     expect(prompt).not.toContain('fertig → „Review“');
     expect(head(board)).toBe(head(hub, 'main'));
@@ -306,7 +306,7 @@ describe('merge run', () => {
     await runner(cwd => { merge(cwd); moveTaskToColumnDetailed(kandownDir, 't1', 'Done'); }).step();
     expect(head(board)).toBe(before);
     expect(readFileSync(join(board, 'neu.txt'), 'utf8')).toBe('vom Nutzer\n');
-    expect(readFm('t1').report).toContain('nicht auf github/main nachgezogen');
+    expect(readFm('t1').comments).toContain('nicht auf github/main nachgezogen');
   });
 
   it('€ limit used up: stays in Review with Money, others go on; a raised limit is enough (Q.2)', async () => {

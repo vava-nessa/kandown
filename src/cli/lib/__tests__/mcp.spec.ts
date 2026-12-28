@@ -188,11 +188,12 @@ describe('MCP server: slugged task files', () => {
     const created = await callTool('create_task', { title: '[Bug] Report target' });
     const id = created.result?.content[0].text.replace('Created task ', '');
     const answer = await callTool('add_report', { id, report: 'Report from MCP' });
-    expect(answer.result?.content[0].text).toBe(`Appended report to ${id}`);
+    expect(answer.result?.content[0].text).toBe(`Added a comment to ${id}`);
     const files = taskFiles();
     expect(files).toHaveLength(1);
     const task = readTaskFile(files[0]);
-    expect(String(task.frontmatter.report)).toMatch(/^\*\*\d{4}-\d{2}-\d{2}\*\*\n\nReport from MCP$/);
+    expect(task.frontmatter.report).toBeUndefined();
+    expect(String(task.frontmatter.comments)).toMatch(/^\[COMMENT KI \d{4}-\d{2}-\d{2}T[\d:]+Z\] Report from MCP$/);
     expect(task.body).not.toContain('Report from MCP');
   });
 });
@@ -202,22 +203,46 @@ describe('MCP editing tools', () => {
     return readTaskFile(`${id}.md`).body;
   }
 
-  it('add_report writes into the Report field, keeps earlier reports and leaves the description alone', async () => {
-    const description = 'History\n\n## Report\n\nOld report in the description\n\n## Subtasks\n\n- [x] done item\n- [ ] open item';
-    writeFileSync(join(projectDir, 'tasks', 't1.md'), serializeTaskFile(
-      { id: 't1', title: 't1', status: 'Backlog', report: 'First report\n\nwith two lines' },
-      description,
-    ));
-    const answer = await callTool('add_report', { id: 't1', report: 'Second report\n\n- point' });
-    expect(answer.result?.content[0].text).toBe('Appended report to t1');
+  it('t149: add_comment and the old add_report add comments, oldest first; report and description stay', async () => {
+    const description = 'History\n\n## Subtasks\n\n- [x] done item\n- [ ] open item';
+    writeFileSync(join(projectDir, 'tasks', 't1.md'), serializeTaskFile({ id: 't1', title: 't1', status: 'Backlog', report: 'First report\n\nwith two lines' }, description));
+    expect((await callTool('add_comment', { id: 't1', text: 'Zweiter Lauf\n\n- Punkt' })).result?.content[0].text).toBe('Added a comment to t1');
+    await callTool('add_report', { id: 't1', report: '[Dritter]' });
     const task = readTaskFile('t1.md');
     expect(task.body.trim()).toBe(description);
-    expect(String(task.frontmatter.report)).toMatch(/^First report\n\nwith two lines\n\n\*\*\d{4}-\d{2}-\d{2}\*\*\n\nSecond report\n\n- point$/);
-    const again = await callTool('add_report', { id: 't1', report: 'Third' });
-    expect(again.result?.content[0].text).toBe('Appended report to t1');
-    const report = String(readTaskFile('t1.md').frontmatter.report);
-    expect(report.indexOf('Second report')).toBeLessThan(report.indexOf('Third'));
-    expect(readTaskFile('t1.md').body.trim()).toBe(description);
+    expect(task.frontmatter.report).toBe('First report\n\nwith two lines');
+    const shown = JSON.parse((await callTool('get_task', { id: 't1' })).result?.content[0].text);
+    expect(shown.comments.map((c: any) => [c.author, c.text])).toEqual([['KI', 'Zweiter Lauf\n\n- Punkt'], ['KI', '[Dritter]']]);
+    expect(shown.frontmatter.comments).toBeUndefined();
+    expect((await callTool('add_comment', { id: 't1', text: ' ' })).error?.message).toBe('text is empty');
+  });
+
+  it('t149: a comment on a DOD; the check stays; a DOD of the human is not checked by the KI', async () => {
+    writeTask('t1', {});
+    await callTool('add_question', { id: 't1', text: 'Frage' });
+    await callTool('add_subtask', { id: 't1', text: 'Eins', done: true });
+    await callTool('add_subtask', { id: 't1', text: 'Ansehen', assignee: 'human' });
+    expect((await callTool('add_comment', { id: 't1', subtask: 1, text: 'Belegt.' })).result?.content[0].text).toBe('Added a comment to subtask 1 of t1');
+    const shown = JSON.parse((await callTool('get_task', { id: 't1' })).result?.content[0].text);
+    expect(shown.subtasks[0]).toMatchObject({ done: true, text: 'Eins', comments: [{ author: 'KI', text: 'Belegt.' }] });
+    expect(shown.subtasks[1]).toEqual({ index: 2, done: false, text: 'Ansehen', assignee: 'human' });
+    const before = body('t1');
+    expect((await callTool('check_subtask', { id: 't1', index: 2 })).error?.message).toContain('assigned to the human');
+    expect((await callTool('add_subtask', { id: 't1', text: 'x', assignee: 'human', done: true })).error).toBeDefined();
+    expect((await callTool('add_comment', { id: 't1', subtask: 3, text: 'x' })).error?.message).toContain('between 1 and 2');
+    expect(body('t1')).toBe(before);
+  });
+
+  it('t149: update_task cannot change comments, questions or the check of the human through the body', async () => {
+    const text = 'Text\n\n## Questions\n\n- [ ] Q.1: Frage?\n  [DESC] A: ja\n\n## Subtasks\n\n- [ ] Ansehen\n  [ASSIGNEE] human\n  [COMMENT Human 2026-12-28T10:00:00Z] zu blass';
+    writeFileSync(join(projectDir, 'tasks', 't1.md'), serializeTaskFile({ id: 't1', title: 't1', status: 'Backlog' }, text));
+    const edit = (old_text: string, new_text: string) => callTool('update_task', { id: 't1', edits: [{ old_text, new_text }] });
+    expect((await edit('zu blass', 'gut')).error?.message).toContain('add_comment');
+    expect((await edit('Frage?', 'Andere Frage?')).error?.message).toContain('Q.1');
+    expect((await edit('- [ ] Q.1', '- [x] Q.1')).error?.message).toContain('Q.1');
+    expect((await edit('- [ ] Ansehen', '- [x] Ansehen')).error?.message).toContain('only the user');
+    expect(body('t1').trim()).toBe(text);
+    expect((await edit('Text', 'Neuer Text')).error).toBeUndefined();
   });
 
   it('update_task edits by exact snippet and refuses ambiguous ones without writing', async () => {
@@ -240,7 +265,8 @@ describe('MCP editing tools', () => {
     await callTool('add_subtask', { id: 't1', text: 'Second criterion' });
     const checked = await callTool('check_subtask', { id: 't1', index: 2 });
     expect(checked.result?.content[0].text).toBe('Checked subtask 2 of t1');
-    expect(body('t1')).toContain('- [ ] First criterion\n  [DESC] How to test it\n- [x] Second criterion');
+    expect(body('t1')).toContain('- [ ] First criterion\n  [COMMENT KI ');
+    expect(body('t1')).toMatch(/Z\] How to test it\n- \[x\] Second criterion/);
     const shown = JSON.parse((await callTool('get_task', { id: 't1' })).result?.content[0].text);
     expect(shown.subtasks.map((s: any) => [s.index, s.done, s.text])).toEqual([[1, false, 'First criterion'], [2, true, 'Second criterion']]);
     const outOfRange = await callTool('check_subtask', { id: 't1', index: 3 });
@@ -270,11 +296,12 @@ describe('MCP editing tools', () => {
       spy.mockRestore();
     }
     const names = JSON.parse(written[0]).result.tools.map((t: any) => t.name);
-    expect(names).toEqual(expect.arrayContaining(['update_task', 'add_subtask', 'check_subtask', 'add_dependencies', 'add_report', 'add_attachment']));
+    expect(names).toEqual(expect.arrayContaining(['update_task', 'add_subtask', 'check_subtask', 'add_dependencies', 'add_comment', 'add_report', 'add_attachment']));
     // 📖 t133: the DOD tools say whose item it is.
     const about = (name: string) => JSON.parse(written[0]).result.tools.find((t: any) => t.name === name).description;
-    expect(about('add_subtask')).toContain('"HUMAN: "');
-    expect(about('check_subtask')).toContain('Never check an item marked for a human');
+    expect(about('add_subtask')).toContain('assignee "human"');
+    expect(about('check_subtask')).toContain('only the user checks it');
+    expect(names).not.toContain('check_question');
   });
 });
 
@@ -400,7 +427,7 @@ describe('MCP questions (t101)', () => {
     const answer = await callTool('add_question', { id: 't1', text: 'Wo steht der Abschnitt?', description: 'Erklärung', options: ['Oben', 'Unten', 'Daneben'], attachments: ['bild.png'] });
     expect(answer.result?.content[0].text).toBe('Added Q.1 to t1');
     const text = body();
-    expect(text).toContain('## Questions\n\n- [ ] Q.1: Wo steht der Abschnitt?\n  [DESC] Erklärung\n  [DESC] A: Oben\n  [DESC] B: Unten\n  [DESC] C: Daneben\n  [DESC] Attachment: bild.png');
+    expect(text).toContain('## Questions\n\n- [ ] Q.1: Wo steht der Abschnitt?\n  [ASSIGNEE] human\n  [DESC] Erklärung\n  [DESC] A: Oben\n  [DESC] B: Unten\n  [DESC] C: Daneben\n  [DESC] Attachment: bild.png');
     expect(text.indexOf('## Questions')).toBeLessThan(text.indexOf('## Subtasks'));
     expect((await callTool('add_question', { id: 't1', text: 'Zweite' })).result?.content[0].text).toBe('Added Q.2 to t1');
   });
@@ -414,16 +441,22 @@ describe('MCP questions (t101)', () => {
     expect(body()).toBe(before);
   });
 
-  it('check_question checks and unchecks; add_question_note appends "KI:" to the description', async () => {
+  it('t149: follow_up_to makes Q.1.1, Q.1.2 right below Q.1; an unknown number is refused', async () => {
     writeTask('t1', {});
-    await callTool('add_question', { id: 't1', text: 'Frage', options: ['Ja', 'Nein'] });
-    expect((await callTool('check_question', { id: 't1', number: 1 })).result?.content[0].text).toBe('Checked Q.1 of t1');
-    expect(body()).toContain('- [x] Q.1: Frage');
-    await callTool('check_question', { id: 't1', number: 1, done: false });
-    expect(body()).toContain('- [ ] Q.1: Frage');
-    await callTool('add_question_note', { id: 't1', number: 1, text: 'Dann B.' });
-    expect(body()).toContain('  [DESC] B: Nein\n  [DESC] KI: Dann B.');
-    expect((await callTool('check_question', { id: 't1', number: 7 })).error?.message).toContain('t1 has no Q.7 (questions: Q.1)');
+    await callTool('add_question', { id: 't1', text: 'Eins', options: ['Ja', 'Nein'] });
+    await callTool('add_question', { id: 't1', text: 'Zwei' });
+    expect((await callTool('add_question', { id: 't1', text: 'Welche?', follow_up_to: 1 })).result?.content[0].text).toBe('Added Q.1.1 to t1');
+    expect((await callTool('add_question', { id: 't1', text: 'Und?', follow_up_to: 1 })).result?.content[0].text).toBe('Added Q.1.2 to t1');
+    expect((await callTool('add_question', { id: 't1', text: 'Drei' })).result?.content[0].text).toBe('Added Q.3 to t1');
+    expect(body().match(/Q\.[\d.]+: \S+/g)).toEqual(['Q.1: Eins', 'Q.1.1: Welche?', 'Q.1.2: Und?', 'Q.2: Zwei', 'Q.3: Drei']);
+    expect((await callTool('add_question', { id: 't1', text: 'x', follow_up_to: 7 })).error?.message).toContain('t1 has no Q.7 (questions: Q.1, Q.1.1');
+  });
+
+  it('t149: the answer is the chosen option in words; the greyed text of Other is no answer then', async () => {
+    writeFileSync(join(projectDir, 'tasks', 't1.md'), serializeTaskFile({ id: 't1', title: 't1', status: 'Backlog' },
+      '## Questions\n\n- [x] Q.1: Wie?\n  [DESC] A: Eins\n  [DESC] B: Zwei\n  [CHOICE] B\n  [ANSWER] alter Text\n- [x] Q.2: Und?\n  [CHOICE] other\n  [ANSWER] eigener Text'));
+    const shown = JSON.parse((await callTool('get_task', { id: 't1' })).result?.content[0].text);
+    expect(shown.questions.map((q: any) => q.answer)).toEqual(['B: Zwei', 'eigener Text']);
   });
 
   it('get_task lists questions apart; subtask indexes count subtasks only', async () => {
@@ -432,20 +465,18 @@ describe('MCP questions (t101)', () => {
     await callTool('add_subtask', { id: 't1', text: 'DOD eins' });
     const shown = JSON.parse((await callTool('get_task', { id: 't1' })).result?.content[0].text);
     expect(shown.subtasks).toEqual([{ index: 1, done: false, text: 'DOD eins' }]);
-    expect(shown.questions).toEqual([{ number: 1, done: false, text: 'Frage' }]);
+    expect(shown.questions).toEqual([{ number: 1, done: false, text: 'Frage', assignee: 'human' }]);
     await callTool('check_subtask', { id: 't1', index: 1 });
     expect(body()).toContain('- [x] DOD eins');
     expect(body()).toContain('- [ ] Q.1: Frage');
   });
 
-  it('t111: get_task lists the answer of a question; a KI note keeps the answer', async () => {
+  it('t111: get_task lists an answer typed without a choice, still open', async () => {
     writeFileSync(join(projectDir, 'tasks', 't1.md'), serializeTaskFile(
       { id: 't1', title: 't1', status: 'Backlog' },
       'Text\n\n## Questions\n\n- [ ] Q.1: Frage\n  [DESC] A: Ja\n  [ANSWER] A, aber kleiner\n  [ANSWER] zweite Zeile',
     ));
     const shown = JSON.parse((await callTool('get_task', { id: 't1' })).result?.content[0].text);
     expect(shown.questions).toEqual([{ number: 1, done: false, text: 'Frage', description: 'A: Ja', answer: 'A, aber kleiner\nzweite Zeile' }]);
-    await callTool('add_question_note', { id: 't1', number: 1, text: 'Verstanden.' });
-    expect(body()).toContain('  [DESC] A: Ja\n  [DESC] KI: Verstanden.\n  [ANSWER] A, aber kleiner\n  [ANSWER] zweite Zeile');
   });
 });

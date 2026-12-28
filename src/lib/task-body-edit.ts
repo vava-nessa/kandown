@@ -1,21 +1,13 @@
 /**
  * @file Task body edits for agents
- * @description Pure text operations the MCP server applies to a task body:
- * appending a dated entry to the task's report and replacing exact text
- * snippets. They run when an agent calls `add_report` or `update_task` over
- * MCP, and never touch anything outside the part they are asked to change.
- *
- * 📖 Reports go into the `report:` frontmatter field, which the browser shows
- * as the "Report" area. The original `add_report` wrote a `## Report` heading
- * into the description instead (and replaced everything after it, so a
- * second report erased the subtasks). Existing `## Report` text in a
- * description is left alone (user decision, t91).
+ * @description Pure text operation the MCP server applies to a task body:
+ * replacing exact text snippets. It runs when an agent calls `update_task`
+ * over MCP and never touches anything outside the part it is asked to change.
  *
  * @functions
- *  → appendReportField: add a dated entry to the `report:` field
  *  → applyTextEdits: replace exact snippets, each of which must occur once
  *
- * @exports appendReportField, applyTextEdits, TextEdit
+ * @exports applyTextEdits, TextEdit
  * @see src/cli/lib/mcp.ts
  */
 
@@ -23,18 +15,6 @@
 export interface TextEdit {
   old_text: string;
   new_text: string;
-}
-
-/**
- * 📖 New value of the `report:` frontmatter field: the earlier reports, then
- * the new one under a bold date line. The browser shows this field as the
- * task's "Report" area (TaskWorkspace / Drawer), so agent reports land there
- * and not in the description.
- */
-export function appendReportField(current: unknown, report: string, date: string): string {
-  const entry = `**${date}**\n\n${report.replace(/\r\n?/g, '\n').trim()}`;
-  const earlier = typeof current === 'string' ? current.replace(/\r\n?/g, '\n').trim() : '';
-  return earlier ? `${earlier}\n\n${entry}` : entry;
 }
 
 /**
