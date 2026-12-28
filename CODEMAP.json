@@ -504,8 +504,8 @@
     },
     {
       "path": "src/cli/lib/__tests__/ki-merge-t127.spec.ts",
-      "lines": 351,
-      "title": "Merge run of `kandown ki` and the gate for Done (t127, t132)",
+      "lines": 457,
+      "title": "Merge run of `kandown ki` and the gate for Done (t127, t132, t150)",
       "summary": "Real board files, real git with a bare repo as \"GitHub\" and the shipped extension examples/extensions/nur-mensch-erledigt over the real MCP path."
     },
     {
@@ -534,7 +534,7 @@
     },
     {
       "path": "src/cli/lib/__tests__/mcp.spec.ts",
-      "lines": 483,
+      "lines": 501,
       "title": "MCP server integration tests",
       "summary": "Drives `handleJsonRpc` (the stdio MCP server's request handler) against real task files and a real jiti-loaded extension."
     },
@@ -1487,7 +1487,7 @@
     },
     {
       "path": "src/cli/lib/ki/board.ts",
-      "lines": 210,
+      "lines": 211,
       "title": "Board (building block 7 of `kandown ki`, t107): the only place of the script that writes into a ticket",
       "summary": "Reads the tickets and writes what the script itself is responsible for: the assignee (\"KI\"/\"Human\"/\"Money\"), the session row with its note (numbers from the Claude Code log, t102) and the column, only in the script's own cases (table in…",
       "exports": "RunKey, rowOfRun, Board, rewriteTicketText"
@@ -1501,7 +1501,7 @@
     },
     {
       "path": "src/cli/lib/ki/control.ts",
-      "lines": 477,
+      "lines": 483,
       "title": "Steuerung (building block 1 of `kandown ki`, t107): starts the runs and turns their ends into states",
       "summary": "The only block that knows the others (picture t107-bausteine.png).",
       "exports": "RunInfo, RunnerStatus, StepResult, KiRunner"
@@ -1552,24 +1552,24 @@
     },
     {
       "path": "src/cli/lib/ki/progress.ts",
-      "lines": 202,
+      "lines": 203,
       "title": "Progress lines of a run (t128)",
       "summary": "Turns what the AI writes and does during a run of `kandown ki` into lines a person understands: its own messages (\"message\") and one line per tool (\"step\") with the description of the command or the name of the file instead of the bare…",
       "exports": "ProgressLine, hideSecrets, describeTool, messageText, progressLine, ProgressFile"
     },
     {
       "path": "src/cli/lib/ki/run.ts",
-      "lines": 495,
+      "lines": 510,
       "title": "Lauf (building block 6 of `kandown ki`, t107): one run of Claude Code",
       "summary": "Starts or resumes the session of a ticket (`-p`, stream-json), with the board's MCP server pointed at this board and the permission mode of the script (Q.3).",
       "exports": "findClaudeBin, buildPrompt, parseLimitReset, isLimitText, writeMcpConfig, RunRegistry, PidFile, RunRequest, RunEvents, RunResult, startRun"
     },
     {
       "path": "src/cli/lib/ki/selection.ts",
-      "lines": 130,
+      "lines": 137,
       "title": "Auswahl (building block 2 of `kandown ki`, t107): which ticket next",
       "summary": "Columns with the checkbox \"AI works in this column\" (t107 Q.13 A), from right to left (Q.11 A), inside a column by rank.",
-      "exports": "PickResult, pickNext, BACKLOG_QUIET_MINUTES, readyForBacklogCheck, crossingRun, isMoney, isUsersTicket"
+      "exports": "PickResult, readyInReview, pickNext, BACKLOG_QUIET_MINUTES, readyForBacklogCheck, crossingRun, isMoney, isUsersTicket"
     },
     {
       "path": "src/cli/lib/ki/session-log.ts",
@@ -1601,7 +1601,7 @@
     },
     {
       "path": "src/cli/lib/ki/states.ts",
-      "lines": 148,
+      "lines": 150,
       "title": "Zustände: every state of a ticket in the script, in one table (t107 Q.27, picture t107-zustaende.png)",
       "summary": "Each end of a run (and each refusal before a start) is one state.",
       "exports": "NOTES, isBacklogCheckNote, pausedNote, vmBusyNote, VmEnd, OutcomeKind, Outcome, StateRule, STATES, endState, FALLBACK_PAUSE_MINUTES"
@@ -1633,7 +1633,7 @@
     },
     {
       "path": "src/cli/lib/ki/types.ts",
-      "lines": 100,
+      "lines": 102,
       "title": "Shared types of the script `kandown ki` (t107)",
       "summary": "Used by every building block (t107 Q.27, picture t107-bausteine.png): 1 control.ts Steuerung: one pass after the other, the only block that knows the others 2 selection.ts Auswahl: which ticket next 3 checks.ts Prüfungen vor dem Start:…",
       "exports": "KiMode, PERMISSION_MODE, ASSIGNEE_KI, ASSIGNEE_HUMAN, ASSIGNEE_MONEY, SpawnedRun, KiDeps, KiTask, KiFolder, claudeProjectKey, hhmm"
@@ -1701,7 +1701,7 @@
     },
     {
       "path": "src/cli/lib/mcp.ts",
-      "lines": 681,
+      "lines": 721,
       "title": "Stdio MCP server for Kandown",
       "summary": "Exposes Kandown task operations to MCP hosts (Claude Desktop, VSCode, etc.) via JSON-RPC 2.0 over stdin/stdout.",
       "functions": [
@@ -4834,7 +4834,7 @@
     },
     {
       "path": "src/lib/checklist.ts",
-      "lines": 35,
+      "lines": 50,
       "title": "State of a ticket's checklist (t127)",
       "summary": "Counts the DODs (subtasks) and questions of a ticket body.",
       "functions": [
@@ -4845,9 +4845,17 @@
         {
           "name": "isChecklistComplete",
           "summary": "at least one DOD, nothing open"
+        },
+        {
+          "name": "isHumanItem: does a DOD or question belong to the user (t150)",
+          "summary": null
+        },
+        {
+          "name": "openForHuman: how many open DODs and questions wait for the user (t150)",
+          "summary": null
         }
       ],
-      "exports": "ChecklistState, checklistState, isChecklistComplete"
+      "exports": "ChecklistState, checklistState, isChecklistComplete, isHumanItem, openForHuman"
     },
     {
       "path": "src/lib/chip-order.ts",

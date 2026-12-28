@@ -85,7 +85,7 @@ source to edit instead.
 - **`init.ts`** · 141 lines — Creates .kandown/ configuration, copies singlefile HTML bundle, initializes project-root ./tasks/ with welcome templates, seeds the committed agent catalog (`.kandown/agents.json`), and installs the managed `kandown work` bootstrap line…
 - **`kandown-work.ts`** · 156 lines — Loads the selected built-in or project-local workflow, user instructions, active skill Markdown, task context, and board digest before delegating policy rendering to the shared pure compiler.
 - **`launcher.ts`** · 309 lines — Orchestrates the full task launch flow: read context, build prompt, assign the task to the chosen agent, auto-move it to In Progress, and spawn the agent.
-- **`mcp.ts`** · 681 lines — Exposes Kandown task operations to MCP hosts (Claude Desktop, VSCode, etc.) via JSON-RPC 2.0 over stdin/stdout.
+- **`mcp.ts`** · 721 lines — Exposes Kandown task operations to MCP hosts (Claude Desktop, VSCode, etc.) via JSON-RPC 2.0 over stdin/stdout.
 - **`plugin-build.ts`** · 153 lines — Turns a plugin's TypeScript sources into the self-contained JavaScript the browser can execute.
 - **`plugin-check.ts`** · 512 lines — The closed feedback loop that lets an AI agent author a plugin without a human in the middle.
 - **`plugin-cli.ts`** · 296 lines — The agent-first façade over the extension system.
@@ -131,12 +131,12 @@ source to edit instead.
 - **`ki-limit-t121.spec.ts`** · 217 lines — Real board files and real git in a temp folder; Claude Code is replaced by a function that prints stream-json lines and writes a session log.
 - **`ki-live-cost-t151.spec.ts`** · 49 lines — While a run is on, the daemon reads its share from the session log; the ticket file stays untouched.
 - **`ki-live-t129.spec.ts`** · 46 lines — Script and runs count only while their process lives and is really the script or Claude (a PID can be given to another program).
-- **`ki-merge-t127.spec.ts`** · 351 lines — Real board files, real git with a bare repo as "GitHub" and the shipped extension examples/extensions/nur-mensch-erledigt over the real MCP path.
+- **`ki-merge-t127.spec.ts`** · 457 lines — Real board files, real git with a bare repo as "GitHub" and the shipped extension examples/extensions/nur-mensch-erledigt over the real MCP path.
 - **`ki-parallel-t130.spec.ts`** · 257 lines — The rule itself (crossingRun), the entry "max_parallel_sessions" of ki.json (Q.1), the same repo in two worktrees (Q.3) and the VM for only one run (Q.2), with real board files, real git and a stand-in for Claude Code.
 - **`ki-progress-t128.spec.ts`** · 74 lines — Messages and steps in plain words, and no secret in any line.
 - **`ki-runner-t107.spec.ts`** · 692 lines — Real board files, real git (worktrees in a temp folder); the Claude Code run is replaced by a function that moves the ticket, writes a session log and prints stream-json lines like the real program.
 - **`ki-vm-t107.spec.ts`** · 537 lines — Real board files and real git; Claude Code, tart and the VM's MCP server are stand-ins.
-- **`mcp.spec.ts`** · 483 lines — Drives `handleJsonRpc` (the stdio MCP server's request handler) against real task files and a real jiti-loaded extension.
+- **`mcp.spec.ts`** · 501 lines — Drives `handleJsonRpc` (the stdio MCP server's request handler) against real task files and a real jiti-loaded extension.
 - **`model-catalog.spec.ts`** · 116 lines — Locks the parts of listHarnessModels that must hold on every machine: harnesses that do not speak ACP (and unknown ids) answer the curated baseline with source "baseline", ids are normalized entries, and the cache reset clears state.
 - **`move-verdict.spec.ts`** · 136 lines — `moveTaskToColumnDetailed` is the one place a move is decided: it resolves the task, asks the shared dependency gate, writes the file and reports *why* when it refuses.
 - **`orchestrator-orphans.spec.ts`** · 239 lines — Locks the start()-time re-file convention of the autopilot orchestrator: tasks orphaned in a non-terminal, non-backlog column with no live session (typically In Progress or Review after a crash) are re-queued FIRST, before any ready…
@@ -184,21 +184,21 @@ source to edit instead.
 
 - **`activity.ts`** · 82 lines — The status line of the terminal, renewed every few seconds ("⏳ t99 läuft seit 0:48, 2.172 Output-Tokens, zuletzt: liest run.ts").
 - **`backup.ts`** · 259 lines — Once a day the script commits `tasks` and `.kandown` of the project to its main branch and uploads the commit (Q.1 A).
-- **`board.ts`** · 210 lines — Reads the tickets and writes what the script itself is responsible for: the assignee ("KI"/"Human"/"Money"), the session row with its note (numbers from the Claude Code log, t102) and the column, only in the script's own cases (table in…
+- **`board.ts`** · 211 lines — Reads the tickets and writes what the script itself is responsible for: the assignee ("KI"/"Human"/"Money"), the session row with its note (numbers from the Claude Code log, t102) and the column, only in the script's own cases (table in…
 - **`checks.ts`** · 30 lines — Decides, without writing anything, whether a ticket may start now.
-- **`control.ts`** · 477 lines — The only block that knows the others (picture t107-bausteine.png).
+- **`control.ts`** · 483 lines — The only block that knows the others (picture t107-bausteine.png).
 - **`folders.ts`** · 311 lines — - In Progress: one git worktree per repo of the ticket (Q.2, Q.9 A, Q.16 A), branch = ticket id, rebased on the main branch before every run.
 - **`instance.ts`** · 134 lines — One script reads the board and gives the tickets to the AI.
 - **`live-run.ts`** · 35 lines — Answers `GET /api/tasks/<id>/run`: is a run of `kandown ki` on for this ticket, and what has it done so far.
 - **`live.ts`** · 109 lines — Answers the board's question "is the session marked „läuft“ really running?".
-- **`progress.ts`** · 202 lines — Turns what the AI writes and does during a run of `kandown ki` into lines a person understands: its own messages ("message") and one line per tool ("step") with the description of the command or the name of the file instead of the bare…
-- **`run.ts`** · 495 lines — Starts or resumes the session of a ticket (`-p`, stream-json), with the board's MCP server pointed at this board and the permission mode of the script (Q.3).
-- **`selection.ts`** · 130 lines — Columns with the checkbox "AI works in this column" (t107 Q.13 A), from right to left (Q.11 A), inside a column by rank.
+- **`progress.ts`** · 203 lines — Turns what the AI writes and does during a run of `kandown ki` into lines a person understands: its own messages ("message") and one line per tool ("step") with the description of the command or the name of the file instead of the bare…
+- **`run.ts`** · 510 lines — Starts or resumes the session of a ticket (`-p`, stream-json), with the board's MCP server pointed at this board and the permission mode of the script (Q.3).
+- **`selection.ts`** · 137 lines — Columns with the checkbox "AI works in this column" (t107 Q.13 A), from right to left (Q.11 A), inside a column by rank.
 - **`session-log.ts`** · 181 lines — Claude Code writes every session to `~/.claude/projects/<project>/<session-id>.jsonl`; subagents write their own logs to `<project>/<session-id>/subagents/*.jsonl` and count for the same session.
 - **`settings.ts`** · 236 lines — Read from `.kandown/ki.json` next to kandown.json.
-- **`states.ts`** · 148 lines — Each end of a run (and each refusal before a start) is one state.
+- **`states.ts`** · 150 lines — Each end of a run (and each refusal before a start) is one state.
 - **`test-board.ts`** · 108 lines — Lets the user try a change to Kandown before it is merged, like "Open in Xcode" does for an app: the ticket's worktree is started as a board of its own, on this computer, next to the user's real board.
-- **`types.ts`** · 100 lines — Used by every building block (t107 Q.27, picture t107-bausteine.png): 1 control.ts Steuerung: one pass after the other, the only block that knows the others 2 selection.ts Auswahl: which ticket next 3 checks.ts Prüfungen vor dem Start:…
+- **`types.ts`** · 102 lines — Used by every building block (t107 Q.27, picture t107-bausteine.png): 1 control.ts Steuerung: one pass after the other, the only block that knows the others 2 selection.ts Auswahl: which ticket next 3 checks.ts Prüfungen vor dem Start:…
 - **`vm.ts`** · 529 lines — The one VM the AI tests in.
 - **`workspace.ts`** · 63 lines — Which project files the open ticket can open, and opening one.
 
@@ -400,7 +400,7 @@ source to edit instead.
 - **`category-color.ts`** · 187 lines — Maps a category name (WEB, CLI, ARCHITECTURE, THEMES...) to a stable accent color and a stable icon by hashing the name: the same string always yields the same color and icon, nothing is stored, nothing to maintain.
 - **`category-filter.ts`** · 191 lines — Categories no longer form stacks on the board (they moved tasks out of rank order).
 - **`chat-mentions.ts`** · 88 lines — All the caret-level text surgery the PromptBar needs to detect what the user is typing right before the caret: an unfinished `@task` mention (opens the task picker), an unfinished `/skill` token (opens the skill picker), and the list of…
-- **`checklist.ts`** · 35 lines — Counts the DODs (subtasks) and questions of a ticket body.
+- **`checklist.ts`** · 50 lines — Counts the DODs (subtasks) and questions of a ticket body.
 - **`chip-order.ts`** · 35 lines — The color step of a value (src/lib/chip-styles.ts) is its position in the A–Z list of all values of that property on the board.
 - **`chip-style-config.ts`** · 69 lines — Validates `board.categoryStyles` / `board.elementStyles` (Settings → Colors, src/lib/chip-styles.ts): only known column colors and symbol names are kept.
 - **`chip-styles.ts`** · 104 lines — Each property has a color family (Settings → Colors; defaults: Category blue, Element green, Priority red).

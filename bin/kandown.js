@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.92";
+    KANDOWN_VERSION = "0.59.93";
   }
 });
 
@@ -1516,6 +1516,10 @@ function questionLabel(item) {
 }
 function chosenOption(item) {
   return item.choice ?? (item.done && item.answer?.trim() ? OTHER : void 0);
+}
+function choose(item, choice) {
+  const { choice: _before, ...rest } = item;
+  return choice ? { ...rest, choice, done: true } : { ...rest, done: false };
 }
 function answerText(item) {
   const choice = chosenOption(item);
@@ -6150,6 +6154,12 @@ function checklistState(body) {
 function isChecklistComplete(state) {
   return !!state && state.dods > 0 && state.open === 0;
 }
+function isHumanItem(item) {
+  return item.assignee ? item.assignee === "human" : /^\W*human\b/i.test(item.text);
+}
+function openForHuman(body) {
+  return extractSubtasks(body).subtasks.filter((item) => !item.done && isHumanItem(item)).length;
+}
 
 // src/cli/lib/extensions-cli.ts
 init_board_reader();
@@ -6758,6 +6768,20 @@ function handleJsonRpc(kandownDir, req) {
             }
           },
           {
+            name: "answer_question",
+            description: 'Answer a question that is assigned to you (assignee "ki"). A question without an assignee only when your instructions tell you to settle it: it may be meant for the user. A question of the human and an answered one are refused. Give either option or text.',
+            inputSchema: {
+              type: "object",
+              properties: {
+                id: { type: "string", description: "Task ID" },
+                number: { type: "string", description: 'Number of the question as listed by get_task, e.g. "2" or "2.1"' },
+                option: { type: "string", description: 'Letter of the chosen option, e.g. "A"' },
+                text: { type: "string", description: "An answer in your own words, when no option fits or there are none" }
+              },
+              required: ["id", "number"]
+            }
+          },
+          {
             name: "add_question",
             description: `Add a question to the task's Questions section (above the DOD). It gets the next number (Q.1, Q.2 ...); with follow_up_to: 2 it becomes Q.2.1 and stands right below Q.2. The user picks one option or "Other" with an own text (always offered, do not list it); then the question is answered. Questions cannot be changed afterwards: when an answer is not enough, ask a follow-up. Answer options are lettered A, B, C ... (at most 26). Attachments named here must already be attached to the task (add_attachment); they are named in the question.`,
             inputSchema: {
@@ -7004,6 +7028,29 @@ function handleJsonRpc(kandownDir, req) {
         const { items, added } = insertQuestion(all, { done: false, text, assignee: "human", ...lines.length > 0 ? { description: lines.join("\n") } : {} }, parent);
         saveEditedTask(kandownDir, task.id, task.frontmatter, injectSubtasks(task.body, items));
         return `Added Q.${questionLabel(added)} to ${task.id}`;
+      });
+      return;
+    }
+    if (name === "answer_question") {
+      editTool(id, () => {
+        const task = loadTaskForEdit(kandownDir, args.id);
+        const all = extractSubtasks(task.body).subtasks;
+        const wanted = String(args.number ?? "").trim().replace(/^Q\.?/i, "");
+        const at = all.findIndex((item2) => isQuestion(item2) && questionLabel(item2) === wanted);
+        if (at < 0) throw new McpToolError(`${task.id} has no Q.${wanted} (questions: ${all.filter(isQuestion).map((item2) => `Q.${questionLabel(item2)}`).join(", ") || "none"})`);
+        const item = all[at];
+        if (isHumanItem(item)) throw new McpToolError(`Q.${wanted} of ${task.id} is assigned to the human: only the user answers it`);
+        if (item.done) throw new McpToolError(`Q.${wanted} of ${task.id} is already answered`);
+        const option = typeof args.option === "string" ? args.option.trim().toUpperCase() : "";
+        const text = typeof args.text === "string" ? args.text.trim() : "";
+        if (!option === !text) throw new McpToolError("Give either option (its letter) or text (an answer of your own)");
+        if (option) {
+          const letters = parseQuestion(item.description).options.map((entry) => entry.letter);
+          if (!letters.includes(option)) throw new McpToolError(`Q.${wanted} has no option ${option} (options: ${letters.join(", ") || "none"})`);
+        }
+        all[at] = option ? choose(item, option) : { ...choose(item, OTHER), answer: text };
+        saveEditedTask(kandownDir, task.id, task.frontmatter, injectSubtasks(task.body, all));
+        return `Answered Q.${wanted} of ${task.id}: ${answerText(all[at])}`;
       });
       return;
     }
@@ -8543,6 +8590,7 @@ var BOARD_STEPS = {
   update_task: "\xE4ndert Ticket",
   move_task: "verschiebt Ticket",
   add_question: "stellt eine Frage in Ticket",
+  answer_question: "beantwortet eine Frage in Ticket",
   add_subtask: "erg\xE4nzt die Checkliste in Ticket",
   check_subtask: "hakt einen Punkt ab in Ticket",
   add_comment: "schreibt einen Kommentar in Ticket",
@@ -8930,9 +8978,16 @@ function findClaudeBin(onPath, home = homedir11(), askVersion = () => "") {
   const versions = new Map(unique.map((bin) => [bin, versionOf(askVersion(bin))]));
   return unique.reduce((best, bin) => compareVersions(versions.get(bin), versions.get(best)) > 0 ? bin : best);
 }
-function mergeLines(folders, projectRoot = "", sameRun = false) {
+function mergeLines(folders, projectRoot = "", from = "complete") {
   const mains = folders.map((f) => `${f.key}: ${f.mainBranch}`).join("; ");
-  const start2 = sameRun ? [
+  const start2 = from === "openItems" ? [
+    "Das Ticket liegt in \u201EReview\u201C. Erledige in diesem Lauf alle offenen Fragen und DODs, die nicht \u201Ehuman\u201C geh\xF6ren. Baue nichts Neues. Offene Fragen und DODs von \u201Ehuman\u201C r\xFChrst du nicht an.",
+    "- DOD: pr\xFCfe ihn, schreib den Beleg (Test, VM, Foto) mit add_comment an den DOD (subtask) und hake ihn mit check_subtask ab.",
+    "- Frage: entscheide sie nach dem, was im Ticket steht, beantworte sie mit answer_question und begr\xFCnde das kurz im Kommentar am Ticket.",
+    "Ist danach noch etwas von \u201Ehuman\u201C offen (auch etwas, das du \xFCbergeben hast): nicht zusammenf\xFChren, Zweig pushen, fehlt der PR, ihn erstellen, Ergebnis mit add_comment ans Ticket und das Ticket in \u201EReview\u201C lassen.",
+    "Hat das Ticket keinen einzigen DOD: nicht zusammenf\xFChren, Kommentar mit add_comment, Ticket nach \u201ETodo\u201C.",
+    `Sonst lies das Ticket mit get_task neu. Sind alle DODs abgehakt und alle Fragen beantwortet (done), f\xFChre es in diesem Lauf zusammen, ohne R\xFCckfrage und ohne Approve (Hauptzweige: ${mains}):`
+  ] : from === "working" ? [
     "Ist die Arbeit fertig, committet und getestet, lies das Ticket mit get_task neu und pr\xFCfe die Bedingungen f\xFCr \u201EDone\u201C: mindestens ein DOD, alle DODs abgehakt (deine mit Beleg, die mit \u201Eassignee: human\u201C nur vom Nutzer) und alle Fragen beantwortet (done).",
     "Fehlt eine Bedingung (z. B. ein DOD des Nutzers offen, eine Frage offen, kein DOD): nicht zusammenf\xFChren, pushen, PR erstellen, Ticket nach \u201EReview\u201C.",
     `Sind alle erf\xFCllt: nicht nach \u201EReview\u201C schieben, sondern in diesem Lauf direkt zusammenf\xFChren, ohne R\xFCckfrage und ohne Approve (Hauptzweige: ${mains}):`
@@ -8973,6 +9028,8 @@ function dodOwnerLines() {
     "- \u201Ehuman\u201C: macht, pr\xFCft oder best\xE4tigt der Nutzer. Solche DODs hakst du nie ab.",
     "- \u201Eki\u201C oder kein assignee: machst du selbst: umsetzen, pr\xFCfen und mit Beleg (Test, VM, Foto) abhaken.",
     "- \xC4ltere DODs ohne assignee, die im Text mit \u201EHuman\u201C gekennzeichnet sind (\u201EHUMAN:\u201C, \u201E[Human]\u201C), geh\xF6ren weiter dem Nutzer.",
+    // 📖 t150 Q.1 A: without this rule the AI's unproven DOD would keep the ticket in Review, one run after the other.
+    "- Kannst du einen deiner DODs nicht belegen, hake ihn nicht ab. Kann ihn nur der Nutzer testen: \xDCbergib ihn mit update_task (edits): direkt unter die Zeile des DOD die Zeile \u201E  [ASSIGNEE] human\u201C setzen (steht dort \u201E  [ASSIGNEE] ki\u201C, diese ersetzen), dann mit add_comment an diesem DOD (subtask) schreiben, was genau zu pr\xFCfen ist. Fehlt noch etwas am Code: Kommentar mit add_comment, Ticket nach \u201ETodo\u201C.",
     "- Muss etwas getestet werden, das du nicht testen kannst, sondern nur ein Mensch: Lege daf\xFCr mit add_subtask einen DOD mit assignee \u201Ehuman\u201C an und schreib hinein, was genau zu pr\xFCfen ist. Hake nichts ab, was du nicht gepr\xFCft hast."
   ];
 }
@@ -9023,13 +9080,14 @@ function buildPrompt2(input) {
       lines.push(`Das Aktualisieren von ${f.path} auf ${f.mainBranch} (rebase) hat Konflikte. L\xF6se sie zuerst.`);
     }
   }
-  for (const f of input.merge ? [] : working.filter((f2) => isKandownCheckout(f2.path))) {
+  for (const f of input.merge && !input.openItems ? [] : working.filter((f2) => isKandownCheckout(f2.path))) {
     lines.push(`Der Nutzer probiert \xC4nderungen an Kandown vor dem Zusammenf\xFChren selbst aus: Im Ticket unter \u201EAnh\xE4nge und Links\u201C startet \u201EOpen test board\u201C (deutsch \u201ETestboard \xF6ffnen\u201C) den Stand von ${f.path} mit den Dummy-Tickets aus examples/test-board. Baue deshalb vor \u201EReview\u201C dort zuletzt noch einmal vollst\xE4ndig (dist/ und bin/) und beschreibe DODs mit assignee \u201Ehuman\u201C so, dass sie sich im Testboard pr\xFCfen lassen, mit Nummer des Dummy-Tickets. Fehlt daf\xFCr ein passendes Dummy-Ticket, erg\xE4nze es in examples/test-board/tasks. Das Skript \u201Ekandown ki\u201C l\xE4uft im Testboard nicht.`);
   }
   for (const line of input.extra ?? []) lines.push(line);
   lines.push("Gib bei jedem Befehl (Bash) im Feld \u201Edescription\u201C kurz auf Deutsch an, was er tut, z. B. \u201ELogik-Tests ausf\xFChren\u201C: Der Nutzer liest diese Zeile im Terminal mit.");
   if (input.merge) {
-    lines.push(...mergeLines(input.folders, input.projectRoot));
+    if (input.openItems) lines.push(...dodOwnerLines());
+    lines.push(...mergeLines(input.folders, input.projectRoot, input.openItems ? "openItems" : "complete"));
     return lines.join("\n");
   }
   if (input.backlogCheck) {
@@ -9039,7 +9097,7 @@ function buildPrompt2(input) {
   if (input.afterBacklogCheck) lines.push(...splitLines(input.id));
   lines.push(...dodOwnerLines());
   lines.push(...ruleLines(working.length > 0, input.projectRoot, input.mergeWhenComplete === true));
-  if (input.mergeWhenComplete) lines.push(...mergeLines(input.folders, input.projectRoot, true));
+  if (input.mergeWhenComplete) lines.push(...mergeLines(input.folders, input.projectRoot, "working"));
   return lines.join("\n");
 }
 function parseLimitReset(text, now2) {
@@ -11153,13 +11211,13 @@ import { createReadStream as createReadStream3, readFileSync as readFileSync25, 
 import { createHash as createHash3 } from "crypto";
 import { basename as basename12, join as join31 } from "path";
 
-// node_modules/chokidar/esm/index.js
+// ../../kandown/node_modules/chokidar/esm/index.js
 import { stat as statcb } from "fs";
 import { stat as stat3, readdir as readdir2 } from "fs/promises";
 import { EventEmitter as EventEmitter2 } from "events";
 import * as sysPath2 from "path";
 
-// node_modules/readdirp/esm/index.js
+// ../../kandown/node_modules/readdirp/esm/index.js
 import { stat, lstat, readdir, realpath } from "fs/promises";
 import { Readable } from "stream";
 import { resolve as presolve, relative as prelative, join as pjoin, sep as psep } from "path";
@@ -11378,7 +11436,7 @@ function readdirp(root, options = {}) {
   return new ReaddirpStream(options);
 }
 
-// node_modules/chokidar/esm/handler.js
+// ../../kandown/node_modules/chokidar/esm/handler.js
 import { watchFile, unwatchFile, watch as fs_watch } from "fs";
 import { open, stat as stat2, lstat as lstat2, realpath as fsrealpath } from "fs/promises";
 import * as sysPath from "path";
@@ -12134,7 +12192,7 @@ var NodeFsHandler = class {
   }
 };
 
-// node_modules/chokidar/esm/index.js
+// ../../kandown/node_modules/chokidar/esm/index.js
 var SLASH = "/";
 var SLASH_SLASH = "//";
 var ONE_DOT = ".";
@@ -14331,6 +14389,8 @@ var NOTES = {
   aborted: "abgebrochen",
   questions: "beendet: R\xFCckfragen \u2192 Todo",
   review: "beendet: fertig \u2192 Review",
+  // 📖 t150 Q.1 A: the AI could not prove one of its DODs and handed it to the user.
+  waitsForHuman: "beendet: wartet auf Human \u2192 Review",
   notMerged: "beendet: nicht zusammengef\xFChrt \u2192 Todo",
   // 📖 t143: both notes of a Backlog check start the same way, see isBacklogCheckNote.
   checked: "beendet: gepr\xFCft",
@@ -14439,6 +14499,7 @@ var Board = class {
           model: typeof fm.model === "string" && fm.model.trim() ? fm.model.trim() : void 0,
           effort: parseEffort(fm.effort),
           checklist: checklistState(t.body),
+          openForHuman: openForHuman(t.body),
           created: typeof fm.created === "string" ? fm.created.trim() : void 0,
           changedAt: this.changedAt(id, fm),
           backlogChecked: typeof fm.backlog_checked === "string" && fm.backlog_checked.trim() !== ""
@@ -16936,9 +16997,9 @@ var DailyBackup = class {
 };
 
 // src/cli/lib/ki/control.ts
+import { resolve as resolve15 } from "path";
 init_ki_limit();
 init_sessions();
-import { resolve as resolve15 } from "path";
 
 // src/cli/lib/ki/checks.ts
 init_ki_limit();
@@ -17257,6 +17318,10 @@ function readyForBacklogCheck(task, since, now2) {
   if (task.created && task.created.slice(0, 10) < since) return false;
   return now2 - (task.changedAt ?? 0) >= BACKLOG_QUIET_MINUTES * 6e4;
 }
+function readyInReview(task) {
+  const list = task.checklist;
+  return !!list && (list.open > (task.openForHuman ?? 0) || isChecklistComplete(list));
+}
 function pickNext(tasks, config, skip) {
   const columns = [...config.board.columns].reverse();
   for (const column of columns) {
@@ -17266,7 +17331,7 @@ function pickNext(tasks, config, skip) {
     const candidates = tasks.filter((t) => !t.archived && t.status.toLowerCase() === column.toLowerCase()).filter((t) => !skip(t.id)).sort(byRank);
     for (const task of candidates) {
       if (role === "review") {
-        if (!isChecklistComplete(task.checklist)) continue;
+        if (!readyInReview(task)) continue;
       } else if (isUsersTicket(task.assignee) && role !== "active") continue;
       return { task, column };
     }
@@ -17880,6 +17945,7 @@ var KiRunner = class {
       folders,
       extra: check2 ? void 0 : this.vm?.promptLines(folders, task.id),
       merge,
+      openItems: merge && !isChecklistComplete(task.checklist),
       mergeWhenComplete,
       backlogCheck: check2,
       afterBacklogCheck: active && !merge && !resume && task.backlogChecked,
@@ -17943,9 +18009,11 @@ var KiRunner = class {
         const end = await started.end;
         hadVm = this.vm?.owner()?.ticket === task.id;
         const vmEnd = this.vm?.endOfRun(task.id) ?? null;
-        const statusAfter = this.board.readTask(task.id)?.status ?? task.status;
+        const after = this.board.readTask(task.id);
+        const statusAfter = after?.status ?? task.status;
         const outcome = endState({ ...end, vm: vmEnd }, task.status, statusAfter, (c2) => this.board.roleOf(c2), this.deps.now());
         if (merge && outcome.kind === "questions") outcome.note = NOTES.notMerged;
+        if (merge && outcome.kind === "noMove" && after?.openForHuman && !readyInReview(after)) Object.assign(outcome, { kind: "review", note: NOTES.waitsForHuman });
         if (check2 && outcome.kind === "noMove") Object.assign(outcome, { kind: "checked", note: NOTES.checked });
         if (check2 && outcome.kind === "questions") outcome.note = NOTES.checkedQuestions;
         const finished = this.board.roleOf(statusAfter) === "terminal";
