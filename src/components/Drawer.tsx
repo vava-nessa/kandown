@@ -72,6 +72,7 @@ export function Drawer() {
   const toast = useStore(s => s.toast);
   const closeDrawer = useStore(s => s.closeDrawer);
   const saveDrawer = useStore(s => s.saveDrawer);
+  const hasCommentDrafts = useStore(s => s.hasCommentDrafts);
   const saveDrawerMetadata = useStore(s => s.saveDrawerMetadata);
   const moveOpenTask = useStore(s => s.moveOpenTask);
   const deleteTask = useStore(s => s.deleteTask);
@@ -142,6 +143,11 @@ export function Drawer() {
   }, [flushAutoSave, saveDrawer]);
 
   const handleProtectedClose = useCallback(async () => {
+    // 📖 t153: a comment being written is saved on leaving, without a question.
+    if (hasCommentDrafts()) {
+      await handleClose();
+      return;
+    }
     if (hasUnsavedDrawerEdits || lastSaveError) {
       const msg = lastSaveError
         ? `${lastSaveError}\n\nDiscard your unsaved edits? They will be kept as a draft you can restore.`
@@ -151,7 +157,7 @@ export function Drawer() {
       return;
     }
     await handleClose();
-  }, [hasUnsavedDrawerEdits, lastSaveError, forceCloseDrawer, handleClose]);
+  }, [hasCommentDrafts, hasUnsavedDrawerEdits, lastSaveError, forceCloseDrawer, handleClose]);
 
   const safeCloseDrawer = useCallback(async () => {
     await flushAutoSave();

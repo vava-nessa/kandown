@@ -93,6 +93,7 @@ import { createAgentEditsSlice, createInitialAgentEditsState } from './store/age
 import { createAutopilotSlice, createInitialAutopilotState } from './store/autopilotSlice';
 import { createAgentRunsSlice, createInitialAgentRunsState } from './store/agentRunsSlice';
 import { emptyHistory, recordChange, redoStep, undoStep, type DrawerHistory } from './drawer-history';
+import { applyCommentDrafts, clearCommentDrafts } from './comment-drafts';
 import { rankAfterAll } from './rank';
 import { blockMoveSteps, orderByRank, rangeInColumn } from './multi-select';
 import { cloneTitle, groupByColumn, planClones, rankTopBeforeId } from './card-context-actions';
@@ -340,6 +341,12 @@ interface State {
   redoDrawer: () => boolean;
   saveDrawer: () => Promise<void>;
   saveDrawerMetadata: () => Promise<void>;
+  /** 📖 t153: true when a comment is being written that leaving the task would save. */
+  hasCommentDrafts: () => boolean;
+  /** 📖 t153: saves comments being written in the open task. Every way out of a
+   *  task that does not go through saveDrawer calls it first. False when they
+   *  could not be saved: then the task stays open. */
+  saveCommentDrafts: () => Promise<boolean>;
   /** 📖 t98: moves the open task to another column (board move with its rules,
    *  the task keeps its rank). The move becomes a step of the open task's undo
    *  history. True when the task is now in that column. Callers cancel their
@@ -619,6 +626,31 @@ let serverPollInterval: ReturnType<typeof setInterval> | null = null;
 /** 📖 Prevents two destructive batch operations from racing each other when a
  * user double-clicks a terminal-column action or a bulk-action-bar control. */
 let bulkMutationInFlight = false;
+/** 📖 t153: the running autosave of the open task, and whether it is the one made on leaving. Two saves at
+ * once would both start from the same file, and the second would be refused as a conflict. */
+let drawerSave: Promise<void> | null = null;
+let leavingSave = false;
+
+function trackDrawerSave(write: () => Promise<void>): Promise<void> {
+  if (leavingSave && drawerSave) return drawerSave;
+  const run = write().finally(() => { if (drawerSave === run) drawerSave = null; });
+  drawerSave = run;
+  return run;
+}
+
+/** 📖 t153: comments being written become comments of the open task (not saved yet). Not while an agent edits
+ * the task: the fields are locked then, and the text stays where it is. */
+function commitCommentDrafts(): boolean {
+  const { drawerTaskId, drawerData, agentEdits, updateDrawerData, markDrawerDirty } = useStore.getState();
+  if (!drawerTaskId || !drawerData || agentEdits.edits[drawerTaskId]) return false;
+  const changed = applyCommentDrafts(drawerTaskId, drawerData) !== drawerData;
+  if (changed) {
+    updateDrawerData(data => applyCommentDrafts(drawerTaskId, data));
+    markDrawerDirty();
+  }
+  clearCommentDrafts(drawerTaskId);
+  return changed;
+}
 
 function uniqueTaskIds(taskIds: string[]): string[] {
   return [...new Set(taskIds.filter(id => typeof id === 'string' && id.trim().length > 0))];
@@ -836,6 +868,7 @@ export const useStore = create<State>((set, get, api) => ({
 
     bulkMutationInFlight = true;
     try {
+      if (drawerTaskId && ids.includes(drawerTaskId) && !(await get().saveCommentDrafts())) return;
       const settled = await Promise.allSettled(ids.map(async id => {
         // 📖 Strict reads prevent a failed read from turning into an empty
         // placeholder task that could overwrite real data during archiving.
@@ -1710,6 +1743,7 @@ export const useStore = create<State>((set, get, api) => ({
     const { tasksDirHandle } = get();
     if (!tasksDirHandle && !isServerMode()) return;
     try {
+      if (get().drawerTaskId === taskId && !(await get().saveCommentDrafts())) return;
       const { frontmatter, body } = await fsReadTaskFile(tasksDirHandle || null, taskId);
       await fsArchiveTaskFile(tasksDirHandle || null, taskId, { ...frontmatter, archived: true }, body);
       if (get().drawerTaskId === taskId) get().closeDrawer();
@@ -1750,8 +1784,9 @@ export const useStore = create<State>((set, get, api) => ({
   setShowMetadata: (show) => set({ showMetadata: show }),
 
   openDrawer: async (taskId, options = {}) => {
-    const { tasksDirHandle, projectName } = get();
+    const { tasksDirHandle, projectName, drawerTaskId: previousId } = get();
     if (!tasksDirHandle && !isServerMode()) return;
+    if (previousId && previousId !== taskId && !(await get().saveCommentDrafts())) return;
     // 📖 Switching to another task: the previous one was saved by the caller.
     void get().runAttachmentCleanup();
     try {
@@ -1849,6 +1884,7 @@ export const useStore = create<State>((set, get, api) => ({
   /** 📖 Force-closes the drawer after stashing unsaved edits into the recovery
    * buffer so they can be restored when the same task is reopened (t110). */
   forceCloseDrawer: () => {
+    commitCommentDrafts();
     const { drawerTaskId, drawerData } = get();
     if (drawerTaskId && drawerData) {
       const recovery = new Map(get().drawerRecoveryData);
@@ -1911,7 +1947,35 @@ export const useStore = create<State>((set, get, api) => ({
     });
   },
 
+  hasCommentDrafts: () => {
+    const { drawerTaskId, drawerData, agentEdits } = get();
+    return !!drawerTaskId && !!drawerData && !agentEdits.edits[drawerTaskId] && applyCommentDrafts(drawerTaskId, drawerData) !== drawerData;
+  },
+
+  saveCommentDrafts: async () => {
+    const taskId = get().drawerTaskId;
+    if (!get().hasCommentDrafts()) {
+      commitCommentDrafts();
+      return true;
+    }
+    while (drawerSave) await drawerSave;
+    if (get().drawerTaskId !== taskId || !commitCommentDrafts()) return true;
+    const save = get().saveDrawerMetadata();
+    leavingSave = true;
+    try {
+      await save;
+    } finally {
+      leavingSave = false;
+    }
+    const { drawerTaskId, showConflictModal, lastSaveError } = get();
+    if (drawerTaskId !== taskId || (!showConflictModal && !lastSaveError)) return true;
+    // 📖 The task stays open; after the browser's Back the address has to name it again.
+    if (taskId && getTaskIdFromLocation(window.location) !== taskId) updateBrowserUrl(buildTaskUrl(taskId, get().projectName));
+    return false;
+  },
+
   saveDrawer: async () => {
+    commitCommentDrafts();
     const { drawerTaskId, drawerData, tasksDirHandle, taskContents, loadedBaseHash } = get();
     if (!drawerTaskId || !drawerData) return;
 
@@ -2016,7 +2080,7 @@ export const useStore = create<State>((set, get, api) => ({
     return !returned;
   },
 
-  saveDrawerMetadata: async () => {
+  saveDrawerMetadata: () => trackDrawerSave(async () => {
     const { drawerTaskId, drawerData, tasksDirHandle, taskContents, loadedBaseHash } = get();
     if (!drawerTaskId || !drawerData) return;
     try {
@@ -2064,7 +2128,7 @@ export const useStore = create<State>((set, get, api) => ({
       // error banner in the drawer footer (t110).
       set({ hasUnsavedDrawerEdits: true, lastSaveError: message });
     }
-  },
+  }),
 
   setViewMode: (mode) => {
     localStorage.setItem('kandown:view', mode);
@@ -2143,7 +2207,15 @@ export const useStore = create<State>((set, get, api) => ({
   // screen after the click. Navigating to the agent page keeps the drawer
   // open: the agent page's right panel renders the open task.
   setCurrentPage: (page) => {
-    if (page !== 'agent' && get().drawerTaskId) {
+    const openId = get().drawerTaskId;
+    if (page !== 'agent' && openId && get().hasCommentDrafts()) {
+      // 📖 t153: first the comment, then the page; not when another task was opened meanwhile.
+      void get().saveCommentDrafts().then(saved => {
+        if (saved && get().drawerTaskId === openId) get().setCurrentPage(page);
+      });
+      return;
+    }
+    if (page !== 'agent' && openId) {
       // 📖 Never silently destroy edits: when unsaved changes (or a failed
       // save) are pending, stash the draft into the recovery buffer first,
       // exactly like forceCloseDrawer, so reopening the task restores it

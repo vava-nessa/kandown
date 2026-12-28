@@ -7,10 +7,10 @@
  * (questions, comments, checks, attachments, the AI's own moves) the AI writes
  * itself during the run, through the board's MCP tools (t107 Q.27 note).
  *
- * @exports RunKey, rowOfRun, Board
+ * @exports RunKey, rowOfRun, Board, rewriteTicketText
  */
 
-import { statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { COMMENT_KI, newComment, parseComments, serializeComments } from '../../../lib/comments.js';
 import { resolveColumnNameByRole, resolveColumnRole } from '../../../lib/config.js';
 import { checklistState } from '../../../lib/checklist.js';
@@ -42,6 +42,18 @@ export function rowOfRun(whole: SessionRecord, rows: SessionRecord[], key: RunKe
   if (!key.run) return share;
   // 📖 A run that ended before its first answer: its start, not the last answer of the run before.
   return { ...share, run: key.run, last: share.last > key.run ? share.last : key.run };
+}
+
+/**
+ * t152 Q.3: changes the text of a ticket file as it is, without a new `updated`.
+ * 📖 Read and written in one go, so nothing the board writes in between is lost.
+ */
+export function rewriteTicketText(path: string, change: (text: string) => string): boolean {
+  const text = readFileSync(path, 'utf8');
+  const next = change(text);
+  if (next === text) return false;
+  atomicWriteFileSync(path, next);
+  return true;
 }
 
 export class Board {

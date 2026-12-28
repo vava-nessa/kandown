@@ -1000,6 +1000,13 @@ export interface WriteTaskFileOptions {
   baseHash?: string;
 }
 
+/** 📖 t153: a write started while the page goes away needs `keepalive`, or the browser drops it. */
+let pageLeaving = false;
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('pagehide', () => { pageLeaving = true; });
+  window.addEventListener('pageshow', () => { pageLeaving = false; });
+}
+
 /**
  * 📖 Server-mode task write with optimistic concurrency. Uses rawApiFetch
  * (not apiFetch) because 409 is a domain answer, not a transport failure:
@@ -1009,6 +1016,7 @@ async function serverWriteTask(id: string, content: string, options?: WriteTaskF
   const res = await rawApiFetch(`/api/tasks/${encodeURIComponent(id)}`, {
     method: 'PUT',
     body: content,
+    keepalive: pageLeaving,
     headers: {
       'Content-Type': 'text/plain',
       ...(options?.baseHash ? { 'X-Kandown-Base-Hash': options.baseHash } : {}),

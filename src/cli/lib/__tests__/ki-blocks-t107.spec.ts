@@ -65,7 +65,7 @@ describe('only the board block writes into tickets (Q.27, block 7)', () => {
   });
 
   it('only the control block knows the other blocks', () => {
-    const blocks = ['selection', 'checks', 'vm', 'folders', 'run', 'board'];
+    const blocks = ['selection', 'checks', 'vm', 'folders', 'run', 'board', 'backup'];
     for (const block of blocks) {
       const text = readFileSync(join(KI_DIR, `${block}.ts`), 'utf8');
       const imported = blocks.filter(other => other !== block && new RegExp(`['"]\\./${other}(\\.js)?['"]`).test(text));

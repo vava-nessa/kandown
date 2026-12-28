@@ -238,6 +238,8 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
   const openDrawer = useStore(s => s.openDrawer);
   const closeDrawer = useStore(s => s.closeDrawer);
   const saveDrawer = useStore(s => s.saveDrawer);
+  const hasCommentDrafts = useStore(s => s.hasCommentDrafts);
+  const saveCommentDrafts = useStore(s => s.saveCommentDrafts);
   const saveDrawerMetadata = useStore(s => s.saveDrawerMetadata);
   const deleteTask = useStore(s => s.deleteTask);
   const archiveTask = useStore(s => s.archiveTask);
@@ -476,6 +478,11 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
   }, [flushAutoSave, saveDrawer]);
 
   const handleProtectedClose = useCallback(async () => {
+    // 📖 t153: a comment being written is saved on leaving, without a question.
+    if (hasCommentDrafts()) {
+      await handleClose();
+      return;
+    }
     if (hasUnsavedDrawerEdits || lastSaveError) {
       const msg = lastSaveError
         ? `${lastSaveError}\n\nDiscard your unsaved edits? They will be kept as a draft you can restore.`
@@ -485,7 +492,7 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
       return;
     }
     await handleClose();
-  }, [forceCloseDrawer, handleClose, hasUnsavedDrawerEdits, lastSaveError]);
+  }, [forceCloseDrawer, handleClose, hasCommentDrafts, hasUnsavedDrawerEdits, lastSaveError]);
 
   const handleMinimize = useCallback(async () => {
     const id = drawerTaskId;
@@ -550,7 +557,10 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
   const handleSelectTask = useCallback(async (taskId: string) => {
     if (taskId === drawerTaskId) return;
     await flushAutoSave();
-    if (hasUnsavedDrawerEdits || lastSaveError) {
+    // 📖 t153: saved with everything else that was open, so nothing is left to ask about.
+    const commentsSaved = hasCommentDrafts();
+    if (!(await saveCommentDrafts())) return;
+    if (!commentsSaved && (hasUnsavedDrawerEdits || lastSaveError)) {
       const shouldDiscard = confirm('Switch tasks and discard current unsaved edits? They will be kept as a draft you can restore.');
       if (!shouldDiscard) return;
       // 📖 t91: the close in between is not a Back: a task in the bar stays there.
@@ -558,7 +568,7 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
       forceCloseDrawer();
     }
     await openDrawer(taskId, { replace: true });
-  }, [drawerTaskId, flushAutoSave, forceCloseDrawer, hasUnsavedDrawerEdits, lastSaveError, openDrawer]);
+  }, [drawerTaskId, flushAutoSave, forceCloseDrawer, hasCommentDrafts, hasUnsavedDrawerEdits, lastSaveError, openDrawer, saveCommentDrafts]);
 
   // 📖 t91: a click in the bar of minimized tasks switches like the left column.
   useEffect(() => {
