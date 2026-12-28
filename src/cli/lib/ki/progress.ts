@@ -11,14 +11,17 @@
  * first line only: what follows (heredocs, scripts) is long and is the place
  * where secrets are most likely.
  *
- * @exports ProgressLine, hideSecrets, describeTool, messageText, progressLine, ProgressFile, reportOfRun
+ * @exports ProgressLine, hideSecrets, describeTool, messageText, progressLine, ProgressFile
  */
 
 import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { LiveRunLine } from '../../../lib/live-run.js';
 
-export type ProgressLine = Omit<LiveRunLine, 'at'>;
+export type ProgressLine = Omit<LiveRunLine, 'at'> & {
+  /** t149: first line of a shell command, for the log file only (the ticket and the terminal show its description). */
+  command?: string;
+};
 
 const HIDDEN = '•••';
 const MESSAGE_LENGTH = 400;
@@ -66,11 +69,10 @@ const BOARD_STEPS: Record<string, string> = {
   update_task: 'ändert Ticket',
   move_task: 'verschiebt Ticket',
   add_question: 'stellt eine Frage in Ticket',
-  add_question_note: 'ergänzt eine Frage in Ticket',
-  check_question: 'hakt eine Frage ab in Ticket',
   add_subtask: 'ergänzt die Checkliste in Ticket',
   check_subtask: 'hakt einen Punkt ab in Ticket',
-  add_report: 'schreibt den Bericht in Ticket',
+  add_comment: 'schreibt einen Kommentar in Ticket',
+  add_report: 'schreibt einen Kommentar in Ticket',
   add_attachment: 'hängt eine Datei an Ticket',
   add_dependencies: 'verknüpft Ticket',
 };
@@ -136,7 +138,8 @@ export function progressLine(block: unknown): ProgressLine | null {
   const b = block as Record<string, unknown>;
   if (b.type === 'tool_use' && typeof b.name === 'string') {
     const input = b.input && typeof b.input === 'object' ? b.input as Record<string, unknown> : {};
-    return { kind: 'step', text: clean(describeTool(b.name, input), STEP_LENGTH) };
+    const command = typeof input.command === 'string' ? clean(input.command.trim().split('\n')[0] ?? '', MESSAGE_LENGTH) : '';
+    return { kind: 'step', text: clean(describeTool(b.name, input), STEP_LENGTH), ...(command ? { command } : {}) };
   }
   const text = clean(messageText(block), MESSAGE_LENGTH);
   return text ? { kind: 'message', text } : null;
@@ -145,8 +148,11 @@ export function progressLine(block: unknown): ProgressLine | null {
 /**
  * The progress of the live run of each ticket: `<stateDir>/verlauf-<project>-<ticket>.jsonl`,
  * next to the PID files and outside the repos. The script writes it, the
- * daemon reads it for the open ticket. It lives as long as the run: at the end
- * the messages move into the report and the file goes away (t128 Q.2).
+ * daemon reads it for the open ticket. It lives as long as the run.
+ *
+ * 📖 t149 Q.4: next to it `protokoll-<project>-<ticket>.log` keeps the prompt,
+ * the messages and the commands of every run, readable by the user only. The
+ * ticket itself gets the AI's summary as a comment, nothing of this.
  */
 export class ProgressFile {
   constructor(readonly stateDir: string, readonly projectKey: string) {}
@@ -155,13 +161,24 @@ export class ProgressFile {
     return join(this.stateDir, `verlauf-${this.projectKey}-${ticket}.jsonl`);
   }
 
-  /** Empties the file for a new run. */
-  start(ticket: string): void {
-    mkdirSync(this.stateDir, { recursive: true });
-    writeFileSync(this.path(ticket), '', { mode: 0o600 });
+  logPath(ticket: string): string {
+    return join(this.stateDir, `protokoll-${this.projectKey}-${ticket}.log`);
   }
 
-  add(ticket: string, line: LiveRunLine): void {
+  /** Empties the live file for a new run; the log goes on below the earlier runs. */
+  start(ticket: string, prompt: string, at: Date): void {
+    mkdirSync(this.stateDir, { recursive: true });
+    writeFileSync(this.path(ticket), '', { mode: 0o600 });
+    this.log(ticket, `\n===== Lauf ${at.toISOString()} =====\nAuftrag:\n${hideSecrets(prompt)}\n\n`);
+  }
+
+  private log(ticket: string, text: string): void {
+    // 📖 Like the live file: a full disk must never end a run.
+    try { appendFileSync(this.logPath(ticket), text, { mode: 0o600 }); } catch { /* shown in the terminal anyway */ }
+  }
+
+  add(ticket: string, { command, ...line }: LiveRunLine & Pick<ProgressLine, 'command'>): void {
+    this.log(ticket, `${line.at} ${line.kind === 'message' ? 'KI: ' : ''}${line.text}${command ? `\n    $ ${command}` : ''}\n`);
     // 📖 The display must never end a run (disk full, folder gone).
     try { appendFileSync(this.path(ticket), `${JSON.stringify(line)}\n`, { mode: 0o600 }); } catch { /* shown in the terminal anyway */ }
   }
@@ -181,16 +198,4 @@ export class ProgressFile {
   remove(ticket: string): void {
     rmSync(this.path(ticket), { force: true });
   }
-}
-
-/**
- * The entry for the ticket's report after a run (t128 Q.2): what the AI
- * wrote, without the single commands. The AI reads the whole report again in
- * every later run, hundreds of command lines would use up the ticket's €.
- */
-export function reportOfRun(lines: LiveRunLine[]): string | null {
-  const messages = lines.filter(l => l.kind === 'message');
-  if (!messages.length) return null;
-  const time = (iso: string) => new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-  return ['Verlauf des Laufs:', '', ...messages.map(l => `- ${time(l.at)} ${l.text}`)].join('\n');
 }

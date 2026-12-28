@@ -4,8 +4,8 @@
  * via JSON-RPC 2.0 over stdin/stdout.
  *
  * 📖 Editing tools (update_task, add_subtask, check_subtask, add_dependencies,
- * add_report, add_attachment) exist so an agent never has to work around a missing tool by
- * stuffing sections into a report. Each one reads the task file, changes only
+ * add_comment, add_attachment) exist so an agent never has to work around a missing tool by
+ * stuffing sections into the description. Each one reads the task file, changes only
  * its own part and writes it back through `writeTaskContent`, the same writer
  * the rest of the CLI uses. Git is never touched (`useGit: false`): staging
  * stays with the human.
@@ -32,9 +32,11 @@ import { loadExtensionHost, runExtensionCreateGates, runExtensionMoveGates } fro
 import { serializeTaskFile } from '../../lib/serializer.js';
 import { stampUpdated } from '../../lib/task-meta.js';
 import { withDoneDate } from '../../lib/done-date.js';
-import { extractSubtasks, injectSubtasks, nextQuestionNumber, parseTaskFile } from '../../lib/parser.js';
-import { appendReportField, applyTextEdits } from '../../lib/task-body-edit.js';
+import { extractSubtasks, injectSubtasks, parseTaskFile } from '../../lib/parser.js';
+import { applyTextEdits } from '../../lib/task-body-edit.js';
 import type { Subtask, TaskFrontmatter } from '../../lib/types.js';
+import { COMMENT_KI, newComment, parseComments, serializeComments } from '../../lib/comments.js';
+import { answerText, insertQuestion, questionLabel } from '../../lib/questions.js';
 import { elementsValue, taskElements } from '../../lib/elements.js';
 
 interface JsonRpcRequest {
@@ -139,11 +141,32 @@ function saveEditedTask(kandownDir: string, id: string, frontmatter: TaskFrontma
   writeTaskContent(kandownDir, id, serializeTaskFile(stampUpdated(withDoneDate(frontmatter, frontmatter.status, loadConfig(kandownDir))), body), { useGit: false });
 }
 
-/** 📖 Local calendar date (YYYY-MM-DD) for report entries. */
-function todayStamp(): string {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+/** 📖 t101: `value` is an index that counts subtasks only (questions have their own numbers); `at` is the place in `all`. */
+function subtaskAt(task: { id: string; body: string }, value: unknown): { all: Subtask[]; at: number; index: number } {
+  const all = extractSubtasks(task.body).subtasks;
+  const positions = all.map((item, i) => (isQuestion(item) ? -1 : i)).filter(i => i >= 0);
+  const index = Number(value);
+  if (!Number.isInteger(index) || index < 1 || index > positions.length) {
+    throw new McpToolError(`index must be between 1 and ${positions.length} (task ${task.id} has ${positions.length} subtasks)`);
+  }
+  return { all, at: positions[index - 1]!, index };
+}
+
+/**
+ * 📖 t149: comments are a record with an author, questions and their answers belong to the user, and only the user
+ * checks a DOD of the human. Editing the body as text must not get around that.
+ */
+function guardBodyEdit(before: string, after: string): void {
+  const old = extractSubtasks(before).subtasks;
+  const next = extractSubtasks(after).subtasks;
+  const comments = (items: Subtask[]) => JSON.stringify(items.flatMap(item => item.comments ?? []));
+  if (comments(old) !== comments(next)) throw new McpToolError('Comments cannot be added, changed or removed through the body; use add_comment');
+  const kept = new Set(next.filter(isQuestion).map(item => JSON.stringify(item)));
+  const lost = old.filter(isQuestion).find(item => !kept.has(JSON.stringify(item)));
+  if (lost) throw new McpToolError(`Q.${questionLabel(lost)} cannot be changed or removed; ask a new one with add_question`);
+  const checkedByUser = new Set(old.filter(item => item.assignee === 'human' && item.done).map(item => item.text));
+  const forged = next.find(item => !isQuestion(item) && item.assignee === 'human' && item.done && !checkedByUser.has(item.text));
+  if (forged) throw new McpToolError(`"${forged.text}" is assigned to the human: only the user checks it`);
 }
 
 /** 📖 A task's `depends_on` as a clean list of ids, whatever shape the file uses. */
@@ -217,7 +240,7 @@ export function handleJsonRpc(kandownDir: string, req: JsonRpcRequest): void | P
           },
           {
             name: 'get_task',
-            description: 'Get details and full content of a specific task by ID',
+            description: 'Get details and full content of a specific task by ID. questions: done = answered, answer = chosen option or own text (done false with an answer: text without a chosen option, not final). comments: on the task; each subtask has its own comments and assignee.',
             inputSchema: {
               type: 'object',
               properties: {
@@ -257,13 +280,26 @@ export function handleJsonRpc(kandownDir: string, req: JsonRpcRequest): void | P
             },
           },
           {
-            name: 'add_report',
-            description: 'Append a dated entry to the task\'s Report (the report: field, shown as the Report area in the browser). Earlier reports, the description and the subtasks are kept.',
+            name: 'add_comment',
+            description: 'Add a comment (author KI, current time) to a task, or to one of its checklist items (subtask). This is where results belong: write only what is new in this run (what changed, how it was tested, what is open), never repeat earlier comments. Comments cannot be changed afterwards.',
             inputSchema: {
               type: 'object',
               properties: {
                 id: { type: 'string', description: 'Task ID' },
-                report: { type: 'string', description: 'Markdown report content to append to the Report' },
+                text: { type: 'string', description: 'The comment (markdown)' },
+                subtask: { type: 'number', description: '1-based position of the checklist item, as listed by get_task; without it the comment belongs to the task itself' },
+              },
+              required: ['id', 'text'],
+            },
+          },
+          {
+            name: 'add_report',
+            description: 'Old name of add_comment for the task itself: the text becomes a comment. Use add_comment.',
+            inputSchema: {
+              type: 'object',
+              properties: {
+                id: { type: 'string', description: 'Task ID' },
+                report: { type: 'string', description: 'The comment (markdown)' },
               },
               required: ['id', 'report'],
             },
@@ -298,21 +334,22 @@ export function handleJsonRpc(kandownDir: string, req: JsonRpcRequest): void | P
           },
           {
             name: 'add_subtask',
-            description: 'Add a checklist item to the task\'s ## Subtasks section (shown as Subtasks or DOD in the browser). Start the text with "HUMAN: " when only a human can do or test it, and say exactly what to check; an item without a human mark is yours to do.',
+            description: 'Add a checklist item to the task\'s ## Subtasks section (shown as Subtasks or DOD in the browser). Set assignee "human" when only a human can do or test it, and say exactly what to check; an item without an assignee is yours to do.',
             inputSchema: {
               type: 'object',
               properties: {
                 id: { type: 'string', description: 'Task ID' },
                 text: { type: 'string', description: 'Item text (one line)' },
                 description: { type: 'string', description: 'Optional details for the item' },
-                done: { type: 'boolean', description: 'Add it already checked (default false)' },
+                assignee: { type: 'string', enum: ['human', 'ki'], description: 'Who does it and decides whether it is good (default: nobody)' },
+                done: { type: 'boolean', description: 'Add it already checked (default false); not for assignee "human"' },
               },
               required: ['id', 'text'],
             },
           },
           {
             name: 'check_subtask',
-            description: 'Check or uncheck one checklist item. get_task lists the items with their index. Never check an item marked for a human in any spelling ("HUMAN:", "human:", "[Human]", "(human)"): only the user does. Check any other item yourself once you have verified it.',
+            description: 'Check or uncheck one checklist item. get_task lists the items with their index. An item with assignee "human" is refused: only the user checks it. The same holds for older items without an assignee whose text is marked for a human ("HUMAN:", "[Human]"). Check any other item yourself once you have verified it.',
             inputSchema: {
               type: 'object',
               properties: {
@@ -349,7 +386,7 @@ export function handleJsonRpc(kandownDir: string, req: JsonRpcRequest): void | P
           },
           {
             name: 'add_question',
-            description: 'Add a question to the task\'s Questions section (above the DOD). It gets the next number (Q.1, Q.2 ...) and starts unchecked (not settled). Answer options are lettered A, B, C ... (at most 26). Attachments named here must already be attached to the task (add_attachment); they are named in the question.',
+            description: 'Add a question to the task\'s Questions section (above the DOD). It gets the next number (Q.1, Q.2 ...); with follow_up_to: 2 it becomes Q.2.1 and stands right below Q.2. The user picks one option or "Other" with an own text (always offered, do not list it); then the question is answered. Questions cannot be changed afterwards: when an answer is not enough, ask a follow-up. Answer options are lettered A, B, C ... (at most 26). Attachments named here must already be attached to the task (add_attachment); they are named in the question.',
             inputSchema: {
               type: 'object',
               properties: {
@@ -357,35 +394,10 @@ export function handleJsonRpc(kandownDir: string, req: JsonRpcRequest): void | P
                 text: { type: 'string', description: 'The question (one line)' },
                 description: { type: 'string', description: 'Optional explanation, shown before the options' },
                 options: { type: 'array', items: { type: 'string' }, description: 'Answer options, lettered A, B, C ... in this order (at most 26)' },
+                follow_up_to: { type: 'number', description: 'Number of the question this one follows up on, e.g. 2 for Q.2' },
                 attachments: { type: 'array', items: { type: 'string' }, description: 'File names of attachments of this task that belong to the question, e.g. ["t98-bild.png"]' },
               },
               required: ['id', 'text'],
-            },
-          },
-          {
-            name: 'check_question',
-            description: 'Mark a question as settled (checked) or as open again (unchecked). get_task lists the questions with their number.',
-            inputSchema: {
-              type: 'object',
-              properties: {
-                id: { type: 'string', description: 'Task ID' },
-                number: { type: 'number', description: 'Question number, e.g. 3 for Q.3' },
-                done: { type: 'boolean', description: 'true = settled, false = open again (default true)' },
-              },
-              required: ['id', 'number'],
-            },
-          },
-          {
-            name: 'add_question_note',
-            description: 'Continue the discussion of a question: appends a line starting with "KI:" to the question\'s description.',
-            inputSchema: {
-              type: 'object',
-              properties: {
-                id: { type: 'string', description: 'Task ID' },
-                number: { type: 'number', description: 'Question number, e.g. 3 for Q.3' },
-                text: { type: 'string', description: 'The note (markdown)' },
-              },
-              required: ['id', 'number', 'text'],
             },
           },
           {
@@ -427,9 +439,22 @@ export function handleJsonRpc(kandownDir: string, req: JsonRpcRequest): void | P
       const checklist = extractSubtasks(task.body).subtasks;
       const subtasks = checklist.filter(item => !isQuestion(item)).map((subtask, i) => ({ index: i + 1, ...subtask }));
       // 📖 t111: the answer (field "Answer" below the description) when there is one.
-      const questions = checklist.filter(isQuestion).map(({ question, done, text, description, answer }) => ({ number: question, done, text, ...(description ? { description } : {}), ...(answer ? { answer } : {}) }));
+      const questions = checklist.filter(isQuestion).map(item => {
+        const answer = answerText(item);
+        return {
+          number: item.followUp ? questionLabel(item) : item.question,
+          done: item.done,
+          text: item.text,
+          ...(item.assignee ? { assignee: item.assignee } : {}),
+          ...(item.description ? { description: item.description } : {}),
+          ...(answer ? { answer } : {}),
+          ...(item.comments ? { comments: item.comments } : {}),
+        };
+      });
+      const { comments: stored, ...frontmatter } = task.frontmatter as Record<string, unknown>;
+      const comments = parseComments(stored);
       const dependsOn = dependencyList((task.frontmatter as Record<string, unknown>).depends_on);
-      sendResponse(id, { result: { content: [{ type: 'text', text: JSON.stringify({ ...task, subtasks, ...(questions.length > 0 ? { questions } : {}), depends_on: dependsOn }, null, 2) }] } });
+      sendResponse(id, { result: { content: [{ type: 'text', text: JSON.stringify({ ...task, frontmatter, subtasks, ...(questions.length > 0 ? { questions } : {}), ...(comments.length > 0 ? { comments } : {}), depends_on: dependsOn }, null, 2) }] } });
       return;
     }
 
@@ -468,13 +493,22 @@ export function handleJsonRpc(kandownDir: string, req: JsonRpcRequest): void | P
       });
     }
 
-    if (name === 'add_report') {
+    if (name === 'add_comment' || name === 'add_report') {
       editTool(id, () => {
-        if (typeof args.report !== 'string' || !args.report.trim()) throw new McpToolError('report is empty');
+        // 📖 t149: reports are comments now; `add_report` stays for agents that still know the old name.
+        const text = name === 'add_report' ? args.report : args.text;
+        if (typeof text !== 'string' || !text.trim()) throw new McpToolError(`${name === 'add_report' ? 'report' : 'text'} is empty`);
         const task = loadTaskForEdit(kandownDir, args.id);
-        const frontmatter = { ...task.frontmatter, report: appendReportField(task.frontmatter.report, args.report, todayStamp()) };
-        saveEditedTask(kandownDir, task.id, frontmatter, task.body);
-        return `Appended report to ${task.id}`;
+        const comment = newComment(COMMENT_KI, text);
+        if (name === 'add_comment' && args.subtask !== undefined) {
+          const { all, at, index } = subtaskAt(task, args.subtask);
+          all[at] = { ...all[at]!, comments: [...(all[at]!.comments ?? []), comment] };
+          saveEditedTask(kandownDir, task.id, task.frontmatter, injectSubtasks(task.body, all));
+          return `Added a comment to subtask ${index} of ${task.id}`;
+        }
+        const comments = serializeComments([...parseComments(task.frontmatter.comments), comment]);
+        saveEditedTask(kandownDir, task.id, { ...task.frontmatter, comments }, task.body);
+        return `Added a comment to ${task.id}`;
       });
       return;
     }
@@ -505,6 +539,7 @@ export function handleJsonRpc(kandownDir: string, req: JsonRpcRequest): void | P
           try { body = applyTextEdits(body, args.edits); } catch (e) { throw new McpToolError((e as Error).message); }
           changed.push(`body (${args.edits.length} edit${args.edits.length === 1 ? '' : 's'})`);
         }
+        if (body !== task.body) guardBodyEdit(task.body, body);
         if (!changed.length) throw new McpToolError('Nothing to change: give title, category, element, priority, body or edits');
         saveEditedTask(kandownDir, task.id, fm, body);
         return `Updated ${task.id}: ${changed.join(', ')}`;
@@ -519,7 +554,9 @@ export function handleJsonRpc(kandownDir: string, req: JsonRpcRequest): void | P
         const task = loadTaskForEdit(kandownDir, args.id);
         const { subtasks } = extractSubtasks(task.body);
         const description = typeof args.description === 'string' && args.description.trim() ? args.description.trim() : undefined;
-        subtasks.push({ done: args.done === true, text, ...(description ? { description } : {}) });
+        if (args.assignee !== undefined && args.assignee !== 'human' && args.assignee !== 'ki') throw new McpToolError('assignee must be "human" or "ki"');
+        if (args.assignee === 'human' && args.done === true) throw new McpToolError('An item of the human is checked by the user only');
+        subtasks.push({ done: args.done === true, text, ...(args.assignee ? { assignee: args.assignee as 'human' | 'ki' } : {}), ...(description ? { description } : {}) });
         saveEditedTask(kandownDir, task.id, task.frontmatter, injectSubtasks(task.body, subtasks));
         return `Added subtask ${subtasks.filter(item => !isQuestion(item)).length} to ${task.id}`;
       });
@@ -529,16 +566,11 @@ export function handleJsonRpc(kandownDir: string, req: JsonRpcRequest): void | P
     if (name === 'check_subtask') {
       editTool(id, () => {
         const task = loadTaskForEdit(kandownDir, args.id);
-        const all = extractSubtasks(task.body).subtasks;
-        // 📖 t101: the index counts subtasks only (questions have their own numbers).
-        const positions = all.map((item, i) => (isQuestion(item) ? -1 : i)).filter(i => i >= 0);
-        const subtasks = positions.map(i => all[i]!);
-        const index = Number(args.index);
-        if (!Number.isInteger(index) || index < 1 || index > subtasks.length) {
-          throw new McpToolError(`index must be between 1 and ${subtasks.length} (task ${task.id} has ${subtasks.length} subtasks)`);
-        }
+        const { all, at, index } = subtaskAt(task, args.index);
         const done = args.done !== false;
-        const at = positions[index - 1]!;
+        if (all[at]!.assignee === 'human') {
+          throw new McpToolError(`Subtask ${index} of ${task.id} is assigned to the human: only the user checks or unchecks it. Leave a comment with add_comment instead.`);
+        }
         all[at] = { ...all[at]!, done };
         saveEditedTask(kandownDir, task.id, task.frontmatter, injectSubtasks(task.body, all));
         return `${done ? 'Checked' : 'Unchecked'} subtask ${index} of ${task.id}`;
@@ -596,38 +628,14 @@ export function handleJsonRpc(kandownDir: string, req: JsonRpcRequest): void | P
           ...(names.length > 0 ? [`Attachment: ${names.join(', ')}`] : []),
         ];
         const all = extractSubtasks(task.body).subtasks;
-        const number = nextQuestionNumber(all);
-        all.push({ done: false, text, question: number, ...(lines.length > 0 ? { description: lines.join('\n') } : {}) });
-        saveEditedTask(kandownDir, task.id, task.frontmatter, injectSubtasks(task.body, all));
-        return `Added Q.${number} to ${task.id}`;
-      });
-      return;
-    }
-
-    if (name === 'check_question' || name === 'add_question_note') {
-      editTool(id, () => {
-        const task = loadTaskForEdit(kandownDir, args.id);
-        const all = extractSubtasks(task.body).subtasks;
-        const number = Number(args.number);
-        const at = all.findIndex(item => item.question === number);
-        if (at === -1) {
-          const known = all.filter(isQuestion).map(item => `Q.${item.question}`);
-          throw new McpToolError(`${task.id} has no Q.${args.number} (questions: ${known.join(', ') || 'none'})`);
+        const parent = args.follow_up_to === undefined ? undefined : Number(args.follow_up_to);
+        if (parent !== undefined && !all.some(item => item.question === parent)) {
+          const known = all.filter(isQuestion).map(item => `Q.${questionLabel(item)}`);
+          throw new McpToolError(`${task.id} has no Q.${args.follow_up_to} (questions: ${known.join(', ') || 'none'})`);
         }
-        const question = all[at]!;
-        if (name === 'check_question') {
-          const done = args.done !== false;
-          all[at] = { ...question, done };
-          saveEditedTask(kandownDir, task.id, task.frontmatter, injectSubtasks(task.body, all));
-          return `${done ? 'Checked' : 'Unchecked'} Q.${number} of ${task.id}`;
-        }
-        const note = typeof args.text === 'string' ? args.text.trim() : '';
-        if (!note) throw new McpToolError('text is empty');
-        // 📖 t101 R6 A: notes of the AI start with "KI:"; the user writes without a prefix.
-        const line = `KI: ${note}`;
-        all[at] = { ...question, description: question.description ? `${question.description}\n${line}` : line };
-        saveEditedTask(kandownDir, task.id, task.frontmatter, injectSubtasks(task.body, all));
-        return `Added a note to Q.${number} of ${task.id}`;
+        const { items, added } = insertQuestion(all, { done: false, text, assignee: 'human', ...(lines.length > 0 ? { description: lines.join('\n') } : {}) }, parent);
+        saveEditedTask(kandownDir, task.id, task.frontmatter, injectSubtasks(task.body, items));
+        return `Added Q.${questionLabel(added)} to ${task.id}`;
       });
       return;
     }

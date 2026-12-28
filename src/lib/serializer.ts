@@ -49,7 +49,7 @@ function serializeValue(key: string, value: unknown, lines: string[], indent: nu
     // 📖 Attachment and link lists (src/lib/attachments.ts) are always written
     // as a `|` block, one entry per line, even with a single entry: a name
     // like "[draft].png" would otherwise be read back as an inline array.
-    const list = indent === 0 && (key === 'attachments' || key === 'links' || key === 'sessions') && !value.endsWith('\n');
+    const list = indent === 0 && (key === 'attachments' || key === 'links' || key === 'sessions' || key === 'comments') && !value.endsWith('\n');
     if (list || value.includes('\n')) {
       lines.push(`${pad}${key}: |`);
       // 📖 Preserve truly empty lines in YAML block scalars instead of padding

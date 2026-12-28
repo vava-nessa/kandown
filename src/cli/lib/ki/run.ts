@@ -83,8 +83,8 @@ function mergeLines(folders: KiFolder[], projectRoot = '', sameRun = false): str
   const mains = folders.map(f => `${f.key}: ${f.mainBranch}`).join('; ');
   const start = sameRun
     ? [
-        'Ist die Arbeit fertig, committet und getestet, lies das Ticket mit get_task neu und prüfe die Bedingungen für „Done“: mindestens ein DOD, alle DODs abgehakt ([KI] mit Beleg, [Human] nur vom Nutzer, nie von dir) und alle Fragen abgehakt.',
-        'Fehlt eine Bedingung (z. B. ein [Human]-DOD offen, eine Frage offen, kein DOD): nicht zusammenführen, pushen, PR erstellen, Ticket nach „Review“.',
+        'Ist die Arbeit fertig, committet und getestet, lies das Ticket mit get_task neu und prüfe die Bedingungen für „Done“: mindestens ein DOD, alle DODs abgehakt (deine mit Beleg, die mit „assignee: human“ nur vom Nutzer) und alle Fragen beantwortet (done).',
+        'Fehlt eine Bedingung (z. B. ein DOD des Nutzers offen, eine Frage offen, kein DOD): nicht zusammenführen, pushen, PR erstellen, Ticket nach „Review“.',
         `Sind alle erfüllt: nicht nach „Review“ schieben, sondern in diesem Lauf direkt zusammenführen, ohne Rückfrage und ohne Approve (Hauptzweige: ${mains}):`,
       ]
     : [`Das Ticket liegt in „Review“, alle DODs und Fragen sind abgehakt. Führe es jetzt fertig zusammen, ohne Rückfrage und ohne Approve (Hauptzweige: ${mains}). Baue nichts Neues.`];
@@ -95,9 +95,9 @@ function mergeLines(folders: KiFolder[], projectRoot = '', sameRun = false): str
     // 📖 t137: ticket branches carry no build output and no version number; the main branch gets both here.
     'Nur für Repos mit scripts/generated-files.mjs (Kandown-Fork): Ticket-Zweige enthalten keine erzeugten Dateien und keine neue Versionsnummer. Bringt der Ticket-Zweig noch welche mit oder gibt es dort Konflikte: „node scripts/generated-files.mjs take <Hauptzweig auf GitHub>“ im Ticket-Zweig. Nach dem Zusammenführen des PR, als Teil von Schritt 3, im Ticket-Ordner: git fetch, „git checkout --detach <Hauptzweig auf GitHub>“, „node scripts/generated-files.mjs release“ (zählt die Version hoch, baut und merkt die erzeugten Dateien vor), alle Tests, committen (z. B. „0.59.81: t137“) und mit „git push <Remote> HEAD:<Hauptzweig>“ direkt auf den Hauptzweig pushen, nie erzwingen (einzige Ausnahme von „nie auf dem Hauptzweig“). Lehnt GitHub ab, weil der Hauptzweig weiter ist: den eigenen Commit verwerfen und ab git fetch wiederholen. Zum Schluss „git checkout <Ticket-Zweig>“.',
     '3. Hauptzweig erneut holen (git fetch) und genau diesen Stand testen. Den lokalen Hauptzweig im Projektordner ziehst du mit „git merge --ff-only“ nach, wo die Sandbox es erlaubt (Ausnahme von der Ordner-Regel); sonst macht es das Skript nach deinem Lauf. Im Kandown-Fork danach dort auch „vite build“.',
-    '4. Testergebnis als Kommentar in den PR und mit add_report ins Ticket, dann das Ticket nach „Done“ schieben.',
-    'Test rot oder Konflikt nicht lösbar: nicht zusammenführen, Bericht mit add_report, Ticket nach „Todo“. Wird erst der Hauptzweig nach dem Zusammenführen rot: ebenso Bericht und „Todo“, nicht „Done“.',
-    `Alle Commits, Pushes und Aufrufe mit dem KI-Konto (Zugang: ${projectRoot}/CLAUDE.md, Abschnitt „GitHub aus der Sandbox“). Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Berichte schreiben. Ticket-Dateien änderst du nur über die MCP-Werkzeuge.`,
+    '4. Testergebnis als Kommentar in den PR und mit add_comment ins Ticket, dann das Ticket nach „Done“ schieben.',
+    'Test rot oder Konflikt nicht lösbar: nicht zusammenführen, Kommentar mit add_comment, Ticket nach „Todo“. Wird erst der Hauptzweig nach dem Zusammenführen rot: ebenso Kommentar und „Todo“, nicht „Done“.',
+    `Alle Commits, Pushes und Aufrufe mit dem KI-Konto (Zugang: ${projectRoot}/CLAUDE.md, Abschnitt „GitHub aus der Sandbox“). Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Kommentare schreiben. Ticket-Dateien änderst du nur über die MCP-Werkzeuge.`,
   ];
 }
 
@@ -115,30 +115,32 @@ function ruleLines(working: boolean, projectRoot = '', sameRun = false): string[
       : '- Ticket-Dateien änderst du nur über die MCP-Werkzeuge. Am Ende schiebst du das Ticket selbst weiter: Rückfragen → „Todo“, fertig → „Review“.',
     '- Nur bauen, was gewünscht ist. Ist etwas mehrdeutig oder hältst du Zusätzliches für sinnvoll: vorher im Ticket fragen, nicht im Chat und nicht im Klickdialog.',
     '- Vor dem Fragen die ganze Umsetzung durchdenken und alle Fragen, die unabhängig voneinander beantwortbar sind, auf einmal stellen. Fragen, die von einer Antwort abhängen, kommen in der nächsten Runde.',
-    '- Jede Frage mit add_question, auf Deutsch: Optionen A, B, C, ein konkretes Beispiel aus dem Ticket, Fachbegriffe erklärt. Bilder zuerst mit add_attachment anhängen und dann in der Frage nennen.',
+    '- Jede Frage mit add_question, auf Deutsch: Optionen als Liste „options“ (eine eigene Antwort „Other“ gibt es immer), ein konkretes Beispiel aus dem Ticket, Fachbegriffe erklärt. Bilder zuerst mit add_attachment anhängen und dann in der Frage nennen.',
     '- Taucht eine Frage erst mitten im Bauen auf: den unstrittigen Teil fertig bauen und testen, dann fragen.',
-    '- Ist eine Antwort ausreichend, die Frage mit check_question abhaken; sonst mit add_question_note weiter klären und offen lassen. Beantwortete Fragen bleiben stehen.',
+    '- Hat der Nutzer eine Option gewählt, ist die Frage beantwortet (done). Reicht dir die Antwort nicht, stell mit add_question und follow_up_to eine Folgefrage (zu Q.2 wird das Q.2.1). Fragen änderst du nicht mehr.',
+    '- Lies auch die Kommentare am Ticket und an jedem DOD: Der neueste Kommentar des Nutzers („Human“) an einem offenen DOD sagt, was dort noch fehlt.',
     '- Bemerkte Abhängigkeiten zu anderen Tickets sofort mit add_dependencies eintragen.',
     ...(working
-      ? [`- Git nur auf dem Ticket-Zweig, nie auf dem Hauptzweig. Vor „Review“ mit dem KI-Konto committen, pushen und den PR erstellen${account}. Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Berichte schreiben. Zusammengeführt wird in einem eigenen Lauf, sobald alle DODs und Fragen abgehakt sind.`]
+      ? [`- Git nur auf dem Ticket-Zweig, nie auf dem Hauptzweig. Vor „Review“ mit dem KI-Konto committen, pushen und den PR erstellen${account}. Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Kommentare schreiben. Zusammengeführt wird in einem eigenen Lauf, sobald alle DODs abgehakt und alle Fragen beantwortet sind.`]
       : []),
     ...(working
       ? ['- Hat das Repo scripts/generated-files.mjs (Kandown-Fork): Auf dem Ticket-Zweig nur echten Code committen, keine erzeugten Dateien (Liste: .githooks/generated-files) und keine neue Versionsnummer in package.json oder package-lock.json; beides entsteht beim Zusammenführen auf dem Hauptzweig. Bauen zum Testen ist erlaubt, der Commit-Hook lässt die Dateien weg. Vor dem PR mit „git diff --name-only <Hauptzweig>...HEAD“ prüfen.']
       : []),
-    '- Vor dem Weiterschieben das Ergebnis mit add_report ins Ticket: was geändert, wie getestet, was ungeprüft ist. Im Chat nur eine Zeile, z. B. „t99: 4 Rückfragen, nach Todo geschoben“.',
+    '- Vor dem Weiterschieben das Ergebnis mit add_comment als Kommentar ans Ticket: kurz und nur, was in diesem Lauf neu ist (was geändert, wie getestet, was ungeprüft ist), nichts aus früheren Kommentaren wiederholen. Was nur einen DOD betrifft, als Kommentar an diesen DOD (subtask). Im Chat nur eine Zeile, z. B. „t99: 4 Rückfragen, nach Todo geschoben“.',
   ];
 }
 
 /**
- * 📖 t133: whose DOD is it? Only an explicit "Human" makes it the user's; the AI judges the wording itself,
- * so free spellings ("ich (human) habe gesehen ...") work without a parser. A DOD without a mark is the AI's.
+ * 📖 t149: the assignee of a DOD says whose it is; it replaces the marks in the text of t133. Tickets written before
+ * that still carry "HUMAN:" or "[Human]" without an assignee, so the AI keeps leaving those to the user.
  */
 function dodOwnerLines(): string[] {
   return [
-    'Zuständigkeit der DODs (gilt vor älteren Regeln, auch vor „DODs ohne Vorsilbe gelten als [Human]“ in CLAUDE.md):',
-    '- Steht am DOD oder in der Beschreibung „Human“ als Kennzeichnung, egal wie geschrieben („HUMAN:“, „human:“, „[Human]“, „(human)“), macht, prüft oder bestätigt es der Nutzer. Solche DODs hakst du nie ab.',
-    '- Ohne diese Kennzeichnung entscheidest du selbst und machst es möglichst selbst: umsetzen, prüfen und mit Beleg (Test, VM, Foto) abhaken.',
-    '- Muss etwas getestet werden, das du nicht testen kannst, sondern nur ein Mensch: Lege dafür mit add_subtask einen DOD „HUMAN: …“ an und schreib hinein, was genau zu prüfen ist. Hake nichts ab, was du nicht geprüft hast.',
+    'Zuständigkeit der DODs (gilt vor älteren Regeln in CLAUDE.md): Es zählt das Feld „assignee“ am DOD. Wem der DOD gehört, der entscheidet mit dem Häkchen, ob er gut ist.',
+    '- „human“: macht, prüft oder bestätigt der Nutzer. Solche DODs hakst du nie ab.',
+    '- „ki“ oder kein assignee: machst du selbst: umsetzen, prüfen und mit Beleg (Test, VM, Foto) abhaken.',
+    '- Ältere DODs ohne assignee, die im Text mit „Human“ gekennzeichnet sind („HUMAN:“, „[Human]“), gehören weiter dem Nutzer.',
+    '- Muss etwas getestet werden, das du nicht testen kannst, sondern nur ein Mensch: Lege dafür mit add_subtask einen DOD mit assignee „human“ an und schreib hinein, was genau zu prüfen ist. Hake nichts ab, was du nicht geprüft hast.',
   ];
 }
 

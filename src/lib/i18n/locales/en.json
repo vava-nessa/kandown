@@ -245,7 +245,30 @@
     "progress": "{{done}} of {{total}} DODs done",
     "tooltip": "DOD"
   },
+  "comments": {
+    "heading": "Comments",
+    "placeholder": "Write a comment...",
+    "send": "Comment",
+    "save": "Save",
+    "cancel": "Cancel",
+    "edit": "Edit comment",
+    "edited": "edited"
+  },
+  "question": {
+    "heading": "Questions",
+    "add": "Add question",
+    "placeholder": "Question...",
+    "empty": "No questions yet.",
+    "progress": "{{done}} of {{total}} questions answered",
+    "clear": "Clear answer",
+    "other": "Other (own answer)",
+    "answerPlaceholder": "Answer...",
+    "remove": "Remove question",
+    "confirmRemove": "Really delete this question?\n\n\"{{question}}\""
+  },
   "subtask": {
+    "assignee": "Assignee",
+    "nobody": "<none>",
     "placeholder": "Subtask...",
     "rename": "Rename subtask",
     "description": "Description",

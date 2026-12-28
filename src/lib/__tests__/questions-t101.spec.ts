@@ -3,7 +3,7 @@
  * @description
  *  → own section "Questions" above the DOD (R2 A), rows "Q.1: …" (R1 B)
  *  → in the file `## Questions` with `- [ ] Q.1: …` and `[DESC]` lines, before `## Subtasks`
- *  → check / uncheck, new ones unchecked; description only, no report (R3 A)
+ *  → answering, adding and clearing: questions-comments-t149.spec.ts
  *  → numbers: highest + 1, a deleted last number comes back (R5 A)
  *  → the progress count adds questions to the subtasks (R4)
  *
@@ -143,12 +143,12 @@ const section = (name: string) => host.querySelector(`[data-task-section="${name
 const click = (el: Element) => act(() => { el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); });
 
 describe('Questions editor (t101)', () => {
-  it('shows only the questions, as "Q.n:", with heading and count; the DOD list shows only subtasks', () => {
+  it('shows only the questions, as "Q.n", with heading and count; the DOD list shows only subtasks', () => {
     renderEditors();
     const questions = section('questions');
     expect(questions.textContent).toContain('Questions');
     expect(questions.textContent).toContain('1/2');
-    expect(Array.from(questions.querySelectorAll('[data-question-number]')).map(el => el.textContent)).toEqual(['Q.1:', 'Q.2:']);
+    expect(Array.from(questions.querySelectorAll('[data-question-number]')).map(el => el.textContent)).toEqual(['Q.1', 'Q.2']);
     expect(questions.textContent).not.toContain('Es gibt die Abteilung');
     const subtasks = section('subtasks');
     expect(subtasks.textContent).toContain('0/1');
@@ -156,37 +156,14 @@ describe('Questions editor (t101)', () => {
     expect(subtasks.querySelector('[data-question-number]')).toBeNull();
   });
 
-  it('"Add question" adds an unchecked question with the next number', () => {
-    renderEditors();
-    const add = Array.from(section('questions').querySelectorAll('button')).find(b => b.textContent?.includes('Add question'))!;
-    click(add);
-    const added = current[current.length - 1]!;
-    expect(added).toEqual({ done: false, text: '', question: 3 });
-  });
-
-  it('check and uncheck a question', () => {
-    renderEditors();
-    const box = (n: number) => section('questions').querySelectorAll('.group > button:first-child')[n]!;
-    click(box(1));
-    expect(current.find(item => item.question === 2)!.done).toBe(true);
-    click(box(0));
-    expect(current.find(item => item.question === 1)!.done).toBe(false);
-  });
-
-  it('a question has a description but no report, even when checked (t111: plus the answer field)', () => {
-    renderEditors();
-    const row = section('questions').querySelector('.group')!.parentElement!;
-    act(() => { row.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); });
-    expect(row.textContent).toContain('A: R.1');
-    // 📖 t111: description and answer, never a report.
-    expect(row.querySelectorAll('[data-editor-stub]')).toHaveLength(2);
-    expect(row.querySelector('[data-question-answer]')).not.toBeNull();
-    expect(row.textContent).not.toMatch(/report/i);
-  });
-
   it('removing a question takes only that one off', () => {
     renderEditors();
     const remove = Array.from(section('questions').querySelectorAll('button')).filter(b => /remove/i.test(b.getAttribute('aria-label') ?? ''))[0]!;
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirm);
+    click(remove);
+    expect(current).toHaveLength(3);
+    confirm.mockReturnValue(true);
     click(remove);
     expect(current.map(item => item.question ?? item.text)).toEqual([2, 'Es gibt die Abteilung']);
   });
@@ -208,7 +185,7 @@ describe('open task window (t101)', () => {
     const description = section('description');
     const questions = section('questions');
     const subtasks = section('subtasks');
-    expect(questions.textContent).toContain('Q.2:');
+    expect(questions.textContent).toContain('Q.2');
     expect(description.compareDocumentPosition(questions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(questions.compareDocumentPosition(subtasks) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
