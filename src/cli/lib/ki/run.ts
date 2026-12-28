@@ -84,10 +84,10 @@ function mergeLines(folders: KiFolder[], projectRoot = '', from: 'complete' | 'o
   const mains = folders.map(f => `${f.key}: ${f.mainBranch}`).join('; ');
   const start = from === 'openItems'
     ? [
-        'Das Ticket liegt in „Review“. Offen sind nur noch Fragen und DODs, die nicht „human“ gehören. Erledige sie in diesem Lauf. Baue nichts Neues.',
+        'Das Ticket liegt in „Review“. Erledige in diesem Lauf alle offenen Fragen und DODs, die nicht „human“ gehören. Baue nichts Neues. Offene Fragen und DODs von „human“ rührst du nicht an.',
         '- DOD: prüfe ihn, schreib den Beleg (Test, VM, Foto) mit add_comment an den DOD (subtask) und hake ihn mit check_subtask ab.',
         '- Frage: entscheide sie nach dem, was im Ticket steht, beantworte sie mit answer_question und begründe das kurz im Kommentar am Ticket.',
-        'Hast du danach etwas an „human“ übergeben: nicht zusammenführen, Zweig pushen, fehlt der PR, ihn erstellen, Ergebnis mit add_comment ans Ticket und das Ticket in „Review“ lassen.',
+        'Ist danach noch etwas von „human“ offen (auch etwas, das du übergeben hast): nicht zusammenführen, Zweig pushen, fehlt der PR, ihn erstellen, Ergebnis mit add_comment ans Ticket und das Ticket in „Review“ lassen.',
         'Hat das Ticket keinen einzigen DOD: nicht zusammenführen, Kommentar mit add_comment, Ticket nach „Todo“.',
         `Sonst lies das Ticket mit get_task neu. Sind alle DODs abgehakt und alle Fragen beantwortet (done), führe es in diesem Lauf zusammen, ohne Rückfrage und ohne Approve (Hauptzweige: ${mains}):`,
       ]
@@ -204,9 +204,9 @@ export function buildPrompt(input: {
   folders: KiFolder[];
   /** Further lines from other blocks (the VM, t107 Q.32 A), passed on by the control block. */
   extra?: string[];
-  /** t127: ticket in Review with nothing open for the user; the run merges it. */
+  /** t127: ticket in Review; the run merges it when everything is checked at its end. */
   merge?: boolean;
-  /** t150: with `merge`: DODs or questions of the AI are still open, the run settles them first. */
+  /** t150: with `merge`: DODs or questions that are not the user's are still open, the run settles them first. */
   openItems?: boolean;
   /** t132: run from In Progress that merges by itself when everything is checked at its end. */
   mergeWhenComplete?: boolean;

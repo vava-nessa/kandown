@@ -78,7 +78,7 @@ export interface KiTask {
   backlogChecked?: boolean;
   /** DODs and questions (t127). */
   checklist?: ChecklistState;
-  /** Open DODs and questions of the user (t150): in Review the ticket waits while there is one. */
+  /** Open DODs and questions of the user (t150): in Review the ticket waits when nothing else is open. */
   openForHuman?: number;
 }
 

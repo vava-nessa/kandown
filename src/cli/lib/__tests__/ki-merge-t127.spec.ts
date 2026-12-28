@@ -142,15 +142,15 @@ describe('choice of tickets in Review', () => {
 
   const HUMAN_QUESTION = OPEN_QUESTION.replace('Frage?', 'Frage?\n  [ASSIGNEE] human');
 
-  it('takes a complete ticket although it belongs to Human, never one that waits for the user', () => {
+  it('takes a complete ticket although it belongs to Human, never one where everything open is the user\'s', () => {
     expect(pickNext([task('t1', OPEN_DOD, 'KI'), task('t2', HUMAN_QUESTION, 'KI'), task('t3', '', 'KI')], config, () => false).task).toBeNull();
     expect(pickNext([task('t1', OPEN_DOD, 'KI'), task('t4', DONE, 'Human')], config, () => false).task?.id).toBe('t4');
   });
 
-  it('t150: takes a ticket with only the AI\'s own or nobody\'s items open, not when one of the user is open too', () => {
+  it('t150: takes a ticket with only the AI\'s own or nobody\'s items open, also next to open items of the user', () => {
     expect(pickNext([task('t1', OPEN_KI, 'Human')], config, () => false).task?.id).toBe('t1');
     expect(pickNext([task('t1', OPEN_QUESTION, 'Human')], config, () => false).task?.id).toBe('t1');
-    expect(pickNext([task('t1', `${OPEN_KI}- [ ] ansehen\n  [ASSIGNEE] human\n`, 'KI')], config, () => false).task).toBeNull();
+    expect(pickNext([task('t1', `${OPEN_KI}- [ ] ansehen\n  [ASSIGNEE] human\n`, 'KI')], config, () => false).task?.id).toBe('t1');
   });
 
   it('takes nothing when the column is not checked for the AI', () => {
@@ -308,7 +308,7 @@ describe('merge run', () => {
   });
 
   it('t150: the file of a ticket waiting for the user stays as it is', async () => {
-    writeTask('t1', 'Review', `${OPEN_KI}- [ ] ansehen\n  [ASSIGNEE] human\n`, 'assignee: KI\n');
+    writeTask('t1', 'Review', `${OPEN_DOD}- [ ] ansehen\n  [ASSIGNEE] human\n`, 'assignee: KI\n');
     const before = readFileSync(join(board, 'tasks', 't1.md'), 'utf8');
     const r = runner(() => {});
     expect(await r.step()).toBe('idle');
@@ -328,7 +328,7 @@ describe('merge run', () => {
     });
     expect(await r.step()).toBe('moved');
     const prompt = calls[0].args[1];
-    for (const part of ['die nicht „human“ gehören', 'answer_question', 'Zuständigkeit der DODs', '[ASSIGNEE] human', 'zusammen, ohne Rückfrage']) expect(prompt).toContain(part);
+    for (const part of ['die nicht „human“ gehören', 'answer_question', 'Ist danach noch etwas von „human“ offen', 'Zuständigkeit der DODs', '[ASSIGNEE] human', 'zusammen, ohne Rückfrage']) expect(prompt).toContain(part);
     expect(prompt).not.toContain('alle DODs und Fragen sind abgehakt');
     const text = readFileSync(join(board, 'tasks', 't1.md'), 'utf8');
     expect(text).toContain('[CHOICE] B');
@@ -349,6 +349,31 @@ describe('merge run', () => {
     expect(readFm('t1')).toMatchObject({ status: 'Review', assignee: 'Human' });
     expect(parseSessions(readFm('t1').sessions)[0].note).toBe(NOTES.waitsForHuman);
     expect(head(board)).toBe(before);
+    expect(await r.step()).toBe('idle');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('t150: mixed: settles the DOD of nobody, leaves the one of the user, stays in Review, no second run', async () => {
+    writeTask('t1', 'Review', '## Subtasks\n\n- [ ] gebaut\n- [ ] ansehen\n  [ASSIGNEE] human\n', 'assignee: Human\n');
+    const before = head(board);
+    const r = runner(async () => {
+      expect((await call('check_subtask', { id: 't1', index: 1 })).error).toBeUndefined();
+      expect((await call('check_subtask', { id: 't1', index: 2 })).error).toBeDefined();
+    });
+    expect(await r.step()).toBe('review');
+    expect(calls[0].args[1]).toContain('von „human“ rührst du nicht an');
+    expect(readFileSync(join(board, 'tasks', 't1.md'), 'utf8')).toContain('- [x] gebaut\n- [ ] ansehen\n  [ASSIGNEE] human');
+    expect(readFm('t1')).toMatchObject({ status: 'Review', assignee: 'Human' });
+    expect(head(board)).toBe(before);
+    expect(await r.step()).toBe('idle');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('t150: mixed, but its own DOD stays open: Todo, not one run after the other', async () => {
+    writeTask('t1', 'Review', `${OPEN_KI}- [ ] ansehen\n  [ASSIGNEE] human\n`);
+    const r = runner(() => {});
+    expect(await r.step()).toBe('noMove');
+    expect(readFm('t1').status).toBe('Todo');
     expect(await r.step()).toBe('idle');
     expect(calls).toHaveLength(1);
   });

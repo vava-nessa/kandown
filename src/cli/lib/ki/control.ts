@@ -11,7 +11,7 @@
  *  5. start or resume the run (6) with the VM's go-between (4) and mark the
  *     ticket "läuft" (7),
  *  6. turn the end of the run into a state (states.ts) and write it (7).
- * A ticket in Review with nothing open for the user (t127, t150) gets a merge run: only one at a time, so
+ * A ticket in Review with something for the AI to do (t127, t150) gets a merge run: only one at a time, so
  * its trial merge is never outdated by another one; afterwards the local main
  * branch is moved forward (5). A run from In Progress whose ticket is complete at
  * its end merges by itself (t132) when the AI also works in the review column.
@@ -34,7 +34,7 @@ import { Folders } from './folders.js';
 import { ProgressFile } from './progress.js';
 import { readSessionRecord } from './session-log.js';
 import { buildPrompt, RunRegistry, startRun, writeMcpConfig } from './run.js';
-import { crossingRun, isMoney, pickNext, readyForBacklogCheck } from './selection.js';
+import { crossingRun, isMoney, pickNext, readyForBacklogCheck, readyInReview } from './selection.js';
 import { DEFAULT_BACKLOG_SINCE, type KiSettings } from './settings.js';
 import { endState, isBacklogCheckNote, NOTES, pausedNote, STATES, type Outcome, type OutcomeKind } from './states.js';
 import { claudeProjectKey, hhmm, type KiDeps, type KiFolder, type KiMode, type KiTask, type SpawnedRun } from './types.js';
@@ -327,9 +327,9 @@ export class KiRunner {
         const statusAfter = after?.status ?? task.status;
         const outcome = endState({ ...end, vm: vmEnd }, task.status, statusAfter, c => this.board.roleOf(c), this.deps.now());
         if (merge && outcome.kind === 'questions') outcome.note = NOTES.notMerged;
-        // 📖 t150 Q.1 A: staying in Review is right once something waits for the user there. Otherwise it is
+        // 📖 t150 Q.1 A: staying in Review is right when only items of the user are left. Otherwise it is
         // a run without a result and goes to Todo, so the same ticket is not taken again and again.
-        if (merge && outcome.kind === 'noMove' && after?.openForHuman) Object.assign(outcome, { kind: 'review', note: NOTES.waitsForHuman });
+        if (merge && outcome.kind === 'noMove' && after?.openForHuman && !readyInReview(after)) Object.assign(outcome, { kind: 'review', note: NOTES.waitsForHuman });
         // 📖 t143: staying in the Backlog is the normal end of a check without a finding.
         if (check && outcome.kind === 'noMove') Object.assign(outcome, { kind: 'checked', note: NOTES.checked });
         if (check && outcome.kind === 'questions') outcome.note = NOTES.checkedQuestions;

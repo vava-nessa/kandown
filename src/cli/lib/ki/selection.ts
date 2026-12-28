@@ -5,9 +5,9 @@
  * with assignee "Human" or "Money" (t125) is left alone, except in the active column (In
  * Progress), which the AI always takes (Q.12 D, Q.18 B). In the review
  * column (t127, t150) the DODs and questions decide instead of the ticket's
- * assignee: while one of the user's is open, the ticket is never taken (no
- * run, no cost). With only the AI's own (or nobody's) open, or none, it is
- * taken to settle them and to be merged. The caller passes the tickets that are excluded right
+ * assignee: a ticket is taken while something open is the AI's or nobody's,
+ * also next to open items of the user, and when nothing is open at all (to be
+ * merged). When everything open is the user's, it waits (no run, no cost). The caller passes the tickets that are excluded right
  * now (live run, pause, error, € limit used up in Review).
  *
  * Next to a run that is on, only a ticket that does not cross it may start
@@ -20,6 +20,7 @@
  * @exports PickResult, readyInReview, pickNext, BACKLOG_QUIET_MINUTES, readyForBacklogCheck, crossingRun, isMoney, isUsersTicket
  */
 
+import { isChecklistComplete } from '../../../lib/checklist.js';
 import { resolveColumnRole } from '../../../lib/config.js';
 import { resolveDependencyStatus } from '../../../lib/dependencies.js';
 import { compareRanks, isValidRank } from '../../../lib/rank.js';
@@ -70,10 +71,10 @@ export interface PickResult {
   column?: string;
 }
 
-/** t150: nothing waits for the user. A ticket without any DOD or question gives the AI nothing to do and may not be merged. */
+/** t150: the AI has something to do in Review: an open item that is not the user's, or a complete ticket to merge. */
 export function readyInReview(task: KiTask): boolean {
   const list = task.checklist;
-  return !!list && (list.dods > 0 || list.open > 0) && !task.openForHuman;
+  return !!list && (list.open > (task.openForHuman ?? 0) || isChecklistComplete(list));
 }
 
 /** Picks the next ticket: checked columns from right to left, inside a column by rank. */
