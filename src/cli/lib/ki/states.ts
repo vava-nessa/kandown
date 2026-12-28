@@ -24,6 +24,8 @@ export const NOTES = {
   aborted: 'abgebrochen',
   questions: 'beendet: Rückfragen → Todo',
   review: 'beendet: fertig → Review',
+  // 📖 t150 Q.1 A: the AI could not prove one of its DODs and handed it to the user.
+  waitsForHuman: 'beendet: wartet auf Human → Review',
   notMerged: 'beendet: nicht zusammengeführt → Todo',
   // 📖 t143: both notes of a Backlog check start the same way, see isBacklogCheckNote.
   checked: 'beendet: geprüft',

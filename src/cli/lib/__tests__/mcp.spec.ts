@@ -296,7 +296,7 @@ describe('MCP editing tools', () => {
       spy.mockRestore();
     }
     const names = JSON.parse(written[0]).result.tools.map((t: any) => t.name);
-    expect(names).toEqual(expect.arrayContaining(['update_task', 'add_subtask', 'check_subtask', 'add_dependencies', 'add_comment', 'add_report', 'add_attachment']));
+    expect(names).toEqual(expect.arrayContaining(['update_task', 'add_subtask', 'check_subtask', 'answer_question', 'add_dependencies', 'add_comment', 'add_report', 'add_attachment']));
     // 📖 t133: the DOD tools say whose item it is.
     const about = (name: string) => JSON.parse(written[0]).result.tools.find((t: any) => t.name === name).description;
     expect(about('add_subtask')).toContain('assignee "human"');
@@ -457,6 +457,24 @@ describe('MCP questions (t101)', () => {
       '## Questions\n\n- [x] Q.1: Wie?\n  [DESC] A: Eins\n  [DESC] B: Zwei\n  [CHOICE] B\n  [ANSWER] alter Text\n- [x] Q.2: Und?\n  [CHOICE] other\n  [ANSWER] eigener Text'));
     const shown = JSON.parse((await callTool('get_task', { id: 't1' })).result?.content[0].text);
     expect(shown.questions.map((q: any) => q.answer)).toEqual(['B: Zwei', 'eigener Text']);
+  });
+
+  it('t150: answer_question answers questions of the KI or nobody, never one of the human or an answered one', async () => {
+    writeFileSync(join(projectDir, 'tasks', 't1.md'), serializeTaskFile({ id: 't1', title: 't1', status: 'Review' },
+      '## Questions\n\n- [ ] Q.1: Wie?\n  [ASSIGNEE] ki\n  [DESC] A: Eins\n  [DESC] B: Zwei\n- [ ] Q.1.1: Und?\n- [ ] Q.2: Gut so?\n  [ASSIGNEE] human\n  [DESC] A: Ja'));
+    const answer = (args: object) => callTool('answer_question', { id: 't1', ...args });
+    const before = body();
+    expect((await answer({ number: '2', option: 'A' })).error?.message).toContain('only the user');
+    expect((await answer({ number: '1', option: 'C' })).error?.message).toContain('options: A, B');
+    expect((await answer({ number: '1' })).error?.message).toContain('either option');
+    expect((await answer({ number: '1', option: 'A', text: 'x' })).error?.message).toContain('either option');
+    expect((await answer({ number: '7', text: 'x' })).error?.message).toContain('no Q.7');
+    expect(body()).toBe(before);
+    expect((await answer({ number: 1, option: 'b' })).result?.content[0].text).toBe('Answered Q.1 of t1: B: Zwei');
+    expect((await answer({ number: 'Q.1.1', text: 'Eigene Antwort' })).error).toBeUndefined();
+    expect((await answer({ number: '1', option: 'A' })).error?.message).toContain('already answered');
+    const shown = JSON.parse((await callTool('get_task', { id: 't1' })).result?.content[0].text);
+    expect(shown.questions.map((q: any) => [q.number, q.done, q.answer])).toEqual([[1, true, 'B: Zwei'], ['1.1', true, 'Eigene Antwort'], [2, false, undefined]]);
   });
 
   it('get_task lists questions apart; subtask indexes count subtasks only', async () => {

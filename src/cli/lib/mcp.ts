@@ -3,8 +3,8 @@
  * @description Exposes Kandown task operations to MCP hosts (Claude Desktop, VSCode, etc.)
  * via JSON-RPC 2.0 over stdin/stdout.
  *
- * 📖 Editing tools (update_task, add_subtask, check_subtask, add_dependencies,
- * add_comment, add_attachment) exist so an agent never has to work around a missing tool by
+ * 📖 Editing tools (update_task, add_subtask, check_subtask, answer_question,
+ * add_dependencies, add_comment, add_attachment) exist so an agent never has to work around a missing tool by
  * stuffing sections into the description. Each one reads the task file, changes only
  * its own part and writes it back through `writeTaskContent`, the same writer
  * the rest of the CLI uses. Git is never touched (`useGit: false`): staging
@@ -36,7 +36,8 @@ import { extractSubtasks, injectSubtasks, parseTaskFile } from '../../lib/parser
 import { applyTextEdits } from '../../lib/task-body-edit.js';
 import type { Subtask, TaskFrontmatter } from '../../lib/types.js';
 import { COMMENT_KI, newComment, parseComments, serializeComments } from '../../lib/comments.js';
-import { answerText, insertQuestion, questionLabel } from '../../lib/questions.js';
+import { answerText, choose, insertQuestion, OTHER, parseQuestion, questionLabel } from '../../lib/questions.js';
+import { isHumanItem } from '../../lib/checklist.js';
 import { elementsValue, taskElements } from '../../lib/elements.js';
 
 interface JsonRpcRequest {
@@ -385,6 +386,20 @@ export function handleJsonRpc(kandownDir: string, req: JsonRpcRequest): void | P
             },
           },
           {
+            name: 'answer_question',
+            description: 'Answer a question that is assigned to you (assignee "ki"). A question without an assignee only when your instructions tell you to settle it: it may be meant for the user. A question of the human and an answered one are refused. Give either option or text.',
+            inputSchema: {
+              type: 'object',
+              properties: {
+                id: { type: 'string', description: 'Task ID' },
+                number: { type: 'string', description: 'Number of the question as listed by get_task, e.g. "2" or "2.1"' },
+                option: { type: 'string', description: 'Letter of the chosen option, e.g. "A"' },
+                text: { type: 'string', description: 'An answer in your own words, when no option fits or there are none' },
+              },
+              required: ['id', 'number'],
+            },
+          },
+          {
             name: 'add_question',
             description: 'Add a question to the task\'s Questions section (above the DOD). It gets the next number (Q.1, Q.2 ...); with follow_up_to: 2 it becomes Q.2.1 and stands right below Q.2. The user picks one option or "Other" with an own text (always offered, do not list it); then the question is answered. Questions cannot be changed afterwards: when an answer is not enough, ask a follow-up. Answer options are lettered A, B, C ... (at most 26). Attachments named here must already be attached to the task (add_attachment); they are named in the question.',
             inputSchema: {
@@ -636,6 +651,31 @@ export function handleJsonRpc(kandownDir: string, req: JsonRpcRequest): void | P
         const { items, added } = insertQuestion(all, { done: false, text, assignee: 'human', ...(lines.length > 0 ? { description: lines.join('\n') } : {}) }, parent);
         saveEditedTask(kandownDir, task.id, task.frontmatter, injectSubtasks(task.body, items));
         return `Added Q.${questionLabel(added)} to ${task.id}`;
+      });
+      return;
+    }
+
+    // 📖 t150: the KI answers a question that is its own. What is asked of the user stays with the user.
+    if (name === 'answer_question') {
+      editTool(id, () => {
+        const task = loadTaskForEdit(kandownDir, args.id);
+        const all = extractSubtasks(task.body).subtasks;
+        const wanted = String(args.number ?? '').trim().replace(/^Q\.?/i, '');
+        const at = all.findIndex(item => isQuestion(item) && questionLabel(item) === wanted);
+        if (at < 0) throw new McpToolError(`${task.id} has no Q.${wanted} (questions: ${all.filter(isQuestion).map(item => `Q.${questionLabel(item)}`).join(', ') || 'none'})`);
+        const item = all[at]!;
+        if (isHumanItem(item)) throw new McpToolError(`Q.${wanted} of ${task.id} is assigned to the human: only the user answers it`);
+        if (item.done) throw new McpToolError(`Q.${wanted} of ${task.id} is already answered`);
+        const option = typeof args.option === 'string' ? args.option.trim().toUpperCase() : '';
+        const text = typeof args.text === 'string' ? args.text.trim() : '';
+        if (!option === !text) throw new McpToolError('Give either option (its letter) or text (an answer of your own)');
+        if (option) {
+          const letters = parseQuestion(item.description).options.map(entry => entry.letter);
+          if (!letters.includes(option)) throw new McpToolError(`Q.${wanted} has no option ${option} (options: ${letters.join(', ') || 'none'})`);
+        }
+        all[at] = option ? choose(item, option) : { ...choose(item, OTHER), answer: text };
+        saveEditedTask(kandownDir, task.id, task.frontmatter, injectSubtasks(task.body, all));
+        return `Answered Q.${wanted} of ${task.id}: ${answerText(all[at]!)}`;
       });
       return;
     }

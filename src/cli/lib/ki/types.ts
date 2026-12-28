@@ -76,8 +76,10 @@ export interface KiTask {
   changedAt?: number;
   /** The Backlog check has looked at this ticket (t143). */
   backlogChecked?: boolean;
-  /** DODs and questions (t127): in Review only a complete ticket is taken. */
+  /** DODs and questions (t127). */
   checklist?: ChecklistState;
+  /** Open DODs and questions of the user (t150): in Review the ticket waits when nothing else is open. */
+  openForHuman?: number;
 }
 
 export interface KiFolder {

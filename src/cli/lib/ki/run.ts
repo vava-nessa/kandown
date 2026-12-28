@@ -78,10 +78,20 @@ export function findClaudeBin(
 /**
  * 📖 t127: the steps of the merge, as the user wrote them in the ticket. Account and token: CLAUDE.md of the project.
  * t132: the same steps end a run from In Progress when everything is checked; only the first lines differ.
+ * t150: or a run from Review that first settles the AI's own open DODs and questions.
  */
-function mergeLines(folders: KiFolder[], projectRoot = '', sameRun = false): string[] {
+function mergeLines(folders: KiFolder[], projectRoot = '', from: 'complete' | 'openItems' | 'working' = 'complete'): string[] {
   const mains = folders.map(f => `${f.key}: ${f.mainBranch}`).join('; ');
-  const start = sameRun
+  const start = from === 'openItems'
+    ? [
+        'Das Ticket liegt in „Review“. Erledige in diesem Lauf alle offenen Fragen und DODs, die nicht „human“ gehören. Baue nichts Neues. Offene Fragen und DODs von „human“ rührst du nicht an.',
+        '- DOD: prüfe ihn, schreib den Beleg (Test, VM, Foto) mit add_comment an den DOD (subtask) und hake ihn mit check_subtask ab.',
+        '- Frage: entscheide sie nach dem, was im Ticket steht, beantworte sie mit answer_question und begründe das kurz im Kommentar am Ticket.',
+        'Ist danach noch etwas von „human“ offen (auch etwas, das du übergeben hast): nicht zusammenführen, Zweig pushen, fehlt der PR, ihn erstellen, Ergebnis mit add_comment ans Ticket und das Ticket in „Review“ lassen.',
+        'Hat das Ticket keinen einzigen DOD: nicht zusammenführen, Kommentar mit add_comment, Ticket nach „Todo“.',
+        `Sonst lies das Ticket mit get_task neu. Sind alle DODs abgehakt und alle Fragen beantwortet (done), führe es in diesem Lauf zusammen, ohne Rückfrage und ohne Approve (Hauptzweige: ${mains}):`,
+      ]
+    : from === 'working'
     ? [
         'Ist die Arbeit fertig, committet und getestet, lies das Ticket mit get_task neu und prüfe die Bedingungen für „Done“: mindestens ein DOD, alle DODs abgehakt (deine mit Beleg, die mit „assignee: human“ nur vom Nutzer) und alle Fragen beantwortet (done).',
         'Fehlt eine Bedingung (z. B. ein DOD des Nutzers offen, eine Frage offen, kein DOD): nicht zusammenführen, pushen, PR erstellen, Ticket nach „Review“.',
@@ -140,6 +150,8 @@ function dodOwnerLines(): string[] {
     '- „human“: macht, prüft oder bestätigt der Nutzer. Solche DODs hakst du nie ab.',
     '- „ki“ oder kein assignee: machst du selbst: umsetzen, prüfen und mit Beleg (Test, VM, Foto) abhaken.',
     '- Ältere DODs ohne assignee, die im Text mit „Human“ gekennzeichnet sind („HUMAN:“, „[Human]“), gehören weiter dem Nutzer.',
+    // 📖 t150 Q.1 A: without this rule the AI's unproven DOD would keep the ticket in Review, one run after the other.
+    '- Kannst du einen deiner DODs nicht belegen, hake ihn nicht ab. Kann ihn nur der Nutzer testen: Übergib ihn mit update_task (edits): direkt unter die Zeile des DOD die Zeile „  [ASSIGNEE] human“ setzen (steht dort „  [ASSIGNEE] ki“, diese ersetzen), dann mit add_comment an diesem DOD (subtask) schreiben, was genau zu prüfen ist. Fehlt noch etwas am Code: Kommentar mit add_comment, Ticket nach „Todo“.',
     '- Muss etwas getestet werden, das du nicht testen kannst, sondern nur ein Mensch: Lege dafür mit add_subtask einen DOD mit assignee „human“ an und schreib hinein, was genau zu prüfen ist. Hake nichts ab, was du nicht geprüft hast.',
   ];
 }
@@ -192,8 +204,10 @@ export function buildPrompt(input: {
   folders: KiFolder[];
   /** Further lines from other blocks (the VM, t107 Q.32 A), passed on by the control block. */
   extra?: string[];
-  /** t127: ticket in Review with everything checked; the run merges it. */
+  /** t127: ticket in Review; the run merges it when everything is checked at its end. */
   merge?: boolean;
+  /** t150: with `merge`: DODs or questions that are not the user's are still open, the run settles them first. */
+  openItems?: boolean;
   /** t132: run from In Progress that merges by itself when everything is checked at its end. */
   mergeWhenComplete?: boolean;
   /** t143: ticket in the Backlog; the run only checks it. */
@@ -222,14 +236,15 @@ export function buildPrompt(input: {
     }
   }
   // 📖 t134: the user tries a Kandown change in the test board of the branch, so nothing unfinished goes to the main branch.
-  for (const f of input.merge ? [] : working.filter(f => isKandownCheckout(f.path))) {
+  for (const f of input.merge && !input.openItems ? [] : working.filter(f => isKandownCheckout(f.path))) {
     lines.push(`Der Nutzer probiert Änderungen an Kandown vor dem Zusammenführen selbst aus: Im Ticket unter „Anhänge und Links“ startet „Open test board“ (deutsch „Testboard öffnen“) den Stand von ${f.path} mit den Dummy-Tickets aus examples/test-board. Baue deshalb vor „Review“ dort zuletzt noch einmal vollständig (dist/ und bin/) und beschreibe DODs mit assignee „human“ so, dass sie sich im Testboard prüfen lassen, mit Nummer des Dummy-Tickets. Fehlt dafür ein passendes Dummy-Ticket, ergänze es in examples/test-board/tasks. Das Skript „kandown ki“ läuft im Testboard nicht.`);
   }
   for (const line of input.extra ?? []) lines.push(line);
   // 📖 t128: without this line the AI mostly leaves the description out and the terminal could only show the raw command.
   lines.push('Gib bei jedem Befehl (Bash) im Feld „description“ kurz auf Deutsch an, was er tut, z. B. „Logik-Tests ausführen“: Der Nutzer liest diese Zeile im Terminal mit.');
   if (input.merge) {
-    lines.push(...mergeLines(input.folders, input.projectRoot));
+    if (input.openItems) lines.push(...dodOwnerLines());
+    lines.push(...mergeLines(input.folders, input.projectRoot, input.openItems ? 'openItems' : 'complete'));
     return lines.join('\n');
   }
   if (input.backlogCheck) {
@@ -239,7 +254,7 @@ export function buildPrompt(input: {
   if (input.afterBacklogCheck) lines.push(...splitLines(input.id));
   lines.push(...dodOwnerLines());
   lines.push(...ruleLines(working.length > 0, input.projectRoot, input.mergeWhenComplete === true));
-  if (input.mergeWhenComplete) lines.push(...mergeLines(input.folders, input.projectRoot, true));
+  if (input.mergeWhenComplete) lines.push(...mergeLines(input.folders, input.projectRoot, 'working'));
   return lines.join('\n');
 }
 
