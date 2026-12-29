@@ -146,9 +146,11 @@ export async function spawnMcpClient(entry: McpServerEntry, timeoutMs: number): 
 /**
  * 📖 Arguments for `tart run`. The VM always starts with `--no-audio` (t122): clicks and
  * error sounds from the VM must never reach the user's speakers while the AI works in it.
+ * And with `--no-graphics` (t160): no window opens on the Mac. To look inside anyway:
+ * `open "vnc://admin@$(tart ip <name>)"` (screen sharing is on in the VM).
  */
 export function tartRunArgs(name: string, dirs: string[]): string[] {
-  return ['run', name, '--no-audio', ...dirs.map(d => `--dir=${d}`)];
+  return ['run', name, '--no-audio', '--no-graphics', ...dirs.map(d => `--dir=${d}`)];
 }
 
 export function realVmDeps(log: (message: string) => void): VmDeps {

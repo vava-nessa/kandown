@@ -480,10 +480,10 @@ describe('the VM in the script (Q.24 D, Q.25 D, Q.26 A)', () => {
   });
 });
 
-describe('the VM is silent (t122)', () => {
-  it('tart run always gets --no-audio, and the folders stay', () => {
+describe('the VM is silent (t122) and has no window (t160)', () => {
+  it('tart run always gets --no-audio and --no-graphics, and the folders stay', () => {
     expect(tartRunArgs('beatcut', ['ki:/x/ki', 'apps:/Applications:ro']))
-      .toEqual(['run', 'beatcut', '--no-audio', '--dir=ki:/x/ki', '--dir=apps:/Applications:ro']);
+      .toEqual(['run', 'beatcut', '--no-audio', '--no-graphics', '--dir=ki:/x/ki', '--dir=apps:/Applications:ro']);
   });
 });
 
