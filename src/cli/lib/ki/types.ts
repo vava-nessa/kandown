@@ -8,6 +8,7 @@
  *  5 folders.ts    Arbeitsordner: worktrees, reading folders, memory link, main branch after a merge, clean-up of finished tickets (t123)
  *  6 run.ts        Lauf: start or resume Claude Code, count tokens, detect limit and end
  *  7 board.ts      Board: the only place of the script that writes into a ticket
+ *  github.ts      part of 5 and 8: is a ticket's code merged, is it on GitHub (t159)
  *  8 backup.ts     Sicherung: once a day a commit of tickets and attachments (t152)
  *  states.ts       Zustände: one table, every state with its note and what follows
  *  instance.ts     part of 1: only one script per project (t107 Q.30)
@@ -48,6 +49,10 @@ export interface KiDeps {
   /** Starts Claude Code with these arguments (without the program itself); `onLine` gets every stdout line. */
   spawnClaude(args: string[], cwd: string, env: NodeJS.ProcessEnv, onLine: (line: string) => void): SpawnedRun;
   git(args: string[], cwd: string): { status: number | null; stdout: string; stderr: string };
+  /** The same for commands that talk to GitHub: does not block, takes extra environment. Missing (tests): `git`. */
+  gitRemote?(args: string[], cwd: string, env: Record<string, string>): Promise<{ status: number | null; stdout: string; stderr: string }>;
+  /** The user's last name; the script commits no file with it (t152 Q.3, t159). */
+  lastName?: string;
   /** True when a Claude Code process with this PID is still running. */
   isClaudeAlive(pid: number): boolean;
   newSessionId(): string;

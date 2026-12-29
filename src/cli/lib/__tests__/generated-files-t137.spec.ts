@@ -190,7 +190,7 @@ describe('kandown ki', () => {
     } as ConstructorParameters<typeof Folders>[2]);
   }
 
-  it('build output in the ticket folder blocks neither rebase nor clean-up; other changes stay', () => {
+  it('build output in the ticket folder blocks neither rebase nor clean-up; other changes stay', async () => {
     const f = folders();
     const path = f.prepareWorktrees(task('In Progress'))[0].path;
     writeFileSync(join(path, 'bin/kandown.js'), 'gebaut\n');
@@ -203,11 +203,11 @@ describe('kandown ki', () => {
     expect(git('stash', 'list')).toBe('');
 
     writeFileSync(join(path, 'bin/kandown.js'), 'gebaut\n');
-    f.cleanup([task('Done')], () => 'terminal');
+    await f.cleanup([task('Done')], () => 'terminal', { unchanged: () => true, giveBack: async () => {}, comment: async () => {} });
     expect(existsSync(path)).toBe(true);
     sh('git', ['checkout', '--', 'src/a.ts'], path);
     writeFileSync(join(path, 'bin/kandown.js'), 'gebaut\n');
-    f.cleanup([task('Done')], () => 'terminal');
+    await f.cleanup([task('Done')], () => 'terminal', { unchanged: () => true, giveBack: async () => {}, comment: async () => {} });
     expect(existsSync(path)).toBe(false);
   });
 

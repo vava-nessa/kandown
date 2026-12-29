@@ -17,23 +17,22 @@
  * @functions
  *  → backupDue: is a backup due now?
  *  → shortenHome: home folder paths in a text become `~`
+ *  → userLastName: the name that must not get into a commit of the script (also t159)
  *  → realBackupDeps: git as its own process, name from macOS
- * @exports BACKUP_MESSAGE, BackupDeps, DailyBackup, backupDue, shortenHome, realBackupDeps
+ * @exports BACKUP_MESSAGE, BackupDeps, DailyBackup, backupDue, shortenHome, userLastName, realBackupDeps
  */
 
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { spawnGit, withToken, type GitResult } from './github.js';
 import { BACKUP_PATHS, type KiBackup, type KiSettings } from './settings.js';
 import { claudeProjectKey } from './types.js';
 
 export const BACKUP_MESSAGE = 'updating organisational tickets and todos by ki-kandown-skript';
 /** After a failure (offline, main branch not checked out) the next try. */
 const RETRY_MS = 10 * 60_000;
-const GIT_TIMEOUT_MS = 10 * 60_000;
-
-interface GitResult { status: number | null; stdout: string; stderr: string }
 
 export interface BackupDeps {
   now(): Date;
@@ -47,24 +46,20 @@ export interface BackupDeps {
   lastName: string;
 }
 
-export function realBackupDeps(now: () => Date, log: (message: string) => void, rewriteTicket: BackupDeps['rewriteTicket']): BackupDeps {
-  const home = homedir();
+/** The user's last name as macOS knows it. */
+export function userLastName(): string {
   const words = (spawnSync('id', ['-F'], { encoding: 'utf8' }).stdout ?? '').trim().split(/\s+/).filter(Boolean);
+  return words.length > 1 ? words[words.length - 1] : basename(homedir());
+}
+
+export function realBackupDeps(now: () => Date, log: (message: string) => void, rewriteTicket: BackupDeps['rewriteTicket']): BackupDeps {
   return {
     now,
     log,
     rewriteTicket,
-    home,
-    lastName: words.length > 1 ? words[words.length - 1] : basename(home),
-    git: (args, cwd, env) => new Promise(done => {
-      const child = spawn('git', args, { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'], timeout: GIT_TIMEOUT_MS });
-      let stdout = '';
-      let stderr = '';
-      child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk; });
-      child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
-      child.on('error', e => done({ status: null, stdout, stderr: String(e) }));
-      child.on('close', status => done({ status, stdout, stderr }));
-    }),
+    home: homedir(),
+    lastName: userLastName(),
+    git: spawnGit,
   };
 }
 
@@ -149,17 +144,10 @@ export class DailyBackup {
     return r.stdout;
   }
 
-  /**
-   * 📖 Git asks this helper for the AI account's token; only the path of the file is in the
-   * environment, the token never in an argument, address or message. The empty first
-   * entry switches off the user's own helpers (keychain), so nothing goes under their account.
-   */
+  /** As the AI account (github.ts). */
   private remoteGit(args: string[]): Promise<string> {
-    const helper = '!f() { [ "$1" = get ] || exit 0; echo username=x-access-token; printf "password=%s\\n" "$(tr -d "[:space:]" < "$KANDOWN_TOKEN_FILE")"; }; f';
-    return this.git(
-      ['-c', 'credential.helper=', '-c', `credential.helper=${helper}`, '-c', 'http.postBuffer=157286400', ...args],
-      { KANDOWN_TOKEN_FILE: this.backup.tokenFile },
-    );
+    const call = withToken(args, this.backup.tokenFile);
+    return this.git(call.args, call.env);
   }
 
   /** Moves the local main branch onto a pushed backup; the files in the folder stay, only their index entries follow. */
