@@ -380,10 +380,12 @@ export interface RunRequest {
 }
 
 export interface RunEvents {
-  /** Claude Code waits for the usage limit (it resumes by itself). */
+  /** Claude Code waits for the usage limit; reported again every 30 seconds. Whether it really goes on is checked in control.ts (t168). */
   onUsagePause?(sessionId: string, until: Date): Promise<void> | void;
   /** The first answer after such a pause. */
   onUsageResume?(sessionId: string): Promise<void> | void;
+  /** t168: a real answer of the model, so no usage limit holds the run. */
+  onAnswer?(): void;
   /** t128: a message of the AI or one step, already without secrets. */
   onProgress?(line: ProgressLine): void;
 }
@@ -452,6 +454,8 @@ export function startRun(request: RunRequest, events: RunEvents, deps: Pick<KiDe
         if (events.onUsagePause) pending.push(Promise.resolve(events.onUsagePause(currentSession, until)));
       }
     } else if (event.type === 'assistant') {
+      // 📖 t168: Claude Code also prints its own error texts as an answer of the model "<synthetic>"; that is no sign of life.
+      if ((event.message as Record<string, unknown> | undefined)?.model !== '<synthetic>') events.onAnswer?.();
       if (pauseNoted) {
         pauseNoted = false;
         if (events.onUsageResume) pending.push(Promise.resolve(events.onUsageResume(currentSession)));

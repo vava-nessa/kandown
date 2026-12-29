@@ -12,6 +12,9 @@
  * after one poll, VM busy → paused until the VM is free (Q.25 D, Q.32 A), VM
  * not answering → run stopped, resumed after one poll (Q.24 D).
  *
+ * A run that still hangs after the reported time is ended by the script and
+ * counts as "paused" too (t168), so the same session goes on.
+ *
  * @exports NOTES, isBacklogCheckNote, pausedNote, vmBusyNote, VmEnd, OutcomeKind, Outcome, StateRule, STATES, endState, FALLBACK_PAUSE_MINUTES
  */
 
@@ -107,6 +110,8 @@ export interface RunEnd {
   resultError: boolean;
   /** Set by the run when Claude Code ended because of the usage limit; `until` null = no time given. */
   usageLimit: { until: Date | null } | null;
+  /** t168: the script ended the run because it still hung after this time of the usage limit. */
+  limitHang?: Date;
   /** The run was ended at twice the € limit (t121 Q.3 A). */
   limitStop: boolean;
   /** Set by the control block from the VM block: VM busy (go-between refused) or VM not answering (script stopped the run). */
@@ -129,13 +134,15 @@ export function endState(
   if (end.modeMismatch) return { kind: 'error', note: modeMismatchNote(end.modeMismatch.expected, end.modeMismatch.actual) };
   if (end.limitStop) return { kind: 'limit', note: NOTES.limit };
   if (end.vm?.kind === 'crashed') return { kind: 'vmCrashed', note: NOTES.vmCrashed };
-  const failed = end.resultError || end.code !== 0;
+  const sameColumn = statusAfter.toLowerCase() === statusBefore.toLowerCase();
+  // 📖 t168: when the AI had already moved the ticket, only its last words were missing: the move counts.
+  if (end.limitHang && sameColumn) return { kind: 'paused', note: pausedNote(end.limitHang), waitUntil: end.limitHang };
+  const failed = !end.limitHang && (end.resultError || end.code !== 0);
   if (failed && end.usageLimit) {
     const until = end.usageLimit.until;
     const waitUntil = until ?? new Date(now.getTime() + FALLBACK_PAUSE_MINUTES * 60_000);
     return { kind: 'paused', note: pausedNote(until), waitUntil };
   }
-  const sameColumn = statusAfter.toLowerCase() === statusBefore.toLowerCase();
   // 📖 The AI was told to end the run when the VM is busy; if it moved the ticket anyway, its move counts.
   if (end.vm?.kind === 'busy' && sameColumn) return { kind: 'vmBusy', note: vmBusyNote(end.vm.holder), holder: end.vm.holder };
   // 📖 t107 Q.39: VM is up but not started by this script → treat as externally used, pause and retry later.
