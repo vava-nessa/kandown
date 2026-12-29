@@ -68,7 +68,7 @@ export interface McpClient {
 export interface VmDeps {
   now(): Date;
   log(message: string): void;
-  /** `tart run <name> --no-audio --dir=…` in the background (the VM keeps running when the caller ends). */
+  /** `tart run <name> --no-audio --no-graphics --dir=…` in the background (the VM keeps running when the caller ends). */
   startVm(name: string, dirs: string[]): void;
   stopVm(name: string): void;
   isVmRunning(name: string): boolean;
