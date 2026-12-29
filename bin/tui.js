@@ -56007,10 +56007,11 @@ ${nextLine}`;
       continue;
     }
     const ownItem = inSubtaskSection || inQuestionSection ? subtasks[subtasks.length - 1] : void 0;
-    const fieldMatch = ownItem && line.match(/^\s*\[(CHOICE|ASSIGNEE)\]\s*(\S+)\s*$/);
+    const fieldMatch = ownItem && line.match(/^\s*\[(CHOICE|ASSIGNEE|ASKED)\]\s*(\S+)\s*$/);
     if (fieldMatch) {
       const value = fieldMatch[2];
       if (fieldMatch[1] === "CHOICE") ownItem.choice = value;
+      else if (fieldMatch[1] === "ASKED") ownItem.asked = value;
       else if (value === "human" || value === "ki") ownItem.assignee = value;
       continue;
     }
@@ -56718,7 +56719,7 @@ import { spawn, execSync } from "child_process";
 import { homedir } from "os";
 
 // src/lib/version.ts
-var KANDOWN_VERSION = "0.59.95";
+var KANDOWN_VERSION = "0.59.96";
 
 // src/cli/lib/updater.ts
 import { fileURLToPath } from "url";
