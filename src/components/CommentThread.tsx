@@ -11,10 +11,11 @@
  *
  * @functions
  *  → CommentText: markdown with the line breaks as typed
+ *  → formatTime: date and time in the language of the board
  *  → CommentField: growing text field with a send button (also Enter)
  *  → CommentThread: the list and the field for a new comment
  *
- * @exports CommentText, CommentThread
+ * @exports CommentText, formatTime, CommentThread
  * @see src/lib/comments.ts
  */
 
@@ -32,7 +33,8 @@ export function CommentText({ text }: { text: string }) {
   return <MarkdownContent text={text.replace(/([^\n])\n(?!\n)/g, '$1  \n')} />;
 }
 
-function formatTime(iso: string, language: string): string {
+/** 📖 Also the time of a question (t162), so both always look the same. */
+export function formatTime(iso: string, language: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return date.toLocaleString(language, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });

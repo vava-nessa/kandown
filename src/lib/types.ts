@@ -129,6 +129,8 @@ export interface Subtask {
   choice?: string;
   /** 📖 t149: 1 in Q.2.1, a follow-up of question 2. */
   followUp?: number;
+  /** 📖 t162: ISO time a question was asked (`[ASKED]` line); questions written before t162 have none. */
+  asked?: string;
   /** 📖 t149: who does and judges this item (`[ASSIGNEE]` line); without it the KI decides. */
   assignee?: 'human' | 'ki';
   /** 📖 t149: comments, oldest first (`[COMMENT ...]` lines). */

@@ -11,6 +11,9 @@
  * 📖 Files dropped on the card or picked with "+ Attachment" are attached to
  * the task and named in the question (useTaskAttachments, `data-question`).
  *
+ * 📖 t162: the time the question was asked stands below its text, written as in
+ * a comment; older questions have none and show none.
+ *
  * @functions
  *  → QuestionCard: the card
  * @exports QuestionCard, QuestionFiles
@@ -24,7 +27,7 @@ import { confirmRemove } from '../lib/confirm-remove';
 import { choose, chosenOption, OTHER, parseQuestion, questionLabel } from '../lib/questions';
 import type { Subtask } from '../lib/types';
 import { AssigneeSelect } from './AssigneeSelect';
-import { CommentText } from './CommentThread';
+import { CommentText, formatTime } from './CommentThread';
 import { Icon } from './Icons';
 
 export interface QuestionFiles {
@@ -42,7 +45,7 @@ interface QuestionCardProps {
 }
 
 export function QuestionCard({ question, files, onChange, onRemove }: QuestionCardProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const fileInput = useRef<HTMLInputElement>(null);
   const otherField = useRef<HTMLTextAreaElement>(null);
   const label = questionLabel(question);
@@ -118,6 +121,9 @@ export function QuestionCard({ question, files, onChange, onRemove }: QuestionCa
       </div>
 
       <div className="mt-1.5 flex flex-col gap-2 md:pl-[38px]">
+        {question.asked && (
+          <time data-question-asked dateTime={question.asked} className="text-[12px] leading-[18px] text-fg-muted">{formatTime(question.asked, i18n.language)}</time>
+        )}
         {parts.intro && <div data-question-intro className="opacity-80"><CommentText text={parts.intro} /></div>}
 
         {(parts.attachments.length > 0 || files) && (
