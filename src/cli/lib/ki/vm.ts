@@ -177,6 +177,11 @@ class VmFiles {
   markStartedByScript(): void { mkdirSync(this.stateDir, { recursive: true }); writeJson(this.startedByScriptPath, { since: new Date().toISOString() }); }
   forgetStartedByScript(): void { rmSync(this.startedByScriptPath, { force: true }); }
   startedByScript(): boolean { return existsSync(this.startedByScriptPath); }
+
+  /** t107 Q.39: the VM is on, but neither the script started it nor does a session have it. */
+  usedByOthers(deps: Pick<VmDeps, 'isVmRunning'>): boolean {
+    return !this.lock() && !this.startedByScript() && deps.isVmRunning(this.vm.name);
+  }
 }
 
 /** The part of block 4 the control block uses. */
@@ -204,10 +209,14 @@ export class VmResource {
     return this.files.lock();
   }
 
-  /** Q.25 D: a ticket paused with "VM belegt" waits while the VM belongs to another ticket. */
+  /**
+   * Q.25 D: a ticket paused with "VM belegt" waits while the VM belongs to another ticket;
+   * t171 Q.1 A: also while a VM the script did not start is on ("VM in Benutzung").
+   */
   busyFor(ticket: string): boolean {
     const lock = this.owner();
-    return !!lock && !(lock.ticket === ticket && lock.project === this.project);
+    if (lock) return !(lock.ticket === ticket && lock.project === this.project);
+    return this.files.usedByOthers(this.deps);
   }
 
   /** The go-between as the run's VM server (same name, so the AI sees the same tools). */
@@ -532,7 +541,7 @@ export class VmBroker {
 
   private async call(params: Record<string, unknown>): Promise<Record<string, unknown>> {
     // 📖 t107 Q.39: a VM the script did not start itself (no marker and no lock from another session) is externally used; the ticket is paused.
-    if (this.deps.isVmRunning(this.vm.name) && !this.files.startedByScript() && !this.files.lock()) {
+    if (this.files.usedByOthers(this.deps)) {
       this.report({ kind: 'inUse' });
       return textResult('VM in Benutzung (von Hand oder einem anderen Skript gestartet). Beende diesen Lauf jetzt, ohne das Ticket zu verschieben; das Skript setzt ihn fort, sobald die VM wieder frei ist.');
     }

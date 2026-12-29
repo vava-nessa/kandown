@@ -362,6 +362,7 @@ describe('the VM in the script (Q.24 D, Q.25 D, Q.26 A)', () => {
     writeTask('t96', { status: 'In Progress', rank: 'b1' });
     const vm = new FakeVm();
     vm.running = true;
+    markStartedByScript();
     vm.alive.add(20);
     writeLock({ ticket: 't98', pid: 20 });
     const runs: Pending[] = [];
@@ -468,6 +469,59 @@ describe('the VM in the script (Q.24 D, Q.25 D, Q.26 A)', () => {
     expect(readLock()).toBeNull();
     const report = join(root, 'ki', '.laeufe', `vm-meldung-${claudeProjectKey(board)}-t96.json`);
     expect(JSON.parse(readFileSync(report, 'utf8'))).toEqual({ kind: 'inUse' });
+  });
+
+  it('a ticket paused with "VM in Benutzung" gets no further run until the VM is off, also after a restart of the script (t171)', async () => {
+    writeTask('t1', { status: 'In Progress', rank: 'b1' });
+    const vm = new FakeVm();
+    vm.running = true;
+    const runs: Pending[] = [];
+    let clock = new Date('2026-12-18T10:00:00').getTime();
+    const deps = { ...heldDeps(runs), now: () => new Date(clock) };
+    const start = () => new KiRunner(kandownDir, 'auto', settings({ vm: VM }), deps, vm.deps());
+    const runner = start();
+    const step = runner.step();
+    await until(() => runs.length === 1);
+    await broker(vm, 't1', 10).handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'Bash', arguments: {} } });
+    runs[0].finish(0);
+    expect(await step).toBe('vmInUse');
+    expect(parseSessions(readFm('t1').sessions).pop()?.note).toBe(NOTES.vmInUse);
+
+    for (let minute = 0; minute < 10; minute++) {
+      clock += 60_000;
+      expect(await runner.step()).toBe('idle');
+    }
+    const restarted = start();
+    expect(await restarted.step()).toBe('idle');
+    expect(runs).toHaveLength(1);
+
+    vm.running = false;
+    const next = restarted.step();
+    await until(() => runs.length === 2);
+    expect(runs[1].args).toContain('--resume');
+    moveTaskToColumnDetailed(kandownDir, 't1', 'Review');
+    runs[1].finish(0);
+    expect(await next).toBe('review');
+  });
+
+  it('a ticket paused with "VM belegt" still waits after a restart of the script; one without that note starts (t171)', async () => {
+    const row = (note: string) => `'${JSON.stringify({ id: 's-alt', run: '2026-12-18T09:00:00.000Z', last: '2026-12-18T09:01:00.000Z', input: 0, cacheWrite: 0, cacheRead: 0, output: 0, note })}'`;
+    writeTask('t1', { status: 'In Progress', rank: 'b1', sessions: row('pausiert: VM belegt (t9)') });
+    const vm = new FakeVm();
+    vm.running = true;
+    vm.alive.add(40);
+    writeLock({ ticket: 't9', pid: 40 });
+    const runs: Pending[] = [];
+    const runner = new KiRunner(kandownDir, 'auto', settings({ vm: VM }), heldDeps(runs), vm.deps());
+    expect(await runner.step()).toBe('idle');
+
+    writeTask('t2', { status: 'In Progress', rank: 'b2', sessions: row(NOTES.questions) });
+    const step = runner.step();
+    await until(() => runs.length === 1);
+    expect(runs[0].ticket).toBe('t2');
+    moveTaskToColumnDetailed(kandownDir, 't2', 'Review');
+    runs[0].finish(0);
+    expect(await step).toBe('review');
   });
 
   it('a VM left to a session of this project that no longer runs is freed', async () => {
