@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.96";
+    KANDOWN_VERSION = "0.59.97";
   }
 });
 
@@ -18554,7 +18554,7 @@ async function spawnMcpClient(entry, timeoutMs) {
   }
 }
 function tartRunArgs(name, dirs) {
-  return ["run", name, "--no-audio", ...dirs.map((d) => `--dir=${d}`)];
+  return ["run", name, "--no-audio", "--no-graphics", ...dirs.map((d) => `--dir=${d}`)];
 }
 function realVmDeps(log2) {
   const tart = resolveBinPath("tart") ?? "/opt/homebrew/bin/tart";

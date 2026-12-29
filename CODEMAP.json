@@ -196,7 +196,7 @@
     },
     {
       "path": "src/cli/commands/ki.ts",
-      "lines": 322,
+      "lines": 324,
       "title": "kandown ki — the script of t107",
       "summary": "`kandown ki --modus vorsichtig|auto|alles [--ersetzen] [--path .kandown]`.",
       "exports": "cmdKi, realKiDeps, realVmDeps, tartRunArgs, spawnMcpClient"
