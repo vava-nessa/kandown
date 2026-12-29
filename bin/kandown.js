@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.95";
+    KANDOWN_VERSION = "0.59.96";
   }
 });
 
@@ -220,10 +220,10 @@ async function checkForUpdate(argv = process.argv) {
   const current = getCurrentVersion();
   if (!current) return;
   const lockFile = join(CACHE_DIR, ".update.lock");
-  const now2 = Date.now();
+  const now = Date.now();
   try {
     if (existsSync(lockFile)) {
-      const lockAge = now2 - statSync(lockFile).mtimeMs;
+      const lockAge = now - statSync(lockFile).mtimeMs;
       if (lockAge < 6e4) return;
       unlinkSync(lockFile);
     }
@@ -258,7 +258,7 @@ async function checkForUpdate(argv = process.argv) {
   try {
     if (!existsSync(CACHE_DIR)) mkdirSync(CACHE_DIR, { recursive: true });
     writeFileSync(lockFile, `${process.pid}
-${now2}`, "utf8");
+${now}`, "utf8");
   } catch {
   }
   console.log(`\x1B[32mInstalling kandown@${latest} globally\u2026\x1B[0m`);
@@ -1473,15 +1473,15 @@ function serializeComments(comments) {
   return comments.flatMap(commentLines).join("\n");
 }
 function newComment(author, text, date = /* @__PURE__ */ new Date()) {
-  return { author, at: now(date), text: text.replace(/\r\n?/g, "\n").trim() };
+  return { author, at: timestamp(date), text: text.replace(/\r\n?/g, "\n").trim() };
 }
-var COMMENT_KI, COMMENT_LINE, now;
+var COMMENT_KI, COMMENT_LINE, timestamp;
 var init_comments = __esm({
   "src/lib/comments.ts"() {
     "use strict";
     COMMENT_KI = "KI";
     COMMENT_LINE = /^\s*\[COMMENT(?: ([^\]\s]+) ([^\]\s]+?)(?: edited=([^\]\s]+))?)?\]\s?(.*)$/;
-    now = (date) => date.toISOString().replace(/\.\d{3}Z$/, "Z");
+    timestamp = (date = /* @__PURE__ */ new Date()) => date.toISOString().replace(/\.\d{3}Z$/, "Z");
   }
 });
 
@@ -1530,19 +1530,20 @@ function answerText(item) {
 function insertQuestion(items, question, parent) {
   const numbers = items.map((item) => item.question).filter((n2) => typeof n2 === "number");
   if (parent === void 0) {
-    const added2 = { ...question, question: Math.max(0, ...numbers) + 1 };
+    const added2 = { ...question, question: Math.max(0, ...numbers) + 1, asked: timestamp() };
     return { items: [...items, added2], added: added2 };
   }
   const family = items.map((item, index) => item.question === parent ? index : -1).filter((index) => index >= 0);
   const followUp = Math.max(0, ...family.map((index) => items[index].followUp ?? 0)) + 1;
   const at = family[family.length - 1] + 1;
-  const added = { ...question, question: parent, followUp };
+  const added = { ...question, question: parent, followUp, asked: timestamp() };
   return { items: [...items.slice(0, at), added, ...items.slice(at)], added };
 }
 var OTHER;
 var init_questions = __esm({
   "src/lib/questions.ts"() {
     "use strict";
+    init_comments();
     OTHER = "other";
   }
 });
@@ -1817,10 +1818,11 @@ ${nextLine}`;
       continue;
     }
     const ownItem = inSubtaskSection || inQuestionSection ? subtasks[subtasks.length - 1] : void 0;
-    const fieldMatch = ownItem && line.match(/^\s*\[(CHOICE|ASSIGNEE)\]\s*(\S+)\s*$/);
+    const fieldMatch = ownItem && line.match(/^\s*\[(CHOICE|ASSIGNEE|ASKED)\]\s*(\S+)\s*$/);
     if (fieldMatch) {
       const value = fieldMatch[2];
       if (fieldMatch[1] === "CHOICE") ownItem.choice = value;
+      else if (fieldMatch[1] === "ASKED") ownItem.asked = value;
       else if (value === "human" || value === "ki") ownItem.assignee = value;
       continue;
     }
@@ -1879,6 +1881,7 @@ function injectSubtasks(body, subtasks) {
   const questions = safeSubtasks.filter(isQuestion2);
   const questionLines = questions.flatMap((question) => [
     `- [${question.done ? "x" : " "}] Q.${questionLabel(question)}: ${(question.text ?? "").replace(/\r?\n/g, " ")}`,
+    ...fieldLine("ASKED", question.asked),
     ...fieldLine("ASSIGNEE", question.assignee),
     ...detailLines("DESC", question.description),
     ...fieldLine("CHOICE", question.choice),
@@ -1926,7 +1929,7 @@ ${subtaskLines.join("\n")}
   while (sectionEndIdx < lines.length && !/^#{1,6}\s+/.test(lines[sectionEndIdx] ?? "")) {
     sectionEndIdx++;
   }
-  const preservedSectionLines = lines.slice(subtaskHeaderIdx + 1, sectionEndIdx).filter((line) => !/^\s*-\s+\[([ xX])\]\s*/.test(line) && !/^\s*\[(DESC|REPORT|ANSWER|CHOICE|ASSIGNEE|COMMENT(?: [^\]]*)?)\]\s?/i.test(line) && !/^\s+(description|report):\s*/i.test(line));
+  const preservedSectionLines = lines.slice(subtaskHeaderIdx + 1, sectionEndIdx).filter((line) => !/^\s*-\s+\[([ xX])\]\s*/.test(line) && !/^\s*\[(DESC|REPORT|ANSWER|CHOICE|ASSIGNEE|ASKED|COMMENT(?: [^\]]*)?)\]\s?/i.test(line) && !/^\s+(description|report):\s*/i.test(line));
   while (preservedSectionLines[0]?.trim() === "") preservedSectionLines.shift();
   while (preservedSectionLines[preservedSectionLines.length - 1]?.trim() === "") preservedSectionLines.pop();
   const suffixLines = lines.slice(sectionEndIdx);
@@ -6623,7 +6626,7 @@ function handleJsonRpc(kandownDir, req) {
           },
           {
             name: "get_task",
-            description: "Get details and full content of a specific task by ID. questions: done = answered, answer = chosen option or own text (done false with an answer: text without a chosen option, not final). comments: on the task; each subtask has its own comments and assignee.",
+            description: "Get details and full content of a specific task by ID. questions: done = answered, answer = chosen option or own text (done false with an answer: text without a chosen option, not final), asked = when it was asked (missing on older questions). comments: on the task; each subtask has its own comments and assignee.",
             inputSchema: {
               type: "object",
               properties: {
@@ -6834,6 +6837,7 @@ function handleJsonRpc(kandownDir, req) {
           number: item.followUp ? questionLabel(item) : item.question,
           done: item.done,
           text: item.text,
+          ...item.asked ? { asked: item.asked } : {},
           ...item.assignee ? { assignee: item.assignee } : {},
           ...item.description ? { description: item.description } : {},
           ...answer ? { answer } : {},
@@ -8461,12 +8465,12 @@ function isStringOrNull(value) {
 function isUndoRecord(value) {
   if (typeof value !== "object" || value === null) return false;
   const record = value;
-  const { type, taskId, path, previousContent, newContent, timestamp } = record;
+  const { type, taskId, path, previousContent, newContent, timestamp: timestamp2 } = record;
   if (type !== "move" && type !== "create" && type !== "delete" && type !== "archive") return false;
   if (typeof taskId !== "string" || taskId.length === 0) return false;
   if (typeof path !== "string" || path.length === 0) return false;
   if (!isStringOrNull(previousContent) || !isStringOrNull(newContent)) return false;
-  if (typeof timestamp !== "number" || !Number.isFinite(timestamp)) return false;
+  if (typeof timestamp2 !== "number" || !Number.isFinite(timestamp2)) return false;
   return true;
 }
 function listUndoRecords(kandownDir) {
@@ -9100,7 +9104,7 @@ function buildPrompt2(input) {
   if (input.mergeWhenComplete) lines.push(...mergeLines(input.folders, input.projectRoot, "working"));
   return lines.join("\n");
 }
-function parseLimitReset(text, now2) {
+function parseLimitReset(text, now) {
   const epoch = text.match(/\|(\d{10})\b/);
   if (epoch) return new Date(Number(epoch[1]) * 1e3);
   const m = text.match(/resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
@@ -9111,9 +9115,9 @@ function parseLimitReset(text, now2) {
   if (ampm === "pm" && hour < 12) hour += 12;
   if (ampm === "am" && hour === 12) hour = 0;
   if (hour > 23 || minute > 59) return null;
-  const at = new Date(now2);
+  const at = new Date(now);
   at.setHours(hour, minute, 0, 0);
-  if (at.getTime() <= now2.getTime()) at.setDate(at.getDate() + 1);
+  if (at.getTime() <= now.getTime()) at.setDate(at.getDate() + 1);
   return at;
 }
 function isLimitText(text) {
@@ -11009,20 +11013,20 @@ function createSessionEditTracker(projectRoot, tasksDir, broadcast, options = {}
   const idleTimeoutMs = options.idleTimeoutMs ?? IDLE_TIMEOUT_MS;
   const turnLingerMs = options.turnLingerMs ?? TURN_LINGER_MS;
   const subscribe = options.subscribe ?? subscribeAgentSession;
-  const now2 = options.now ?? (() => Date.now());
+  const now = options.now ?? (() => Date.now());
   const archiveDir = join28(tasksDir, "archive");
   const sessions2 = /* @__PURE__ */ new Map();
   const unsubscribes = /* @__PURE__ */ new Map();
   const idleTimers = /* @__PURE__ */ new Map();
   const closeTimers = /* @__PURE__ */ new Map();
   let listingCache = null;
-  const iso = () => new Date(now2()).toISOString();
+  const iso = () => new Date(now()).toISOString();
   function listTaskNames(dir) {
-    if (listingCache && listingCache.dir === dir && now2() - listingCache.atMs < LISTING_TTL_MS) {
+    if (listingCache && listingCache.dir === dir && now() - listingCache.atMs < LISTING_TTL_MS) {
       return listingCache.names;
     }
     const names = listTaskFilenames(dir);
-    listingCache = { dir, names, atMs: now2() };
+    listingCache = { dir, names, atMs: now() };
     return names;
   }
   function taskIdForPath(absolutePath) {
@@ -11077,7 +11081,7 @@ function createSessionEditTracker(projectRoot, tasksDir, broadcast, options = {}
       closeTimers.delete(pairKey(sessionId, taskId));
     }
     if (!existing) {
-      byTask.set(taskId, { taskId, harnessId, startedAtMs: now2(), lastActivityMs: now2() });
+      byTask.set(taskId, { taskId, harnessId, startedAtMs: now(), lastActivityMs: now() });
       sessions2.set(sessionId, byTask);
       broadcast({
         type: "agent_edit_started",
@@ -11087,7 +11091,7 @@ function createSessionEditTracker(projectRoot, tasksDir, broadcast, options = {}
         at: iso()
       });
     } else {
-      existing.lastActivityMs = now2();
+      existing.lastActivityMs = now();
     }
     armIdleTimer(sessionId, taskId);
   }
@@ -11162,7 +11166,7 @@ function createSessionEditTracker(projectRoot, tasksDir, broadcast, options = {}
       for (const [sessionId, byTask] of sessions2) {
         const pair = byTask.get(taskId);
         if (!pair) continue;
-        pair.lastActivityMs = now2();
+        pair.lastActivityMs = now();
         armIdleTimer(sessionId, taskId);
         const clippedBefore = clip(before ?? "");
         const clippedAfter = clip(after);
@@ -12726,7 +12730,7 @@ var FSWatcher = class extends EventEmitter2 {
     if (this.options.cwd && !sysPath2.isAbsolute(path)) {
       fullPath = sysPath2.join(this.options.cwd, path);
     }
-    const now2 = /* @__PURE__ */ new Date();
+    const now = /* @__PURE__ */ new Date();
     const writes = this._pendingWrites;
     function awaitWriteFinishFn(prevStat) {
       statcb(fullPath, (err3, curStat) => {
@@ -12735,12 +12739,12 @@ var FSWatcher = class extends EventEmitter2 {
             awfEmit(err3);
           return;
         }
-        const now3 = Number(/* @__PURE__ */ new Date());
+        const now2 = Number(/* @__PURE__ */ new Date());
         if (prevStat && curStat.size !== prevStat.size) {
-          writes.get(path).lastChange = now3;
+          writes.get(path).lastChange = now2;
         }
         const pw = writes.get(path);
-        const df = now3 - pw.lastChange;
+        const df = now2 - pw.lastChange;
         if (df >= threshold) {
           writes.delete(path);
           awfEmit(void 0, curStat);
@@ -12751,7 +12755,7 @@ var FSWatcher = class extends EventEmitter2 {
     }
     if (!writes.has(path)) {
       writes.set(path, {
-        lastChange: now2,
+        lastChange: now,
         cancelWait: () => {
           writes.delete(path);
           clearTimeout(timeoutHandler);
@@ -13862,14 +13866,14 @@ function createDefaultRunner(kandownDir) {
         prompt: compiled.markdown,
         permissionMode: config.agent.permissionMode
       });
-      const now2 = (/* @__PURE__ */ new Date()).toISOString();
+      const now = (/* @__PURE__ */ new Date()).toISOString();
       upsertSessionIndexEntry(root, {
         id: session.id,
         harnessId: session.harnessId,
         title: indexEntryForPrompt(`${request.taskId} ${compiled.markdown}`),
         taskId: request.taskId,
-        createdAt: now2,
-        updatedAt: now2
+        createdAt: now,
+        updatedAt: now
       });
       return {
         runnerId: "default",
@@ -13926,10 +13930,10 @@ function herdrSocketPath() {
   return join37(base, "herdr", "herdr.sock");
 }
 function detectHerdr() {
-  const now2 = Date.now();
-  if (cached && now2 - cached.at < DETECT_TTL_MS) return cached.value;
+  const now = Date.now();
+  if (cached && now - cached.at < DETECT_TTL_MS) return cached.value;
   const value = probe();
-  cached = { at: now2, value };
+  cached = { at: now, value };
   return value;
 }
 function probe() {
@@ -14293,15 +14297,15 @@ function createHerdrRunner(kandownDir) {
         rollbackTaskStatus(kandownDir, request.taskId, prepared.originalStatus);
         throw new Error(`Herdr could not start ${prepared.agentName}: ${ran.error}`);
       }
-      const now2 = (/* @__PURE__ */ new Date()).toISOString();
-      startedAt.set(tab.paneId, now2);
+      const now = (/* @__PURE__ */ new Date()).toISOString();
+      startedAt.set(tab.paneId, now);
       return {
         runnerId: "herdr",
         runId: tab.paneId,
         taskId: request.taskId,
         agentId: request.agentId,
         state: "starting",
-        startedAt: now2,
+        startedAt: now,
         label: tabLabelForTask(request.taskId),
         workspaceId: tab.workspaceId,
         tabId: tab.tabId
@@ -14430,14 +14434,14 @@ var STATES = {
   vmCrashed: { assignee: null, toReady: "never", again: "afterPoll", colour: "yellow" },
   vmInUse: { assignee: null, toReady: "never", again: "afterPoll", colour: "yellow" }
 };
-function endState(end, statusBefore, statusAfter, roleOf, now2) {
+function endState(end, statusBefore, statusAfter, roleOf, now) {
   if (end.modeMismatch) return { kind: "error", note: modeMismatchNote(end.modeMismatch.expected, end.modeMismatch.actual) };
   if (end.limitStop) return { kind: "limit", note: NOTES.limit };
   if (end.vm?.kind === "crashed") return { kind: "vmCrashed", note: NOTES.vmCrashed };
   const failed = end.resultError || end.code !== 0;
   if (failed && end.usageLimit) {
     const until = end.usageLimit.until;
-    const waitUntil = until ?? new Date(now2.getTime() + FALLBACK_PAUSE_MINUTES * 6e4);
+    const waitUntil = until ?? new Date(now.getTime() + FALLBACK_PAUSE_MINUTES * 6e4);
     return { kind: "paused", note: pausedNote(until), waitUntil };
   }
   const sameColumn = statusAfter.toLowerCase() === statusBefore.toLowerCase();
@@ -14646,8 +14650,8 @@ var Instance = class {
     }
   }
   record(mode, status) {
-    const now2 = this.deps.now().toISOString();
-    return { pid: this.deps.pid, started: now2, mode, status, updated: now2 };
+    const now = this.deps.now().toISOString();
+    return { pid: this.deps.pid, started: now, mode, status, updated: now };
   }
   acquire(mode) {
     mkdirSync17(join39(this.path, ".."), { recursive: true });
@@ -14699,10 +14703,10 @@ function describeInstance(other, requestedMode = other.mode) {
   const s = other.status ?? { activity: "?" };
   const one = (ticket, sessionId, since) => `${ticket}${sessionId ? ` (Session ${sessionId.slice(0, 8)}\u2026, seit ${dayTime(since)})` : ""}`;
   const runs = s.runs?.length ? s.runs : s.ticket ? [{ ticket: s.ticket, sessionId: s.sessionId, since: s.since }] : [];
-  const now2 = runs.length === 0 ? [`  Jetzt: ${s.activity}`] : runs.length === 1 ? [`  Jetzt: ${s.activity} ${one(runs[0].ticket, runs[0].sessionId, runs[0].since)}`] : [`  Jetzt: ${runs.length} L\xE4ufe`, ...runs.map((r) => `    ${one(r.ticket, r.sessionId, r.since)}`)];
+  const now = runs.length === 0 ? [`  Jetzt: ${s.activity}`] : runs.length === 1 ? [`  Jetzt: ${s.activity} ${one(runs[0].ticket, runs[0].sessionId, runs[0].since)}`] : [`  Jetzt: ${runs.length} L\xE4ufe`, ...runs.map((r) => `    ${one(r.ticket, r.sessionId, r.since)}`)];
   return [
     `kandown ki l\xE4uft schon f\xFCr dieses Projekt (Prozess ${other.pid}, seit ${dayTime(other.started)}, Modus \u201E${other.mode}\u201C).`,
-    ...now2,
+    ...now,
     `  Stand von ${dayTime(other.updated)}`,
     `Die laufende Instanz beenden und neu starten: kandown ki --modus ${requestedMode} --ersetzen`
   ];
@@ -15636,7 +15640,7 @@ ${message}`;
         ...model ? { model } : {}
       });
       const titleOverride = typeof body.title === "string" && body.title.trim() ? body.title.trim() : void 0;
-      const now2 = (/* @__PURE__ */ new Date()).toISOString();
+      const now = (/* @__PURE__ */ new Date()).toISOString();
       const indexEntry = {
         id: session.id,
         harnessId: session.harnessId,
@@ -15645,8 +15649,8 @@ ${message}`;
         // 📖 t337 round 5: keep the user's opening prompt (capped) so a
         // harness that dies before registering never eats the typed text.
         ...message ? { promptPreview: message.slice(0, 400) } : {},
-        createdAt: now2,
-        updatedAt: now2
+        createdAt: now,
+        updatedAt: now
       };
       upsertSessionIndexEntry(projectRoot, indexEntry);
       const editRuntime = getAgentEditRuntime(kandownDir);
@@ -16773,8 +16777,8 @@ function formatDuration(ms) {
   const m = Math.floor(seconds / 60) % 60;
   return h ? `${h}:${two(m)}:${two(seconds % 60)}` : `${m}:${two(seconds % 60)}`;
 }
-function runStatusLine(run2, now2) {
-  const duration = formatDuration(now2.getTime() - new Date(run2.since).getTime());
+function runStatusLine(run2, now) {
+  const duration = formatDuration(now.getTime() - new Date(run2.since).getTime());
   const last = run2.lastStep ? `, zuletzt: ${run2.lastStep}` : "";
   return `\u23F3 ${run2.ticket} l\xE4uft seit ${duration}, ${run2.output.toLocaleString("de-DE")} Output-Tokens${last}`;
 }
@@ -16938,9 +16942,9 @@ function userLastName() {
   const words = (spawnSync4("id", ["-F"], { encoding: "utf8" }).stdout ?? "").trim().split(/\s+/).filter(Boolean);
   return words.length > 1 ? words[words.length - 1] : basename15(homedir17());
 }
-function realBackupDeps(now2, log2, rewriteTicket) {
+function realBackupDeps(now, log2, rewriteTicket) {
   return {
-    now: now2,
+    now,
     log: log2,
     rewriteTicket,
     home: homedir17(),
@@ -16951,12 +16955,12 @@ function realBackupDeps(now2, log2, rewriteTicket) {
 function dayOf(date) {
   return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
 }
-function backupDue(now2, last, hour, minute) {
+function backupDue(now, last, hour, minute) {
   if (!last) return true;
-  if (dayOf(last) === dayOf(now2)) return false;
-  const slot = new Date(now2);
+  if (dayOf(last) === dayOf(now)) return false;
+  const slot = new Date(now);
   slot.setHours(hour, minute, 0, 0);
-  if (now2 < slot) slot.setDate(slot.getDate() - 1);
+  if (now < slot) slot.setDate(slot.getDate() - 1);
   return last < slot;
 }
 function shortenHome(text, home) {
@@ -16994,14 +16998,14 @@ var DailyBackup = class {
   }
   /** Called on every pass; does something only when a backup is due. Never throws. */
   async tick() {
-    const now2 = this.deps.now();
-    if (now2.getTime() < this.notBefore || !backupDue(now2, this.last(), this.backup.hour, this.backup.minute)) return;
+    const now = this.deps.now();
+    if (now.getTime() < this.notBefore || !backupDue(now, this.last(), this.backup.hour, this.backup.minute)) return;
     try {
-      await this.run(now2);
-      this.markDone(now2);
+      await this.run(now);
+      this.markDone(now);
       this.lastProblem = "";
     } catch (e) {
-      this.notBefore = now2.getTime() + RETRY_MS;
+      this.notBefore = now.getTime() + RETRY_MS;
       const problem = e.message;
       if (problem !== this.lastProblem) this.deps.log(`Sicherung der Tickets nicht m\xF6glich, neuer Versuch alle 10 Minuten: ${problem}`);
       this.lastProblem = problem;
@@ -17052,7 +17056,7 @@ var DailyBackup = class {
   async changed(head, env) {
     return (await this.git(["diff", "--cached", "--name-only", "--no-renames", "-z", head, "--", ...BACKUP_PATHS], env)).split("\0").filter(Boolean);
   }
-  async run(now2) {
+  async run(now) {
     if (!existsSync34(this.backup.tokenFile)) throw new Error('Datei mit dem Token des KI-Kontos nicht gefunden (ki.json "sicherung", "tokenDatei")');
     if ((await this.git(["rev-parse", "--show-prefix"])).trim()) throw new Error("der Projektordner ist nicht der oberste Ordner des Repos");
     const current = (await this.raw(["symbolic-ref", "--short", "-q", "HEAD"])).stdout.trim();
@@ -17063,7 +17067,7 @@ var DailyBackup = class {
     if (!remote || !remoteBranch) throw new Error(`${this.branch} hat keinen Zweig auf GitHub zugeordnet`);
     const head = await this.syncWithRemote(remote, remoteBranch);
     const latest = (await this.git(["log", "-1", "--format=%cI", "--fixed-strings", `--grep=${BACKUP_MESSAGE}`, head])).trim();
-    if (latest && !backupDue(now2, new Date(latest), this.backup.hour, this.backup.minute)) return;
+    if (latest && !backupDue(now, new Date(latest), this.backup.hour, this.backup.minute)) return;
     const dir = mkdtempSync(join43(tmpdir2(), "ki-sicherung-"));
     try {
       const env = { GIT_INDEX_FILE: join43(dir, "index") };
@@ -17541,10 +17545,10 @@ function isUsersTicket(assignee) {
   return name === ASSIGNEE_HUMAN.toLowerCase() || isMoney(assignee);
 }
 var BACKLOG_QUIET_MINUTES = 10;
-function readyForBacklogCheck(task, since, now2) {
+function readyForBacklogCheck(task, since, now) {
   if (task.backlogChecked) return false;
   if (task.created && task.created.slice(0, 10) < since) return false;
-  return now2 - (task.changedAt ?? 0) >= BACKLOG_QUIET_MINUTES * 6e4;
+  return now - (task.changedAt ?? 0) >= BACKLOG_QUIET_MINUTES * 6e4;
 }
 function readyInReview(task) {
   const list = task.checklist;
@@ -17756,19 +17760,19 @@ var VmResource = class {
    * unowned VM down after the idle time (Q.26 A). `stopRun` ends a run of this script.
    */
   async tick(liveTickets, stopRun, isFinished = () => false, isPaused = () => false) {
-    const now2 = this.deps.now().getTime();
+    const now = this.deps.now().getTime();
     let lock = this.owner();
     if (lock && lock.project === this.project && !liveTickets.has(lock.ticket) && !this.deps.isProcessAlive(lock.pid)) {
       this.files.free();
       this.deps.log(`VM ${this.vm.name} freigegeben (Session von ${lock.ticket} l\xE4uft nicht mehr)`);
       lock = null;
-      this.idleSince = now2;
+      this.idleSince = now;
     }
     if (lock) {
       this.idleSince = null;
       const mine = lock.project === this.project && liveTickets.has(lock.ticket);
-      if (mine && lock.ready && !this.crashed.has(lock.ticket) && now2 - this.lastCheck >= this.vm.checkSeconds * 1e3) {
-        this.lastCheck = now2;
+      if (mine && lock.ready && !this.crashed.has(lock.ticket) && now - this.lastCheck >= this.vm.checkSeconds * 1e3) {
+        this.lastCheck = now;
         if (!await this.answers()) {
           this.deps.log(`${lock.ticket}: VM ${this.vm.name} antwortet nicht, Lauf wird angehalten und sp\xE4ter fortgesetzt`);
           this.crashed.add(lock.ticket);
@@ -17790,10 +17794,10 @@ var VmResource = class {
       return;
     }
     if (this.idleSince === null) {
-      this.idleSince = now2;
+      this.idleSince = now;
       return;
     }
-    if (now2 - this.idleSince >= this.vm.idleMinutes * 6e4) {
+    if (now - this.idleSince >= this.vm.idleMinutes * 6e4) {
       this.deps.log(`VM ${this.vm.name} seit ${this.vm.idleMinutes} Minuten ohne Lauf, wird heruntergefahren`);
       this.deps.stopVm(this.vm.name);
       this.files.forgetStartedByScript();
@@ -18086,14 +18090,14 @@ var KiRunner = class {
   }
   /** The status line of the terminal: one line per run that is on (t107 Q.37 C). */
   statusLines() {
-    const now2 = this.deps.now();
+    const now = this.deps.now();
     return [...this.active.values()].map(({ info: info2, lastStep }) => runStatusLine({
       ticket: info2.ticket,
       since: info2.since,
       // 📖 The same number the run's row gets at the end.
       output: this.board.sessionRecord(info2.ticket, { id: info2.sessionId, run: info2.since }, NOTES.running).output,
       lastStep
-    }, now2));
+    }, now));
   }
   /** Ends every run that is on (the sessions stay; state "abgebrochen", resumed later). */
   stopRuns() {
@@ -18148,8 +18152,8 @@ var KiRunner = class {
     let moved = false;
     await this.folders.cleanup(tasks.filter((t) => !this.active.has(t.id)), (c2) => this.board.roleOf(c2), {
       unchanged: (task) => {
-        const now2 = this.board.readTask(task.id);
-        return !!now2 && !this.active.has(task.id) && now2.status === task.status && now2.archived === task.archived;
+        const now = this.board.readTask(task.id);
+        return !!now && !this.active.has(task.id) && now.status === task.status && now.archived === task.archived;
       },
       giveBack: async (id, missing) => {
         moved = true;
@@ -18324,9 +18328,9 @@ var KiRunner = class {
   }
   /** Fills one free place of a source: pick, check, start. */
   async startNext(source) {
-    const now2 = this.deps.now().getTime();
+    const now = this.deps.now().getTime();
     const until = this.pausedUntil.get(source);
-    if (until !== void 0 && now2 < until) return { kind: "paused" };
+    if (until !== void 0 && now < until) return { kind: "paused" };
     this.pausedUntil.delete(source);
     const live = await this.recoverAborted();
     if (live.size >= this.maxParallel) return { kind: "idle" };
@@ -18338,9 +18342,9 @@ var KiRunner = class {
     const blocked = new Set(tasks.filter((t) => inReview.has(t.id) && isMoney(t.assignee) && !checkStart(t, this.settings.eurLimit, eurPerUsd).ok).map((t) => t.id));
     const config = this.board.config();
     const since = this.settings.backlogSince ?? DEFAULT_BACKLOG_SINCE;
-    const notForCheck = new Set(tasks.filter((t) => this.board.roleOf(t.status) === "backlog" && !readyForBacklogCheck(t, since, now2)).map((t) => t.id));
+    const notForCheck = new Set(tasks.filter((t) => this.board.roleOf(t.status) === "backlog" && !readyForBacklogCheck(t, since, now)).map((t) => t.id));
     const crossed = /* @__PURE__ */ new Map();
-    const next = () => pickNext(tasks, config, (id) => live.has(id) || crossed.has(id) || merging && inReview.has(id) || blocked.has(id) || notForCheck.has(id) || this.skipped.has(id) || (this.retryAfter.get(id) ?? 0) > now2 || this.waitingForVm.has(id) && !!this.vm?.busyFor(id));
+    const next = () => pickNext(tasks, config, (id) => live.has(id) || crossed.has(id) || merging && inReview.has(id) || blocked.has(id) || notForCheck.has(id) || this.skipped.has(id) || (this.retryAfter.get(id) ?? 0) > now || this.waitingForVm.has(id) && !!this.vm?.busyFor(id));
     let pick = next();
     while (pick.task) {
       const other = crossingRun(pick.task.id, live, tasks, config);
@@ -18399,13 +18403,13 @@ var KiRunner = class {
         }
       }
       if (shouldStop()) break;
-      const now2 = this.deps.now().getTime();
+      const now = this.deps.now().getTime();
       let wait = this.settings.pollSeconds * 1e3;
       if (pausedTill !== null) {
         if (loggedPause !== pausedTill) this.deps.log(`Nutzungslimit: warte bis ${hhmm(new Date(pausedTill))}`);
         loggedPause = pausedTill;
         this.emitStatus(`wartet: Nutzungslimit bis ${hhmm(new Date(pausedTill))}`);
-        wait = Math.min(wait, Math.max(1e3, pausedTill - now2));
+        wait = Math.min(wait, Math.max(1e3, pausedTill - now));
       } else {
         this.emitStatus();
       }

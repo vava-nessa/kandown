@@ -16,12 +16,13 @@
  *  → commentLines: one comment as file lines (without indent)
  *  → readCommentLine: adds a file line to a comment list, false when it is none
  *  → parseComments / serializeComments: the `comments:` frontmatter field
+ *  → timestamp: a time as written in the file (default: now)
  *  → newComment: comment with the current time
  *  → isEditable: true for the newest comment when it is by this author
  *  → editLastComment: new text for the newest comment
  *  → removeLastComment: the list without the newest comment
  *
- * @exports COMMENT_HUMAN, COMMENT_KI, commentLines, readCommentLine, parseComments, serializeComments, newComment, isEditable, editLastComment, removeLastComment
+ * @exports COMMENT_HUMAN, COMMENT_KI, commentLines, readCommentLine, parseComments, serializeComments, timestamp, newComment, isEditable, editLastComment, removeLastComment
  * @see src/lib/parser.ts
  */
 
@@ -32,7 +33,8 @@ export const COMMENT_KI = 'KI';
 
 const COMMENT_LINE = /^\s*\[COMMENT(?: ([^\]\s]+) ([^\]\s]+?)(?: edited=([^\]\s]+))?)?\]\s?(.*)$/;
 
-const now = (date: Date) => date.toISOString().replace(/\.\d{3}Z$/, 'Z');
+/** 📖 The one time format of the task file, also for questions (t162). */
+export const timestamp = (date = new Date()) => date.toISOString().replace(/\.\d{3}Z$/, 'Z');
 
 export function commentLines(comment: TaskComment): string[] {
   const [first = '', ...rest] = comment.text.replace(/\r\n?/g, '\n').split('\n');
@@ -66,7 +68,7 @@ export function serializeComments(comments: TaskComment[]): string {
 }
 
 export function newComment(author: string, text: string, date = new Date()): TaskComment {
-  return { author, at: now(date), text: text.replace(/\r\n?/g, '\n').trim() };
+  return { author, at: timestamp(date), text: text.replace(/\r\n?/g, '\n').trim() };
 }
 
 export function isEditable(comments: TaskComment[], index: number, author: string): boolean {
@@ -78,7 +80,7 @@ export function editLastComment(comments: TaskComment[], author: string, text: s
   const index = comments.length - 1;
   const next = text.replace(/\r\n?/g, '\n').trim();
   if (!isEditable(comments, index, author) || !next || next === comments[index]!.text) return comments;
-  return [...comments.slice(0, index), { ...comments[index]!, text: next, edited: now(date) }];
+  return [...comments.slice(0, index), { ...comments[index]!, text: next, edited: timestamp(date) }];
 }
 
 /** 📖 Unchanged when the newest comment is not by `author`. */

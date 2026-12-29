@@ -540,7 +540,7 @@
     },
     {
       "path": "src/cli/lib/__tests__/mcp.spec.ts",
-      "lines": 501,
+      "lines": 503,
       "title": "MCP server integration tests",
       "summary": "Drives `handleJsonRpc` (the stdio MCP server's request handler) against real task files and a real jiti-loaded extension."
     },
@@ -1728,7 +1728,7 @@
     },
     {
       "path": "src/cli/lib/mcp.ts",
-      "lines": 721,
+      "lines": 722,
       "title": "Stdio MCP server for Kandown",
       "summary": "Exposes Kandown task operations to MCP hosts (Claude Desktop, VSCode, etc.) via JSON-RPC 2.0 over stdin/stdout.",
       "functions": [
@@ -2579,12 +2579,16 @@
     },
     {
       "path": "src/components/CommentThread.tsx",
-      "lines": 182,
+      "lines": 184,
       "title": "Comments with author and time, oldest first (t149)",
       "summary": "Shows the comments of a DOD or of the task itself and a field for a new one.",
       "functions": [
         {
           "name": "CommentText: markdown with the line breaks as typed",
+          "summary": null
+        },
+        {
+          "name": "formatTime: date and time in the language of the board",
           "summary": null
         },
         {
@@ -2596,7 +2600,7 @@
           "summary": null
         }
       ],
-      "exports": "CommentText, CommentThread"
+      "exports": "CommentText, formatTime, CommentThread"
     },
     {
       "path": "src/components/ConflictModal.tsx",
@@ -2885,7 +2889,7 @@
     },
     {
       "path": "src/components/QuestionCard.tsx",
-      "lines": 180,
+      "lines": 186,
       "title": "One question with its answer options (t149)",
       "summary": "Card in the Questions section: the fixed question text, an explanation, attached files, the lettered options as a single choice, and \"Other\" with an own text in the same frame.",
       "functions": [
@@ -4455,6 +4459,12 @@
       "summary": "→ stands under \"Attachments and links\", a click sends only the repo key → is absent when the daemon names no project"
     },
     {
+      "path": "src/lib/__tests__/question-time-t162.spec.ts",
+      "lines": 80,
+      "title": "Questions carry the time they were asked (t162)",
+      "summary": "→ file: `[ASKED]` line, written for new questions and follow-ups, kept on every change → older questions without a time stay byte for byte as they are → card: time in the same format as a comment, nothing for older questions"
+    },
+    {
       "path": "src/lib/__tests__/questions-comments-t149.spec.ts",
       "lines": 344,
       "title": "Questions as cards, comments on DODs and tasks, assignee per DOD (t149)",
@@ -5010,7 +5020,7 @@
     },
     {
       "path": "src/lib/comments.ts",
-      "lines": 88,
+      "lines": 90,
       "title": "Comments on a task and on its DODs (t149)",
       "summary": "Reads and writes comments with author and time, oldest first.",
       "functions": [
@@ -5024,6 +5034,10 @@
         },
         {
           "name": "parseComments / serializeComments: the `comments:` frontmatter field",
+          "summary": null
+        },
+        {
+          "name": "timestamp: a time as written in the file (default: now)",
           "summary": null
         },
         {
@@ -5043,7 +5057,7 @@
           "summary": null
         }
       ],
-      "exports": "COMMENT_HUMAN, COMMENT_KI, commentLines, readCommentLine, parseComments, serializeComments, newComment, isEditable, editLastComment, removeLastComment"
+      "exports": "COMMENT_HUMAN, COMMENT_KI, commentLines, readCommentLine, parseComments, serializeComments, timestamp, newComment, isEditable, editLastComment, removeLastComment"
     },
     {
       "path": "src/lib/config.ts",
@@ -6065,7 +6079,7 @@
     },
     {
       "path": "src/lib/parser.ts",
-      "lines": 602,
+      "lines": 604,
       "title": "Markdown parser utilities",
       "summary": "Parses Kandown task markdown into typed structures, builds board columns from task frontmatter, extracts editable subtasks, reinjects them on save, and performs lightweight cached task-content search for the web UI.",
       "functions": [
@@ -6203,7 +6217,7 @@
     },
     {
       "path": "src/lib/questions.ts",
-      "lines": 102,
+      "lines": 103,
       "title": "Questions with answer options (t149)",
       "summary": "Splits the stored text of a question into introduction, lettered options, attachments and notes, and decides what its answer is.",
       "functions": [
@@ -6232,7 +6246,7 @@
           "summary": null
         },
         {
-          "name": "insertQuestion: adds a question, a follow-up right below its question",
+          "name": "insertQuestion: adds a question with the current time (t162), a follow-up right below its question",
           "summary": null
         }
       ],
@@ -6948,7 +6962,7 @@
     },
     {
       "path": "src/lib/types.ts",
-      "lines": 736,
+      "lines": 738,
       "title": "Shared domain types",
       "summary": "Defines the board, task, config, filter, search, and appearance contracts shared by the Kandown web UI, CLI, TUI, and persistence adapters.",
       "exports": "Priority, OwnerType, Subtask, TaskProgress, BoardTask, Column, ParsedBoard, TaskFrontmatter, ParsedTask, MoveTaskResult, SearchMatchSection, SearchMatch, TaskContent, Density, ViewMode, ThemeMode, SkinId, FontId, NotificationSoundId, Filters, ColumnRole, ColumnAgentMeta, WorkflowSelectionConfig, TaskTrackingCadence, WorkOutputDetailMode, TuiConfig, AgentsConfig, AutopilotConfig, TaskFilenameMode, KandownConfig, DEFAULT_COLUMNS, DEFAULT_WORK_OUTPUT, DEFAULT_COLUMN_META, DEFAULT_CONFIG, PermissionMode, PERMISSION_MODES, PermissionSupport, DetectedHarness, SessionIndexEntryPayload, AgentSessionPayload"
