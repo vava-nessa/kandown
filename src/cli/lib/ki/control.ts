@@ -16,6 +16,9 @@
  * branch is moved forward (5). A run from In Progress whose ticket is complete at
  * its end merges by itself (t132) when the AI also works in the review column.
  * Before every pass the daily backup of the tickets runs when it is due (8, t152).
+ * Usage limit (t168): while a run waits for it, its source starts nothing else.
+ * A run that still hangs after the reported time is ended and its session
+ * resumed; without an answer in between the next try comes only after a longer wait.
  * Between the passes the VM block checks the VM (4). What follows a state
  * (wait, retry, skip, wait for the VM) comes from the table in states.ts.
  *
@@ -36,7 +39,7 @@ import { readSessionRecord } from './session-log.js';
 import { buildPrompt, RunRegistry, startRun, writeMcpConfig } from './run.js';
 import { crossingRun, isMoney, pickNext, readyForBacklogCheck, readyInReview } from './selection.js';
 import { DEFAULT_BACKLOG_SINCE, type KiSettings } from './settings.js';
-import { endState, isBacklogCheckNote, NOTES, pausedNote, STATES, type Outcome, type OutcomeKind } from './states.js';
+import { endState, FALLBACK_PAUSE_MINUTES, isBacklogCheckNote, NOTES, pausedNote, STATES, type Outcome, type OutcomeKind } from './states.js';
 import { claudeProjectKey, hhmm, type KiDeps, type KiFolder, type KiMode, type KiTask, type SpawnedRun } from './types.js';
 import { VmResource, type VmDeps } from './vm.js';
 
@@ -61,12 +64,24 @@ export interface RunnerStatus {
 
 export type StepResult = 'paused' | 'idle' | OutcomeKind;
 
+/**
+ * How long after the reported time a run may still wait before the script steps in (t168). Claude Code counts
+ * the wait down in steps of 30 seconds, and that countdown stands still while the Mac sleeps: on 29.12.2026 the
+ * limit ended at 19:40, the countdown of t164 would have ended at 21:32. The script therefore looks at the clock.
+ */
+const LIMIT_GRACE_MS = 2 * 60_000;
+
+/** The usage limit a run waits for: until when, and since when this script knows of it. */
+interface LimitWait { until: number; since: number }
+
 interface ActiveRun {
   info: RunInfo;
   slot: number;
   /** t127: this run merges its ticket. */
   merge: boolean;
   handle: SpawnedRun | null;
+  /** t168: `wait` while Claude Code waits for the usage limit; `hang` once the script has ended the run because of it. */
+  limit: { wait: LimitWait | null; hang?: Date };
   /** Last step of the AI in words, e.g. "liest run.ts" (status line, t107 Q.37 C, t128). */
   lastStep?: string;
   done: Promise<Outcome>;
@@ -97,6 +112,8 @@ export class KiRunner {
   private readonly waitingForVm = new Set<string>();
   /** Runs of a source wait until this time (state "paused", usage limit; t107 Q.30: per source). */
   private readonly pausedUntil = new Map<string, number>();
+  /** Tickets resumed after a usage limit that have not answered since (t168): no second try right away. */
+  private readonly limitTried = new Set<string>();
   /** Tickets that wait because they cross a run, with that run's ticket (t130); said once in the terminal. */
   private readonly crossing = new Map<string, string>();
   private readonly active = new Map<string, ActiveRun>();
@@ -142,6 +159,41 @@ export class KiRunner {
     for (const run of this.active.values()) run.handle?.stop();
   }
 
+  /** t168: ends runs that still wait although the time of the usage limit is over; their sessions are resumed. */
+  private endHungRuns(): void {
+    const now = this.deps.now().getTime();
+    for (const { info, limit, handle } of this.active.values()) {
+      if (!limit.wait || limit.hang || now < Math.max(limit.wait.until, limit.wait.since) + LIMIT_GRACE_MS) continue;
+      limit.hang = new Date(limit.wait.until);
+      this.deps.log(`${info.ticket}: Nutzungslimit war bis ${hhmm(limit.hang)}, Claude Code wartet immer noch: Lauf wird beendet und die Session fortgesetzt`);
+      handle?.stop();
+    }
+  }
+
+  /** t168: until when the source is held by the usage limit, by an ended run or by one that is waiting now. Null: free. */
+  private limitOf(source: string): number | null {
+    const now = this.deps.now().getTime();
+    const waiting = [...this.active.values()].flatMap(a => a.info.source === source && a.limit.wait ? [a.limit.wait.until] : []);
+    const ended = this.pausedUntil.get(source);
+    if (ended !== undefined && now < ended) waiting.push(ended);
+    return waiting.length ? Math.max(...waiting) : null;
+  }
+
+  /**
+   * t168: a time that is already over allows one try at once. When that try gets no answer either, the reported
+   * time is worth nothing and the next one comes after FALLBACK_PAUSE_MINUTES, not in an endless loop of restarts.
+   */
+  private planLimitWait(id: string, outcome: Outcome): void {
+    const now = this.deps.now().getTime();
+    if (!outcome.waitUntil) return;
+    if (outcome.waitUntil.getTime() > now) { this.limitTried.delete(id); return; }
+    if (this.limitTried.has(id)) {
+      outcome.waitUntil = new Date(now + FALLBACK_PAUSE_MINUTES * 60_000);
+      outcome.note = pausedNote(outcome.waitUntil);
+    }
+    this.limitTried.add(id);
+  }
+
   private runningOf(source: string): number {
     return [...this.active.values()].filter(a => a.info.source === source).length;
   }
@@ -183,7 +235,7 @@ export class KiRunner {
     this.waitingForVm.delete(id);
     if (again === 'afterRestart') this.skipped.add(id);
     if (again === 'afterPoll') this.retryAfter.set(id, this.deps.now().getTime() + this.settings.pollSeconds * 1000);
-    if (again === 'afterWait' && outcome.waitUntil) this.pausedUntil.set(source, outcome.waitUntil.getTime());
+    if (again === 'afterWait' && outcome.waitUntil) this.pausedUntil.set(source, Math.max(outcome.waitUntil.getTime(), this.pausedUntil.get(source) ?? 0));
     if (again === 'afterVmFree') this.waitingForVm.add(id);
   }
 
@@ -306,6 +358,7 @@ export class KiRunner {
     this.progress.start(task.id, prompt, this.deps.now());
     this.deps.log(`${task.id}: Protokoll mit Auftrag und Befehlen: ${this.progress.logPath(task.id)}`);
 
+    const limit: ActiveRun['limit'] = { wait: null };
     const started = startRun({
       ticket: task.id,
       prompt,
@@ -326,10 +379,17 @@ export class KiRunner {
       effort,
     }, {
       onUsagePause: (current, until) => {
+        if (limit.wait?.until !== until.getTime()) limit.wait = { until: until.getTime(), since: this.deps.now().getTime() };
+        // 📖 A new time still to come: waiting for it is real, so one try at once is right again afterwards.
+        if (until.getTime() > this.deps.now().getTime()) this.limitTried.delete(task.id);
         this.deps.log(`${task.id}: Nutzungslimit, Claude Code wartet bis ${hhmm(until)}`);
         return this.board.noteSession(task.id, { id: current, run: since }, pausedNote(until));
       },
       onUsageResume: current => this.board.noteSession(task.id, { id: current, run: since }, NOTES.running),
+      onAnswer: () => {
+        limit.wait = null;
+        this.limitTried.delete(task.id);
+      },
       onProgress: line => {
         this.progress.add(task.id, { ...line, at: this.deps.now().toISOString() });
         const entry = this.active.get(task.id);
@@ -343,6 +403,7 @@ export class KiRunner {
       slot,
       merge,
       handle: started.handle,
+      limit,
       done: Promise.resolve(null as unknown as Outcome),
     };
     this.active.set(task.id, entry);
@@ -355,7 +416,8 @@ export class KiRunner {
         const vmEnd = this.vm?.endOfRun(task.id) ?? null;
         const after = this.board.readTask(task.id);
         const statusAfter = after?.status ?? task.status;
-        const outcome = endState({ ...end, vm: vmEnd }, task.status, statusAfter, c => this.board.roleOf(c), this.deps.now());
+        const outcome = endState({ ...end, vm: vmEnd, limitHang: limit.hang }, task.status, statusAfter, c => this.board.roleOf(c), this.deps.now());
+        if (outcome.kind === 'paused') this.planLimitWait(task.id, outcome);
         if (merge && outcome.kind === 'questions') outcome.note = NOTES.notMerged;
         // 📖 t150 Q.1 A: staying in Review is right when only items of the user are left. Otherwise it is
         // a run without a result and goes to Todo, so the same ticket is not taken again and again.
@@ -400,8 +462,7 @@ export class KiRunner {
   /** Fills one free place of a source: pick, check, start. */
   private async startNext(source: string): Promise<Start> {
     const now = this.deps.now().getTime();
-    const until = this.pausedUntil.get(source);
-    if (until !== undefined && now < until) return { kind: 'paused' };
+    if (this.limitOf(source) !== null) return { kind: 'paused' };
     this.pausedUntil.delete(source);
     const live = await this.recoverAborted();
     // 📖 t130: also counts runs a crashed script left behind.
@@ -481,13 +542,14 @@ export class KiRunner {
       await this.backup?.tick();
       if (shouldStop()) break;
       await this.vmTick();
+      this.endHungRuns();
       let pausedTill: number | null = null;
       for (const [source, count] of Object.entries(this.sources)) {
         while (!shouldStop() && this.runningOf(source) < count) {
           const start = await this.startNext(source);
           if (start.kind === 'started' || start.kind === 'done') continue;
           if (start.kind === 'paused') {
-            const till = this.pausedUntil.get(source) ?? this.deps.now().getTime();
+            const till = this.limitOf(source) ?? this.deps.now().getTime();
             pausedTill = pausedTill === null ? till : Math.min(pausedTill, till);
           }
           break;
@@ -500,7 +562,8 @@ export class KiRunner {
         if (loggedPause !== pausedTill) this.deps.log(`Nutzungslimit: warte bis ${hhmm(new Date(pausedTill))}`);
         loggedPause = pausedTill;
         this.emitStatus(`wartet: Nutzungslimit bis ${hhmm(new Date(pausedTill))}`);
-        wait = Math.min(wait, Math.max(1000, pausedTill - now));
+        // 📖 t168: over already means a run still hangs; then the usual pass is enough.
+        if (pausedTill > now) wait = Math.min(wait, Math.max(1000, pausedTill - now));
       } else {
         this.emitStatus();
       }
