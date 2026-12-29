@@ -21,9 +21,10 @@ import { resolveBinPath } from '../lib/agents';
 import { c, err, ensureKandownDir, info, parseArgs } from '../lib/cli-shared';
 import { loadConfig } from '../lib/config';
 import { StatusLine } from '../lib/ki/activity';
-import { DailyBackup, realBackupDeps } from '../lib/ki/backup';
+import { DailyBackup, realBackupDeps, userLastName } from '../lib/ki/backup';
 import { rewriteTicketText } from '../lib/ki/board';
 import { KiRunner } from '../lib/ki/control';
+import { spawnGit } from '../lib/ki/github';
 import { describeInstance, Instance, type InstanceDeps } from '../lib/ki/instance';
 import { findClaudeBin } from '../lib/ki/run';
 import { loadKiSettings } from '../lib/ki/settings';
@@ -72,6 +73,8 @@ export function realKiDeps(claudeBin: string, terminal = new StatusLine(process.
       const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
       return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? String(r.error ?? '') };
     },
+    gitRemote: spawnGit,
+    lastName: userLastName(),
     isClaudeAlive(pid) {
       if (pid <= 0) return false;
       const r = spawnSync('ps', ['-p', String(pid), '-o', 'command='], { encoding: 'utf8' });

@@ -32,8 +32,8 @@ function git(args: string[], cwd: string) {
 const folder = (id: string) => join(root, 'ki', `app-${id}`);
 const hasBranch = (id: string) => git(['rev-parse', '--verify', '--quiet', `refs/heads/${id}`], board).status === 0;
 
-function writeTask(id: string, status: string, body = DONE, extra = '') {
-  writeFileSync(join(board, 'tasks', `${id}.md`), `---\nid: ${id}\ntitle: Ticket ${id}\nstatus: ${status}\n${extra}---\n\n${body}`);
+function writeTask(id: string, status: string, body = DONE) {
+  writeFileSync(join(board, 'tasks', `${id}.md`), `---\nid: ${id}\ntitle: Ticket ${id}\nstatus: ${status}\n---\n\n${body}`);
 }
 
 /** Worktree with one commit; `merged` brings it into main. */
@@ -190,49 +190,27 @@ describe('folder and branch of a finished ticket', () => {
     expect(existsSync(folder('t1'))).toBe(false);
   });
 
-  it('real changes keep folder and branch; the message names the file and comes once', async () => {
-    worktree('t1', true);
-    writeFileSync(join(folder('t1'), 'idee.md'), 'x');
-    worktree('t2', true);
-    writeFileSync(join(folder('t2'), 't2.txt'), 'geändert');
-    writeTask('t1', 'Done');
-    writeTask('t2', 'Done');
-    const r = runner();
-    await r.step();
-    await r.step();
-    expect(logs.filter(l => l.startsWith('t1:'))).toEqual([`t1: Ordner ${folder('t1')} bleibt, nicht committet: idee.md`]);
-    expect(logs.filter(l => l.startsWith('t2:'))).toEqual([`t2: Ordner ${folder('t2')} bleibt, nicht committet: t2.txt`]);
-    expect(existsSync(folder('t1')) && existsSync(folder('t2')) && hasBranch('t1') && hasBranch('t2')).toBe(true);
-  });
-
-  it('not merged, or a DOD open, or not in Done: everything stays', async () => {
-    worktree('t1', false);
+  it('a DOD open, or not in Done: everything stays', async () => {
     worktree('t2', true);
     worktree('t3', true);
-    writeTask('t1', 'Done');
     writeTask('t2', 'Done', OPEN);
     writeTask('t3', 'Todo');
     const r = runner();
     await r.step();
     await r.step();
-    for (const id of ['t1', 't2', 't3']) expect(existsSync(folder(id)) && hasBranch(id)).toBe(true);
-    expect(logs.filter(l => l.includes('noch nicht im Hauptzweig'))).toHaveLength(1);
+    for (const id of ['t2', 't3']) expect(existsSync(folder(id)) && hasBranch(id)).toBe(true);
     expect(logs.filter(l => l.includes('DODs oder Fragen offen'))).toHaveLength(1);
   });
 
-  it('a merged branch without a folder goes too; archived and Backlog lose only the folder', async () => {
+  it('a merged branch without a folder goes too; Backlog loses only the folder', async () => {
     git(['branch', 't1'], board);
-    worktree('t2', false);
     worktree('t3', false);
     writeTask('t1', 'Done');
-    writeTask('t2', 'Done', DONE, 'archived: true\n');
     writeTask('t3', 'Backlog');
     await runner().step();
     expect(hasBranch('t1')).toBe(false);
-    for (const id of ['t2', 't3']) {
-      expect(existsSync(folder(id))).toBe(false);
-      expect(hasBranch(id)).toBe(true);
-    }
+    expect(existsSync(folder('t3'))).toBe(false);
+    expect(hasBranch('t3')).toBe(true);
   });
 });
 

@@ -8,25 +8,48 @@
  *  - The AI's memory of every folder is linked to the project's memory (Q.17 A).
  *  - Review (t127): the ticket's worktree as it was reviewed, without rebase;
  *    after the run the local main branch is moved forward to its upstream.
- *  - Done, everything checked and merged: worktree and branch away (t123); archived or back in Backlog: only the worktree (Q.9 A).
- * Writes nothing into tickets.
+ *  - Done and merged: worktree and branch away (t123); Done but not merged: back to Todo (t159).
+ *  - Archived: what is not merged goes to GitHub, then worktree and branch away (t159).
+ *  - Back in Backlog: only the worktree (Q.9 A).
+ * Writes nothing into tickets itself (TicketAccess).
  *
- * @exports Folders
+ * @exports TicketAccess, Folders
  */
 
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
+import { Github } from './github.js';
 import { BACKUP_PATHS, reposForElements, type KiRepo, type KiSettings } from './settings.js';
 import { claudeProjectKey, type KiDeps, type KiFolder, type KiTask } from './types.js';
 
+/** After a failure (offline, upload refused) the next try. */
+const RETRY_MS = 10 * 60_000;
+
+/** What the clean-up needs from the board (block 7, the only one that writes tickets). */
+export interface TicketAccess {
+  /** The ticket is still where it was when the pass began, and no run has it. */
+  unchanged(task: KiTask): boolean;
+  /** t159: Done without its code in the main branch: comment and back to Todo. */
+  giveBack(id: string, missing: string[]): Promise<void>;
+  comment(id: string, text: string): Promise<void>;
+}
+
+/** Folder and branch of a ticket in one repo. */
+interface Place { repo: KiRepo; path: string; folder: boolean; branch: boolean }
+
 export class Folders {
   private readonly logged = new Set<string>();
+  private readonly retryAfter = new Map<string, number>();
+  private readonly github: Github;
+  private cleaning: Promise<void> = Promise.resolve();
 
   constructor(
     readonly projectRoot: string,
     readonly settings: KiSettings,
-    readonly deps: Pick<KiDeps, 'git' | 'log'>,
-  ) {}
+    readonly deps: Pick<KiDeps, 'git' | 'log' | 'gitRemote' | 'lastName'>,
+  ) {
+    this.github = new Github(deps, settings.backup?.tokenFile);
+  }
 
   worktreePath(repo: KiRepo, id: string): string {
     return join(this.settings.worktreeRoot, `${repo.key}-${id}`);
@@ -112,8 +135,11 @@ export class Folders {
       if (!existsSync(path)) {
         mkdirSync(this.settings.worktreeRoot, { recursive: true });
         const branchExists = this.deps.git(['rev-parse', '--verify', '--quiet', `refs/heads/${task.id}`], repo.path).status === 0;
+        // 📖 t159: back from the archive, its branch is only on GitHub.
+        const start = branchExists ? null : this.github.openBranch(repo, task.id);
+        if (start) this.deps.log(`${task.id}: Zweig ${task.id} in ${repo.key} vom gesicherten Stand auf GitHub geholt`);
         const add = this.deps.git(
-          branchExists ? ['worktree', 'add', path, task.id] : ['worktree', 'add', '-b', task.id, path, repo.mainBranch],
+          branchExists ? ['worktree', 'add', path, task.id] : ['worktree', 'add', '--no-track', '-b', task.id, path, start ?? repo.mainBranch],
           repo.path,
         );
         if (add.status !== 0) {
@@ -184,21 +210,24 @@ export class Folders {
   }
 
   /**
-   * t123 Q.1, Q.2 D: the ticket is through. In the terminal column, every DOD and
-   * question checked, and its branch (where there is one) is in the main branch.
-   * Only then its folders, its branch and its files in the VM may go.
+   * Its files in the VM may go: the ticket is in Done or archived and the
+   * clean-up on the Mac is through with it, or only waits (t123 Q.1, Q.2 D, t159).
+   * 📖 Code is never only in the VM, but as long as it is not safe nothing goes (t159).
    */
   isFinished(task: KiTask, roleOf: (column: string) => string | undefined): boolean {
-    if (roleOf(task.status) !== 'terminal' || (task.checklist?.open ?? 0) > 0) return false;
-    return this.settings.repos.every(repo => this.branchState(repo, task.id) !== 'open');
+    const done = roleOf(task.status) === 'terminal' && !task.archived;
+    if (!task.archived && (!done || (task.checklist?.open ?? 0) > 0)) return false;
+    return this.settings.repos.every(repo => {
+      const tip = this.branchTip(repo, task.id);
+      if (!tip) return done || !existsSync(this.worktreePath(repo, task.id));
+      return done && [repo.mainBranch, `${repo.mainBranch}@{upstream}`]
+        .some(main => this.deps.git(['merge-base', '--is-ancestor', tip, main], repo.path).status === 0);
+    });
   }
 
-  private branchState(repo: KiRepo, id: string): 'none' | 'merged' | 'open' {
-    const ref = `refs/heads/${id}`;
-    if (this.deps.git(['rev-parse', '--verify', '--quiet', ref], repo.path).status !== 0) return 'none';
-    // 📖 The upstream counts too: the local main branch may wait behind changed files of the user.
-    return [repo.mainBranch, `${repo.mainBranch}@{upstream}`]
-      .some(main => this.deps.git(['merge-base', '--is-ancestor', ref, main], repo.path).status === 0) ? 'merged' : 'open';
+  private branchTip(repo: KiRepo, id: string): string | null {
+    const ref = this.deps.git(['rev-parse', '--verify', '--quiet', `refs/heads/${id}`], repo.path);
+    return ref.status === 0 ? ref.stdout.trim() : null;
   }
 
   /** The clean-up runs on every pass: the same message only once per start of the script (t123). */
@@ -235,14 +264,44 @@ export class Folders {
    * attached to the ticket (Q.1).
    */
   private uncommitted(repo: KiRepo, path: string): string[] {
+    const status = this.deps.git([...this.ignoring(repo), 'status', '--porcelain', '--untracked-files=all'], path);
+    // 📖 Fail closed: without an answer from git nothing is deleted.
+    if (status.status !== 0) throw new Error('git status antwortet nicht');
+    return status.stdout.split('\n').filter(Boolean).map(line => line.slice(3));
+  }
+
+  private ignoring(repo: KiRepo): string[] {
     const ignore = this.deps.git(['show', `${repo.mainBranch}:.gitignore`], repo.path);
     const file = join(this.settings.stateDir, `ignoriert-${repo.key}`);
     mkdirSync(this.settings.stateDir, { recursive: true });
     writeFileSync(file, `${ignore.status === 0 ? ignore.stdout : ''}\n.DS_Store\n.vm-austausch/\n`);
-    const status = this.deps.git(['-c', `core.excludesFile=${file}`, 'status', '--porcelain', '--untracked-files=all'], path);
-    // 📖 Fail closed: without an answer from git nothing is deleted.
-    if (status.status !== 0) return ['(git status antwortet nicht)'];
-    return status.stdout.split('\n').filter(Boolean).map(line => line.slice(3));
+    return ['-c', `core.excludesFile=${file}`];
+  }
+
+  /** t159: the work lying in an archived ticket's folder becomes a commit, so it can be uploaded. */
+  private commitRest(repo: KiRepo, path: string, id: string): void {
+    const run = (args: string[]): string => {
+      const r = this.deps.git(args, path);
+      if (r.status !== 0) throw new Error((r.stderr || r.stdout).trim().split('\n')[0]);
+      return r.stdout;
+    };
+    run([...this.ignoring(repo), 'add', '-A']);
+    const name = this.deps.lastName;
+    if (name) {
+      // 📖 As in the daily backup (t152 Q.3): the user's last name never gets into the repo. Exit 1 = no hit.
+      const changed = run(['diff', '--cached', '--name-only', '--no-renames', '-z', 'HEAD']).split('\0').filter(Boolean);
+      const grep = this.deps.git(['grep', '--cached', '--full-name', '-l', '-z', '-i', '-a', '-F', '-e', name], path);
+      const hits = new Set(grep.stdout.split('\0').filter(Boolean));
+      const named = changed.filter(file => hits.has(file) || file.toLowerCase().includes(name.toLowerCase()));
+      if (named.length || (grep.status !== 0 && grep.status !== 1)) {
+        run(['reset', '-q']);
+        throw new Error(named.length ? `dein Nachname steht in ${named.slice(0, 3).join(', ')}` : 'Suche nach dem Nachnamen fehlgeschlagen');
+      }
+    }
+    const { backup } = this.settings;
+    const identity = backup ? ['-c', `user.name=${backup.name}`, '-c', `user.email=${backup.email}`] : this.gitIdentity();
+    // 📖 No hooks: they are for finished work, and a failing one must not keep the folder forever.
+    run([...identity, '-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', `${id}: Stand beim Archivieren gesichert`]);
   }
 
   /**
@@ -263,48 +322,135 @@ export class Folders {
   }
 
   /**
-   * t123: a finished ticket (isFinished) loses folder and branch; archived (Q.9 A)
-   * or back in Backlog only the folder, and only when git finds nothing in it.
+   * t123, t159: tickets in Done and archived ones lose folder and branch on the Mac.
+   *  - Done: only with everything in the main branch. Otherwise the ticket goes
+   *    back to Todo with a comment, and nothing is deleted.
+   *  - Archived: what is not merged is committed and uploaded first. When that
+   *    does not work, nothing is deleted.
+   *  - Back in Backlog: only the folder, and only when git finds nothing in it (t107 Q.9 A).
+   * 📖 One pass at a time: the end of a run and the next pass may ask at the same moment.
    */
-  cleanup(tasks: KiTask[], roleOf: (column: string) => string | undefined): void {
-    for (const repo of this.settings.repos) {
-      const listed = this.deps.git(['for-each-ref', '--format=%(refname:short)', 'refs/heads/'], repo.path);
-      const branches = new Set(listed.stdout.split('\n'));
-      for (const task of tasks) {
-        const path = this.worktreePath(repo, task.id);
-        const folder = existsSync(path);
-        if (!folder && !branches.has(task.id)) continue;
-        const role = roleOf(task.status);
-        if (role !== 'terminal' && role !== 'backlog' && !task.archived) continue;
-        const finished = this.isFinished(task, roleOf);
-        if (!finished && role === 'terminal' && !task.archived) {
-          this.logOnce(`${task.id}: ${folder ? `Ordner ${path}` : `Zweig ${task.id} in ${repo.key}`} bleibt (${(task.checklist?.open ?? 0) > 0 ? 'DODs oder Fragen offen' : 'Zweig noch nicht im Hauptzweig'})`);
-          continue;
+  cleanup(tasks: KiTask[], roleOf: (column: string) => string | undefined, tickets: TicketAccess): Promise<void> {
+    const pass = this.cleaning.then(() => this.cleanupPass(tasks, roleOf, tickets));
+    this.cleaning = pass.catch(() => undefined);
+    return pass;
+  }
+
+  private async cleanupPass(tasks: KiTask[], roleOf: (column: string) => string | undefined, tickets: TicketAccess): Promise<void> {
+    const branches = this.settings.repos.map(repo =>
+      new Set(this.deps.git(['for-each-ref', '--format=%(refname:short)', 'refs/heads/'], repo.path).stdout.split('\n')));
+    for (const task of tasks) {
+      const places = this.settings.repos
+        .map((repo, i) => ({ repo, path: this.worktreePath(repo, task.id), branch: branches[i].has(task.id) }))
+        .map(p => ({ ...p, folder: existsSync(p.path) }))
+        .filter(p => p.folder || p.branch);
+      if (!places.length) continue;
+      const terminal = roleOf(task.status) === 'terminal';
+      if (!task.archived && !terminal) {
+        if (roleOf(task.status) === 'backlog') for (const { repo, path, folder } of places) if (folder) this.dropCleanFolder(repo, path, task.id);
+        continue;
+      }
+      if ((this.retryAfter.get(task.id) ?? 0) > Date.now()) continue;
+      try {
+        if (task.archived) for (const place of places) await this.secure(place, task.id, tickets);
+        else {
+          const missing: string[] = [];
+          for (const place of places) missing.push(...await this.missingInMain(place, task.id));
+          if (missing.length) {
+            if (tickets.unchanged(task)) await tickets.giveBack(task.id, missing);
+            continue;
+          }
+          if ((task.checklist?.open ?? 0) > 0) {
+            this.logOnce(`${task.id}: ${places[0].folder ? `Ordner ${places[0].path}` : `Zweig ${task.id} in ${places[0].repo.key}`} bleibt (DODs oder Fragen offen)`);
+            continue;
+          }
         }
+      } catch (e) {
+        this.retryAfter.set(task.id, Date.now() + RETRY_MS);
+        this.logOnce(`${task.id}: nichts gelöscht, neuer Versuch alle 10 Minuten: ${(e as Error).message}`);
+        continue;
+      }
+      // 📖 An upload takes a moment: the user may have taken the ticket back meanwhile.
+      if (!tickets.unchanged(task)) continue;
+      for (const { repo, path, folder, branch } of places) {
         if (folder) {
           if (this.holdsScript(path)) {
             this.logOnce(`${task.id}: Ordner ${path} bleibt, das Skript läuft gerade aus diesem Ordner (nach einem Neustart aus dem Hauptordner wird er gelöscht)`);
             continue;
           }
-          if (this.isWorktree(path)) this.dropGenerated(path);
-          const lost = finished && this.isWorktree(path) ? this.uncommitted(repo, path) : [];
-          if (lost.length) {
-            this.logOnce(`${task.id}: Ordner ${path} bleibt, nicht committet: ${lost.slice(0, 3).join(', ')}${lost.length > 3 ? ` und ${lost.length - 3} weitere` : ''}`);
-            continue;
-          }
-          if (!this.removeFolder(repo, path, finished)) {
-            this.logOnce(`${task.id}: Ordner ${path} nicht gelöscht (nicht committete Änderungen?)`);
+          if (!this.removeFolder(repo, path, true)) {
+            this.logOnce(`${task.id}: Ordner ${path} nicht gelöscht`);
             continue;
           }
           this.deps.log(`${task.id}: Ordner ${path} gelöscht`);
         }
-        if (finished && branches.has(task.id)) {
-          // 📖 -D: `-d` compares with the branch's own upstream or HEAD, not with the main branch; branchState did.
-          const branch = this.deps.git(['branch', '-D', task.id], repo.path);
-          if (branch.status === 0) this.deps.log(`${task.id}: Zweig ${task.id} in ${repo.key} gelöscht`);
-          else this.logOnce(`${task.id}: Zweig ${task.id} in ${repo.key} nicht gelöscht: ${(branch.stderr || branch.stdout).trim().split('\n')[0]}`);
+        if (branch) {
+          // 📖 -D: `-d` compares with the branch's own upstream or HEAD, not with the main branch; that was checked above.
+          const gone = this.deps.git(['branch', '-D', task.id], repo.path);
+          if (gone.status === 0) this.deps.log(`${task.id}: Zweig ${task.id} in ${repo.key} gelöscht`);
+          else this.logOnce(`${task.id}: Zweig ${task.id} in ${repo.key} nicht gelöscht: ${(gone.stderr || gone.stdout).trim().split('\n')[0]}`);
         }
       }
     }
+  }
+
+  /** Backlog: the branch stays, the folder goes when git finds nothing in it. */
+  private dropCleanFolder(repo: KiRepo, path: string, id: string): void {
+    if (this.holdsScript(path)) {
+      this.logOnce(`${id}: Ordner ${path} bleibt, das Skript läuft gerade aus diesem Ordner (nach einem Neustart aus dem Hauptordner wird er gelöscht)`);
+      return;
+    }
+    if (this.isWorktree(path)) this.dropGenerated(path);
+    if (this.removeFolder(repo, path, false)) this.deps.log(`${id}: Ordner ${path} gelöscht`);
+    else this.logOnce(`${id}: Ordner ${path} nicht gelöscht (nicht committete Änderungen?)`);
+  }
+
+  /** The commits a ticket has in a repo: its branch and what its folder is on (differs in a stopped rebase). */
+  private tips({ repo, path, folder }: Place, id: string): string[] {
+    const tips = [this.branchTip(repo, id)];
+    if (folder && this.isWorktree(path)) {
+      const head = this.deps.git(['rev-parse', '--verify', 'HEAD'], path);
+      if (head.status !== 0) throw new Error(`${path}: Stand nicht lesbar`);
+      tips.push(head.stdout.trim());
+    }
+    return [...new Set(tips.filter((tip): tip is string => !!tip))];
+  }
+
+  private uncommittedIn({ repo, path, folder }: Place): string[] {
+    // 📖 A folder git no longer knows is one the clean-up deleted half way (t123): it was checked before.
+    if (!folder || !this.isWorktree(path)) return [];
+    this.dropGenerated(path);
+    return this.uncommitted(repo, path);
+  }
+
+  /** t159: what a ticket in Done has that the main branch does not, one line each. Throws when GitHub does not answer. */
+  private async missingInMain(place: Place, id: string): Promise<string[]> {
+    const { repo } = place;
+    const missing: string[] = [];
+    for (const tip of this.tips(place, id)) {
+      const state = await this.github.merged(repo, tip);
+      if (state === 'unclear') throw new Error(`GitHub antwortet nicht, unklar, ob der Zweig in ${repo.key} zusammengeführt ist`);
+      if (state === 'open') missing.push(`${repo.key}: ${this.deps.git(['log', '-1', '--format=Commit %h „%s“', tip], repo.path).stdout.trim()} fehlt in ${repo.mainBranch}`);
+    }
+    const files = this.uncommittedIn(place);
+    if (files.length) missing.push(`${repo.key}: nicht committet in ${place.path}: ${files.slice(0, 5).join(', ')}${files.length > 5 ? ` und ${files.length - 5} weitere` : ''}`);
+    return missing;
+  }
+
+  /** t159: afterwards everything an archived ticket has in a repo is in the main branch or on GitHub; otherwise throws. */
+  private async secure(place: Place, id: string, tickets: TicketAccess): Promise<void> {
+    const { repo, path, folder } = place;
+    // 📖 Nobody can ask git what is in such a rest, so it is not deleted unseen.
+    if (folder && !this.isWorktree(path)) throw new Error(`Ordner ${path} ist nur noch ein Rest ohne Git, bitte ansehen und selbst löschen`);
+    if (this.uncommittedIn(place).length) this.commitRest(repo, path, id);
+    for (const tip of this.tips(place, id)) {
+      if (await this.github.merged(repo, tip) === 'merged') continue;
+      const branch = await this.github.upload(repo, tip, id);
+      if (!branch) continue;
+      this.deps.log(`${id}: Code in ${repo.key} auf GitHub gesichert (Zweig ${branch})`);
+      if (branch !== id) await tickets.comment(id, `Beim Archivieren gesichert: Der letzte Stand liegt auf GitHub im Zweig ${branch} (${repo.key}). Der Zweig ${id} dort hat einen anderen Verlauf und ist unverändert.`);
+    }
+    // 📖 Changed while uploading: the next pass takes it along.
+    if (this.uncommittedIn(place).length) throw new Error(`${path} wird gerade geändert`);
   }
 }

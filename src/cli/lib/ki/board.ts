@@ -191,6 +191,19 @@ export class Board {
   }
 
   /**
+   * t159: a ticket in Done whose code is not in the main branch goes back to Todo, to the user.
+   * 📖 First the move: refused, it would otherwise get the same comment on every pass.
+   */
+  async giveBack(id: string, missing: string[]): Promise<void> {
+    const ready = resolveColumnNameByRole(this.config(), 'ready');
+    const moved = ready ? moveTaskToColumnDetailed(this.kandownDir, id, ready) : null;
+    if (!moved?.ok) return;
+    await this.changeTask(id, fm => { fm.assignee = ASSIGNEE_HUMAN; });
+    await this.addComment(id, `Zurück nach „${ready}“: Das Ticket stand auf „Done“, aber sein Code ist nicht im Hauptzweig. Gelöscht wurde nichts.\n\n${missing.map(line => `- ${line}`).join('\n')}\n\nZum Zusammenführen nach „In Progress“ schieben. Wird der Code nicht mehr gebraucht: Ticket archivieren, dann sichert das Skript ihn auf GitHub und räumt auf.`);
+    this.deps.log(`${id}: in Done, aber nicht zusammengeführt, zurück nach ${ready}`);
+  }
+
+  /**
    * Writes a state of the table (states.ts): the session row with the note,
    * the assignee and, in the script's own cases, the move to Todo.
    * `row` null = no session row (the ticket has none yet): only the assignee.

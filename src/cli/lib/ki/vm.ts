@@ -20,12 +20,15 @@
  *    its number (~/arbeit/t119, ~/DD-beatcut-t119, ~/wache-t119.log). The
  *    script deletes it when a run has the VM and before the shutdown. Tools
  *    and everything else without a ticket number are never touched.
+ *  - Less than 10 GB free after that (t159, replaces t123 Q.3): the build
+ *    folders of open tickets without a run go too; the next build takes a few
+ *    minutes longer. Their scripts, photos and test results stay.
  *  - While a session owns it, the script asks the VM every minute whether it
  *    answers; if not, it stops that run ("pausiert: VM abgestürzt"), stops
  *    the VM, and the resumed session starts it again (Q.24 D).
  * Writes nothing into tickets (the control block hands the states to the board block).
  *
- * @exports McpServerEntry, VmLock, VmDeps, McpClient, VmResource, VmBroker, readServerEntry, vmFolder, vmJunk, VM_SHARE_ROOT, BOOTSTRAP_TOOL
+ * @exports McpServerEntry, VmLock, VmDeps, McpClient, VmResource, VmBroker, readServerEntry, vmFolder, vmJunk, buildFolders, MIN_FREE_GB, VM_SHARE_ROOT, BOOTSTRAP_TOOL
  */
 
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -107,6 +110,29 @@ export function vmJunk(entries: string[], isFinished: (ticket: string) => boolea
 
 /** Lists what carries a number like t119 in the VM's home folder, ~/arbeit and ~/R (hidden files are left out). */
 const LIST_COMMAND = 'cd ~ && for d in . arbeit R; do [ -d "$d" ] && ls -1 "$d" | grep -E "[tT][0-9]" | sed "s|^|$d/|"; done; true';
+
+/** t159: below this the build folders of open tickets go too. */
+export const MIN_FREE_GB = 10;
+const FREE_COMMAND = "df -k / | tail -1 | awk '{print $4}'";
+
+/**
+ * Lists marks of build folders below everything that carries a ticket number.
+ * 📖 By content, not by name: the AI calls them DD, DD-beatcut-t54 or alt/DD, but
+ * Xcode always puts a ModuleCache.noindex into them. `.build` is Swift's own.
+ */
+const BUILD_COMMAND = `cd ~ && find . arbeit R -mindepth 1 -maxdepth 1 -iname "*t[0-9]*" -exec find {} -maxdepth 5 -type d \\( -name ModuleCache.noindex -o -name .build \\) -prune -print \\; 2>/dev/null; true`;
+
+/** The build folders behind these marks that belong only to tickets that may lose them. */
+export function buildFolders(marks: string[], mayGo: (ticket: string) => boolean): string[] {
+  const folders = new Set(marks.map(mark => mark.replace(/\/ModuleCache\.noindex$/, '')));
+  return [...folders].filter(folder => {
+    const parts = folder.replace(/^\.\//, '').split('/');
+    const top = parts[0] === 'arbeit' || parts[0] === 'R' ? parts.slice(0, 2) : parts.slice(0, 1);
+    // 📖 Built right into ~/arbeit/t12: the ticket's other files lie in there too.
+    if (parts[0] === 'arbeit' && parts.length <= 2) return false;
+    return vmJunk([top[top.length - 1]], mayGo).length > 0;
+  });
+}
 
 function writeJson(path: string, value: unknown): void {
   const tmp = `${path}.${process.pid}.tmp`;
@@ -235,7 +261,7 @@ export class VmResource {
    * project no longer runs, checks the owner's VM (Q.24 D) and shuts an
    * unowned VM down after the idle time (Q.26 A). `stopRun` ends a run of this script.
    */
-  async tick(liveTickets: Set<string>, stopRun: (ticket: string) => void, isFinished: (ticket: string) => boolean = () => false): Promise<void> {
+  async tick(liveTickets: Set<string>, stopRun: (ticket: string) => void, isFinished: (ticket: string) => boolean = () => false, isPaused: (ticket: string) => boolean = () => false): Promise<void> {
     const now = this.deps.now().getTime();
     let lock = this.owner();
     if (lock && lock.project === this.project && !liveTickets.has(lock.ticket) && !this.deps.isProcessAlive(lock.pid)) {
@@ -256,7 +282,7 @@ export class VmResource {
         } else if (this.files.startedByScript() && this.tidiedFor !== `${lock.sessionId} ${lock.since}`) {
           // 📖 t123: room for this run; what finished while the VM was off is still there.
           this.tidiedFor = `${lock.sessionId} ${lock.since}`;
-          await this.tidy(isFinished);
+          await this.tidy(isFinished, isPaused);
         }
       }
       return;
@@ -284,8 +310,8 @@ export class VmResource {
     }
   }
 
-  /** t123: deletes the files of finished tickets in the VM. Never throws: tidying up must not disturb a run. */
-  async tidy(isFinished: (ticket: string) => boolean): Promise<void> {
+  /** t123: deletes the files of finished tickets in the VM; short of space also build folders of tickets without a run (t159). Never throws: tidying up must not disturb a run. */
+  async tidy(isFinished: (ticket: string) => boolean, isPaused: (ticket: string) => boolean = () => false): Promise<void> {
     const entry = readServerEntry(this.projectRoot, this.vm.server);
     const client = entry ? await this.deps.connect(entry, 20_000) : null;
     if (!client) return;
@@ -297,12 +323,22 @@ export class VmResource {
       try { return String((JSON.parse(text) as { stdout?: unknown }).stdout ?? ''); } catch { return text; }
     };
     try {
-      const junk = vmJunk((await bash(LIST_COMMAND)).split('\n').filter(Boolean), isFinished);
-      if (!junk.length) return;
-      const names = junk.map(name => `'${name.replace(/'/g, `'\\''`)}'`).join(' ');
-      // 📖 sync: `tart stop` follows at once; without it the deleted files were back after the next start (28.12.2026).
-      const free = Number((await bash(`cd ~ && rm -rf -- ${names} && sync && sleep 2 && df -k / | tail -1 | awk '{print $4}'`)).trim());
-      this.deps.log(`VM ${this.vm.name} aufgeräumt: ${junk.map(name => name.replace(/^\.\//, '')).join(', ')} gelöscht${free ? `, ${(free / 1024 ** 2).toFixed(1).replace('.', ',')} GB frei` : ''}`);
+      const lines = async (command: string) => (await bash(command)).split('\n').filter(Boolean);
+      const inGb = (kb: number) => `${(kb / 1024 ** 2).toFixed(1).replace('.', ',')} GB frei`;
+      /** Returns the free space in KB; 0 = unknown. */
+      const remove = async (entries: string[], what: string): Promise<number> => {
+        const names = entries.map(name => `'${name.replace(/'/g, `'\\''`)}'`).join(' ');
+        // 📖 sync: `tart stop` follows at once; without it the deleted files were back after the next start (28.12.2026).
+        const kb = Number((await bash(`cd ~ && rm -rf -- ${names} && sync && sleep 2 && ${FREE_COMMAND}`)).trim());
+        this.deps.log(`VM ${this.vm.name} aufgeräumt: ${what}${entries.map(name => name.replace(/^\.\//, '')).join(', ')} gelöscht${kb ? `, ${inGb(kb)}` : ''}`);
+        return kb;
+      };
+      const junk = vmJunk(await lines(LIST_COMMAND), isFinished);
+      const free = junk.length ? await remove(junk, '') : Number((await bash(FREE_COMMAND)).trim());
+      if (!free || free >= MIN_FREE_GB * 1024 ** 2) return;
+      const builds = buildFolders(await lines(BUILD_COMMAND), isPaused);
+      const after = builds.length ? await remove(builds, `nur ${inGb(free)}, Bauordner offener Tickets: `) : free;
+      if (after && after < MIN_FREE_GB * 1024 ** 2) this.deps.log(`VM ${this.vm.name}: weiter nur ${inGb(after)}, mehr löscht das Skript nicht`);
     } catch (e) {
       this.deps.log(`VM ${this.vm.name} nicht aufgeräumt: ${(e as Error).message}`);
     } finally {
@@ -315,12 +351,12 @@ export class VmResource {
    * script ends. Only a VM the script started (Q.39) and nobody has. The lock is
    * held meanwhile, so no other run gets a VM that is going down.
    */
-  async tidyAndClose(isFinished: (ticket: string) => boolean): Promise<void> {
+  async tidyAndClose(isFinished: (ticket: string) => boolean, isPaused: (ticket: string) => boolean = () => false): Promise<void> {
     if (!this.files.startedByScript() || this.owner() || !this.deps.isVmRunning(this.vm.name)) return;
     const since = this.deps.now().toISOString();
     if (!this.files.tryCreate({ ticket: 'Aufräumen', sessionId: '', project: this.project, pid: process.pid, since, ready: false })) return;
     try {
-      await this.tidy(isFinished);
+      await this.tidy(isFinished, isPaused);
       this.deps.log(`VM ${this.vm.name} wird heruntergefahren`);
       this.deps.stopVm(this.vm.name);
       this.files.forgetStartedByScript();

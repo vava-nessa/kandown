@@ -189,7 +189,32 @@ export class KiRunner {
 
   /** Block 4 between the passes: frees a VM left over, checks the owner's VM, shuts an unused VM down. */
   async vmTick(): Promise<void> {
-    await this.vm?.tick(new Set(this.active.keys()), ticket => this.active.get(ticket)?.handle?.stop(), this.finishedCheck());
+    await this.vm?.tick(new Set(this.active.keys()), ticket => this.active.get(ticket)?.handle?.stop(), this.finishedCheck(), this.pausedCheck());
+  }
+
+  /** t123, t159: folders and branches of tickets in Done and archived ones. True when a ticket was moved meanwhile. */
+  private async cleanFolders(tasks: KiTask[]): Promise<boolean> {
+    let moved = false;
+    await this.folders.cleanup(tasks.filter(t => !this.active.has(t.id)), c => this.board.roleOf(c), {
+      unchanged: task => {
+        const now = this.board.readTask(task.id);
+        return !!now && !this.active.has(task.id) && now.status === task.status && now.archived === task.archived;
+      },
+      giveBack: async (id, missing) => { moved = true; await this.board.giveBack(id, missing); },
+      comment: (id, text) => this.board.addComment(id, text),
+    });
+    return moved;
+  }
+
+  /** Tickets with a run on, also one a crashed script left behind: their files in the VM stay. */
+  private isRunning(ticket: string): boolean {
+    return this.active.has(ticket) || this.registry.all().some(file => file.ticket === ticket && this.deps.isClaudeAlive(file.pid));
+  }
+
+  /** t159: the tickets whose build folders may go when the VM is short of space: known on the board, no run on. */
+  private pausedCheck(): (ticket: string) => boolean {
+    const known = new Set(this.board.readTasks().map(t => t.id));
+    return id => known.has(id) && !this.isRunning(id);
   }
 
   /** t123: is this ticket through? The board is read once, at the first question. */
@@ -204,12 +229,17 @@ export class KiRunner {
 
   /** t123 Q.3: the script ends; no ticket gets the VM any more, so nobody is waited for. */
   async stopVmAtExit(): Promise<void> {
-    await this.vm?.tidyAndClose(this.finishedCheck());
+    if (!this.vm) return;
+    await this.cleanFolders(this.board.readTasks());
+    await this.vm.tidyAndClose(this.finishedCheck(), this.pausedCheck());
   }
 
   /** t123 Q.3: tidies the VM up and shuts it down, unless a ticket waits for it. */
   async closeVm(): Promise<void> {
-    if (this.waitingForVm.size === 0) await this.vm?.tidyAndClose(this.finishedCheck());
+    if (!this.vm || this.waitingForVm.size > 0) return;
+    // 📖 t159: first the Mac, the VM's files go only once the code is safe.
+    await this.cleanFolders(this.board.readTasks());
+    await this.vm.tidyAndClose(this.finishedCheck(), this.pausedCheck());
   }
 
   /** Prepares and starts the run of a ticket; the promise resolves with its state at the end. */
@@ -376,8 +406,8 @@ export class KiRunner {
     const live = await this.recoverAborted();
     // 📖 t130: also counts runs a crashed script left behind.
     if (live.size >= this.maxParallel) return { kind: 'idle' };
-    const tasks = this.board.readTasks();
-    this.folders.cleanup(tasks.filter(t => !this.active.has(t.id)), c => this.board.roleOf(c));
+    let tasks = this.board.readTasks();
+    if (await this.cleanFolders(tasks)) tasks = this.board.readTasks();
     const merging = [...this.active.values()].some(a => a.merge);
     const inReview = new Set(tasks.filter(t => this.board.roleOf(t.status) === 'review').map(t => t.id));
     // 📖 t127 Q.2: "Money" in Review only blocks while the € limit is really used up; raising it is enough,
