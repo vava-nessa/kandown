@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.94";
+    KANDOWN_VERSION = "0.59.95";
   }
 });
 
@@ -14588,6 +14588,24 @@ var Board = class {
     });
   }
   /**
+   * t159: a ticket in Done whose code is not in the main branch goes back to Todo, to the user.
+   * 📖 First the move: refused, it would otherwise get the same comment on every pass.
+   */
+  async giveBack(id, missing) {
+    const ready = resolveColumnNameByRole(this.config(), "ready");
+    const moved = ready ? moveTaskToColumnDetailed(this.kandownDir, id, ready) : null;
+    if (!moved?.ok) return;
+    await this.changeTask(id, (fm) => {
+      fm.assignee = ASSIGNEE_HUMAN;
+    });
+    await this.addComment(id, `Zur\xFCck nach \u201E${ready}\u201C: Das Ticket stand auf \u201EDone\u201C, aber sein Code ist nicht im Hauptzweig. Gel\xF6scht wurde nichts.
+
+${missing.map((line) => `- ${line}`).join("\n")}
+
+Zum Zusammenf\xFChren nach \u201EIn Progress\u201C schieben. Wird der Code nicht mehr gebraucht: Ticket archivieren, dann sichert das Skript ihn auf GitHub und r\xE4umt auf.`);
+    this.deps.log(`${id}: in Done, aber nicht zusammengef\xFChrt, zur\xFCck nach ${ready}`);
+  }
+  /**
    * Writes a state of the table (states.ts): the session row with the note,
    * the assignee and, in the script's own cases, the move to Todo.
    * `row` null = no session row (the ticket has none yet): only the assignee.
@@ -16794,35 +16812,140 @@ var StatusLine = class {
 };
 
 // src/cli/lib/ki/backup.ts
-import { spawn as spawn11, spawnSync as spawnSync4 } from "child_process";
+import { spawnSync as spawnSync4 } from "child_process";
 import { existsSync as existsSync34, mkdirSync as mkdirSync19, mkdtempSync, readFileSync as readFileSync33, rmSync as rmSync6, writeFileSync as writeFileSync13 } from "fs";
 import { homedir as homedir17, tmpdir as tmpdir2 } from "os";
 import { basename as basename15, join as join43 } from "path";
+
+// src/cli/lib/ki/github.ts
+import { spawn as spawn11 } from "child_process";
+var GIT_TIMEOUT_MS = 10 * 6e4;
+var spawnGit = (args, cwd, env) => new Promise((done) => {
+  const child = spawn11("git", args, { cwd, env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"], timeout: GIT_TIMEOUT_MS });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.setEncoding("utf8").on("data", (chunk) => {
+    stdout += chunk;
+  });
+  child.stderr.setEncoding("utf8").on("data", (chunk) => {
+    stderr += chunk;
+  });
+  child.on("error", (e) => done({ status: null, stdout, stderr: String(e) }));
+  child.on("close", (status) => done({ status, stdout, stderr }));
+});
+function withToken(args, tokenFile) {
+  const helper = '!f() { [ "$1" = get ] || exit 0; echo username=x-access-token; printf "password=%s\\n" "$(tr -d "[:space:]" < "$KANDOWN_TOKEN_FILE")"; }; f';
+  return {
+    args: ["-c", "credential.helper=", "-c", `credential.helper=${helper}`, "-c", "http.postBuffer=157286400", ...args],
+    env: { KANDOWN_TOKEN_FILE: tokenFile }
+  };
+}
+function firstError(r) {
+  const lines = (r.stderr || r.stdout).trim().split("\n");
+  return lines.find((l) => /^(error|fatal|remote: error)|rejected/.test(l.trim())) ?? lines[0];
+}
+var Github = class {
+  constructor(deps, tokenFile) {
+    this.deps = deps;
+    this.tokenFile = tokenFile;
+  }
+  deps;
+  tokenFile;
+  remote(args, repo) {
+    const call = this.tokenFile ? withToken(args, this.tokenFile) : { args, env: {} };
+    if (!this.deps.gitRemote) return Promise.resolve(this.deps.git(args, repo.path));
+    return this.deps.gitRemote(call.args, repo.path, { GIT_TERMINAL_PROMPT: "0", ...call.env });
+  }
+  /** Remote and branch the main branch belongs to; null when it has none. */
+  upstream(repo) {
+    const read = (key) => this.deps.git(["config", `branch.${repo.mainBranch}.${key}`], repo.path).stdout.trim();
+    const [name, branch] = [read("remote"), read("merge").replace(/^refs\/heads\//, "")];
+    return name && branch ? { name, branch } : null;
+  }
+  isAncestor(repo, commit, of) {
+    return this.deps.git(["merge-base", "--is-ancestor", commit, of], repo.path).status === 0;
+  }
+  /** The commit itself, or every one of its changes, is in the main branch as this Mac knows it. */
+  inMain(repo, commit) {
+    return [repo.mainBranch, `${repo.mainBranch}@{upstream}`].some((main2) => {
+      if (this.isAncestor(repo, commit, main2)) return true;
+      const merges = this.deps.git(["rev-list", "--merges", "--count", `${main2}..${commit}`], repo.path);
+      if (merges.status !== 0 || merges.stdout.trim() !== "0") return false;
+      const cherry = this.deps.git(["cherry", main2, commit], repo.path);
+      const lines = cherry.stdout.split("\n").filter(Boolean);
+      return cherry.status === 0 && lines.length > 0 && lines.every((line) => line.startsWith("- "));
+    });
+  }
+  /** Is this commit in the main branch? Asks GitHub before it says no. */
+  async merged(repo, commit) {
+    if (this.inMain(repo, commit)) return "merged";
+    const upstream = this.upstream(repo);
+    if (!upstream) return "open";
+    if ((await this.remote(["fetch", "-q", upstream.name, upstream.branch], repo)).status !== 0) return "unclear";
+    if (this.inMain(repo, commit)) return "merged";
+    const main2 = `${repo.mainBranch}@{upstream}`;
+    const log2 = this.deps.git(["log", "--format=%s", `${commit}..${main2}`], repo.path);
+    if (log2.status !== 0) return "unclear";
+    const numbers = new Set([...log2.stdout.matchAll(/\(#(\d+)\)$/gm)].map((m) => m[1]));
+    if (!numbers.size) return "open";
+    const heads = await this.remote(["ls-remote", upstream.name, ...[...numbers].map((n2) => `refs/pull/${n2}/head`)], repo);
+    if (heads.status !== 0) return "unclear";
+    return this.holds(repo, heads.stdout, commit) ? "merged" : "open";
+  }
+  /** One of the listed branches (output of ls-remote) contains the commit. */
+  holds(repo, listed, commit) {
+    return listed.split("\n").map((line) => line.split("	")[0]).filter(Boolean).some((head) => head === commit || this.isAncestor(repo, commit, head));
+  }
+  /**
+   * The commit is on GitHub afterwards: in a branch there already, or uploaded
+   * to the ticket's branch. 📖 After a rebase that branch has another history;
+   * forcing would throw commits away, so it gets a branch of its own then.
+   * Returns the branch it was uploaded to, or null when it was there.
+   */
+  async upload(repo, commit, branch) {
+    const upstream = this.upstream(repo);
+    if (!upstream) throw new Error(`${repo.mainBranch} hat keinen Zweig auf GitHub zugeordnet`);
+    const heads = await this.remote(["ls-remote", "--heads", upstream.name], repo);
+    if (heads.status !== 0) throw new Error(firstError(heads));
+    if (this.holds(repo, heads.stdout, commit)) return null;
+    const push = (to) => this.remote(["push", "-q", upstream.name, `${commit}:refs/heads/${to}`], repo);
+    const first = await push(branch);
+    if (first.status === 0) return branch;
+    if (!/rejected/.test(first.stderr)) throw new Error(firstError(first));
+    const own = `${branch}-sicherung-${commit.slice(0, 7)}`;
+    const second = await push(own);
+    if (second.status !== 0) throw new Error(firstError(second));
+    return own;
+  }
+  /**
+   * The ticket's branch on GitHub, as this Mac last saw it, when it holds work
+   * that is not in the main branch. For a ticket that comes back from the archive.
+   */
+  openBranch(repo, id) {
+    const upstream = this.upstream(repo);
+    if (!upstream) return null;
+    const ref = `refs/remotes/${upstream.name}/${id}`;
+    if (this.deps.git(["rev-parse", "--verify", "--quiet", ref], repo.path).status !== 0 || this.inMain(repo, ref)) return null;
+    const log2 = this.deps.git(["log", "--format=%s", `${ref}..${repo.mainBranch}`], repo.path);
+    return new RegExp(`^${id}\\b.*\\(#\\d+\\)$`, "m").test(log2.stdout) ? null : ref;
+  }
+};
+
+// src/cli/lib/ki/backup.ts
 var BACKUP_MESSAGE = "updating organisational tickets and todos by ki-kandown-skript";
 var RETRY_MS = 10 * 6e4;
-var GIT_TIMEOUT_MS = 10 * 6e4;
-function realBackupDeps(now2, log2, rewriteTicket) {
-  const home = homedir17();
+function userLastName() {
   const words = (spawnSync4("id", ["-F"], { encoding: "utf8" }).stdout ?? "").trim().split(/\s+/).filter(Boolean);
+  return words.length > 1 ? words[words.length - 1] : basename15(homedir17());
+}
+function realBackupDeps(now2, log2, rewriteTicket) {
   return {
     now: now2,
     log: log2,
     rewriteTicket,
-    home,
-    lastName: words.length > 1 ? words[words.length - 1] : basename15(home),
-    git: (args, cwd, env) => new Promise((done) => {
-      const child = spawn11("git", args, { cwd, env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"], timeout: GIT_TIMEOUT_MS });
-      let stdout = "";
-      let stderr = "";
-      child.stdout.setEncoding("utf8").on("data", (chunk) => {
-        stdout += chunk;
-      });
-      child.stderr.setEncoding("utf8").on("data", (chunk) => {
-        stderr += chunk;
-      });
-      child.on("error", (e) => done({ status: null, stdout, stderr: String(e) }));
-      child.on("close", (status) => done({ status, stdout, stderr }));
-    })
+    home: homedir17(),
+    lastName: userLastName(),
+    git: spawnGit
   };
 }
 function dayOf(date) {
@@ -16896,17 +17019,10 @@ var DailyBackup = class {
     }
     return r.stdout;
   }
-  /**
-   * 📖 Git asks this helper for the AI account's token; only the path of the file is in the
-   * environment, the token never in an argument, address or message. The empty first
-   * entry switches off the user's own helpers (keychain), so nothing goes under their account.
-   */
+  /** As the AI account (github.ts). */
   remoteGit(args) {
-    const helper = '!f() { [ "$1" = get ] || exit 0; echo username=x-access-token; printf "password=%s\\n" "$(tr -d "[:space:]" < "$KANDOWN_TOKEN_FILE")"; }; f';
-    return this.git(
-      ["-c", "credential.helper=", "-c", `credential.helper=${helper}`, "-c", "http.postBuffer=157286400", ...args],
-      { KANDOWN_TOKEN_FILE: this.backup.tokenFile }
-    );
+    const call = withToken(args, this.backup.tokenFile);
+    return this.git(call.args, call.env);
   }
   /** Moves the local main branch onto a pushed backup; the files in the folder stay, only their index entries follow. */
   async adopt(commit, head) {
@@ -17014,16 +17130,21 @@ function checkStart(task, generalLimit, eurPerUsd) {
 // src/cli/lib/ki/folders.ts
 import { existsSync as existsSync35, lstatSync, mkdirSync as mkdirSync20, readdirSync as readdirSync15, readFileSync as readFileSync34, realpathSync as realpathSync3, renameSync as renameSync7, rmdirSync, rmSync as rmSync7, symlinkSync, writeFileSync as writeFileSync14 } from "fs";
 import { join as join44, sep as sep3 } from "path";
+var RETRY_MS2 = 10 * 6e4;
 var Folders = class {
   constructor(projectRoot, settings, deps) {
     this.projectRoot = projectRoot;
     this.settings = settings;
     this.deps = deps;
+    this.github = new Github(deps, settings.backup?.tokenFile);
   }
   projectRoot;
   settings;
   deps;
   logged = /* @__PURE__ */ new Set();
+  retryAfter = /* @__PURE__ */ new Map();
+  github;
+  cleaning = Promise.resolve();
   worktreePath(repo, id) {
     return join44(this.settings.worktreeRoot, `${repo.key}-${id}`);
   }
@@ -17105,8 +17226,10 @@ var Folders = class {
       if (!existsSync35(path)) {
         mkdirSync20(this.settings.worktreeRoot, { recursive: true });
         const branchExists = this.deps.git(["rev-parse", "--verify", "--quiet", `refs/heads/${task.id}`], repo.path).status === 0;
+        const start2 = branchExists ? null : this.github.openBranch(repo, task.id);
+        if (start2) this.deps.log(`${task.id}: Zweig ${task.id} in ${repo.key} vom gesicherten Stand auf GitHub geholt`);
         const add = this.deps.git(
-          branchExists ? ["worktree", "add", path, task.id] : ["worktree", "add", "-b", task.id, path, repo.mainBranch],
+          branchExists ? ["worktree", "add", path, task.id] : ["worktree", "add", "--no-track", "-b", task.id, path, start2 ?? repo.mainBranch],
           repo.path
         );
         if (add.status !== 0) {
@@ -17171,18 +17294,22 @@ var Folders = class {
     return problems;
   }
   /**
-   * t123 Q.1, Q.2 D: the ticket is through. In the terminal column, every DOD and
-   * question checked, and its branch (where there is one) is in the main branch.
-   * Only then its folders, its branch and its files in the VM may go.
+   * Its files in the VM may go: the ticket is in Done or archived and the
+   * clean-up on the Mac is through with it, or only waits (t123 Q.1, Q.2 D, t159).
+   * 📖 Code is never only in the VM, but as long as it is not safe nothing goes (t159).
    */
   isFinished(task, roleOf) {
-    if (roleOf(task.status) !== "terminal" || (task.checklist?.open ?? 0) > 0) return false;
-    return this.settings.repos.every((repo) => this.branchState(repo, task.id) !== "open");
+    const done = roleOf(task.status) === "terminal" && !task.archived;
+    if (!task.archived && (!done || (task.checklist?.open ?? 0) > 0)) return false;
+    return this.settings.repos.every((repo) => {
+      const tip = this.branchTip(repo, task.id);
+      if (!tip) return done || !existsSync35(this.worktreePath(repo, task.id));
+      return done && [repo.mainBranch, `${repo.mainBranch}@{upstream}`].some((main2) => this.deps.git(["merge-base", "--is-ancestor", tip, main2], repo.path).status === 0);
+    });
   }
-  branchState(repo, id) {
-    const ref = `refs/heads/${id}`;
-    if (this.deps.git(["rev-parse", "--verify", "--quiet", ref], repo.path).status !== 0) return "none";
-    return [repo.mainBranch, `${repo.mainBranch}@{upstream}`].some((main2) => this.deps.git(["merge-base", "--is-ancestor", ref, main2], repo.path).status === 0) ? "merged" : "open";
+  branchTip(repo, id) {
+    const ref = this.deps.git(["rev-parse", "--verify", "--quiet", `refs/heads/${id}`], repo.path);
+    return ref.status === 0 ? ref.stdout.trim() : null;
   }
   /** The clean-up runs on every pass: the same message only once per start of the script (t123). */
   logOnce(message) {
@@ -17214,6 +17341,11 @@ var Folders = class {
    * attached to the ticket (Q.1).
    */
   uncommitted(repo, path) {
+    const status = this.deps.git([...this.ignoring(repo), "status", "--porcelain", "--untracked-files=all"], path);
+    if (status.status !== 0) throw new Error("git status antwortet nicht");
+    return status.stdout.split("\n").filter(Boolean).map((line) => line.slice(3));
+  }
+  ignoring(repo) {
     const ignore = this.deps.git(["show", `${repo.mainBranch}:.gitignore`], repo.path);
     const file = join44(this.settings.stateDir, `ignoriert-${repo.key}`);
     mkdirSync20(this.settings.stateDir, { recursive: true });
@@ -17221,9 +17353,30 @@ var Folders = class {
 .DS_Store
 .vm-austausch/
 `);
-    const status = this.deps.git(["-c", `core.excludesFile=${file}`, "status", "--porcelain", "--untracked-files=all"], path);
-    if (status.status !== 0) return ["(git status antwortet nicht)"];
-    return status.stdout.split("\n").filter(Boolean).map((line) => line.slice(3));
+    return ["-c", `core.excludesFile=${file}`];
+  }
+  /** t159: the work lying in an archived ticket's folder becomes a commit, so it can be uploaded. */
+  commitRest(repo, path, id) {
+    const run2 = (args) => {
+      const r = this.deps.git(args, path);
+      if (r.status !== 0) throw new Error((r.stderr || r.stdout).trim().split("\n")[0]);
+      return r.stdout;
+    };
+    run2([...this.ignoring(repo), "add", "-A"]);
+    const name = this.deps.lastName;
+    if (name) {
+      const changed = run2(["diff", "--cached", "--name-only", "--no-renames", "-z", "HEAD"]).split("\0").filter(Boolean);
+      const grep = this.deps.git(["grep", "--cached", "--full-name", "-l", "-z", "-i", "-a", "-F", "-e", name], path);
+      const hits = new Set(grep.stdout.split("\0").filter(Boolean));
+      const named = changed.filter((file) => hits.has(file) || file.toLowerCase().includes(name.toLowerCase()));
+      if (named.length || grep.status !== 0 && grep.status !== 1) {
+        run2(["reset", "-q"]);
+        throw new Error(named.length ? `dein Nachname steht in ${named.slice(0, 3).join(", ")}` : "Suche nach dem Nachnamen fehlgeschlagen");
+      }
+    }
+    const { backup } = this.settings;
+    const identity = backup ? ["-c", `user.name=${backup.name}`, "-c", `user.email=${backup.email}`] : this.gitIdentity();
+    run2([...identity, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", `${id}: Stand beim Archivieren gesichert`]);
   }
   /**
    * Removes a folder. 📖 The Finder writes a new .DS_Store while git deletes; git
@@ -17244,48 +17397,123 @@ var Folders = class {
     }
   }
   /**
-   * t123: a finished ticket (isFinished) loses folder and branch; archived (Q.9 A)
-   * or back in Backlog only the folder, and only when git finds nothing in it.
+   * t123, t159: tickets in Done and archived ones lose folder and branch on the Mac.
+   *  - Done: only with everything in the main branch. Otherwise the ticket goes
+   *    back to Todo with a comment, and nothing is deleted.
+   *  - Archived: what is not merged is committed and uploaded first. When that
+   *    does not work, nothing is deleted.
+   *  - Back in Backlog: only the folder, and only when git finds nothing in it (t107 Q.9 A).
+   * 📖 One pass at a time: the end of a run and the next pass may ask at the same moment.
    */
-  cleanup(tasks, roleOf) {
-    for (const repo of this.settings.repos) {
-      const listed = this.deps.git(["for-each-ref", "--format=%(refname:short)", "refs/heads/"], repo.path);
-      const branches = new Set(listed.stdout.split("\n"));
-      for (const task of tasks) {
-        const path = this.worktreePath(repo, task.id);
-        const folder = existsSync35(path);
-        if (!folder && !branches.has(task.id)) continue;
-        const role = roleOf(task.status);
-        if (role !== "terminal" && role !== "backlog" && !task.archived) continue;
-        const finished = this.isFinished(task, roleOf);
-        if (!finished && role === "terminal" && !task.archived) {
-          this.logOnce(`${task.id}: ${folder ? `Ordner ${path}` : `Zweig ${task.id} in ${repo.key}`} bleibt (${(task.checklist?.open ?? 0) > 0 ? "DODs oder Fragen offen" : "Zweig noch nicht im Hauptzweig"})`);
-          continue;
+  cleanup(tasks, roleOf, tickets) {
+    const pass = this.cleaning.then(() => this.cleanupPass(tasks, roleOf, tickets));
+    this.cleaning = pass.catch(() => void 0);
+    return pass;
+  }
+  async cleanupPass(tasks, roleOf, tickets) {
+    const branches = this.settings.repos.map((repo) => new Set(this.deps.git(["for-each-ref", "--format=%(refname:short)", "refs/heads/"], repo.path).stdout.split("\n")));
+    for (const task of tasks) {
+      const places = this.settings.repos.map((repo, i) => ({ repo, path: this.worktreePath(repo, task.id), branch: branches[i].has(task.id) })).map((p) => ({ ...p, folder: existsSync35(p.path) })).filter((p) => p.folder || p.branch);
+      if (!places.length) continue;
+      const terminal = roleOf(task.status) === "terminal";
+      if (!task.archived && !terminal) {
+        if (roleOf(task.status) === "backlog") {
+          for (const { repo, path, folder } of places) if (folder) this.dropCleanFolder(repo, path, task.id);
         }
+        continue;
+      }
+      if ((this.retryAfter.get(task.id) ?? 0) > Date.now()) continue;
+      try {
+        if (task.archived) for (const place of places) await this.secure(place, task.id, tickets);
+        else {
+          const missing = [];
+          for (const place of places) missing.push(...await this.missingInMain(place, task.id));
+          if (missing.length) {
+            if (tickets.unchanged(task)) await tickets.giveBack(task.id, missing);
+            continue;
+          }
+          if ((task.checklist?.open ?? 0) > 0) {
+            this.logOnce(`${task.id}: ${places[0].folder ? `Ordner ${places[0].path}` : `Zweig ${task.id} in ${places[0].repo.key}`} bleibt (DODs oder Fragen offen)`);
+            continue;
+          }
+        }
+      } catch (e) {
+        this.retryAfter.set(task.id, Date.now() + RETRY_MS2);
+        this.logOnce(`${task.id}: nichts gel\xF6scht, neuer Versuch alle 10 Minuten: ${e.message}`);
+        continue;
+      }
+      if (!tickets.unchanged(task)) continue;
+      for (const { repo, path, folder, branch } of places) {
         if (folder) {
           if (this.holdsScript(path)) {
             this.logOnce(`${task.id}: Ordner ${path} bleibt, das Skript l\xE4uft gerade aus diesem Ordner (nach einem Neustart aus dem Hauptordner wird er gel\xF6scht)`);
             continue;
           }
-          if (this.isWorktree(path)) this.dropGenerated(path);
-          const lost = finished && this.isWorktree(path) ? this.uncommitted(repo, path) : [];
-          if (lost.length) {
-            this.logOnce(`${task.id}: Ordner ${path} bleibt, nicht committet: ${lost.slice(0, 3).join(", ")}${lost.length > 3 ? ` und ${lost.length - 3} weitere` : ""}`);
-            continue;
-          }
-          if (!this.removeFolder(repo, path, finished)) {
-            this.logOnce(`${task.id}: Ordner ${path} nicht gel\xF6scht (nicht committete \xC4nderungen?)`);
+          if (!this.removeFolder(repo, path, true)) {
+            this.logOnce(`${task.id}: Ordner ${path} nicht gel\xF6scht`);
             continue;
           }
           this.deps.log(`${task.id}: Ordner ${path} gel\xF6scht`);
         }
-        if (finished && branches.has(task.id)) {
-          const branch = this.deps.git(["branch", "-D", task.id], repo.path);
-          if (branch.status === 0) this.deps.log(`${task.id}: Zweig ${task.id} in ${repo.key} gel\xF6scht`);
-          else this.logOnce(`${task.id}: Zweig ${task.id} in ${repo.key} nicht gel\xF6scht: ${(branch.stderr || branch.stdout).trim().split("\n")[0]}`);
+        if (branch) {
+          const gone = this.deps.git(["branch", "-D", task.id], repo.path);
+          if (gone.status === 0) this.deps.log(`${task.id}: Zweig ${task.id} in ${repo.key} gel\xF6scht`);
+          else this.logOnce(`${task.id}: Zweig ${task.id} in ${repo.key} nicht gel\xF6scht: ${(gone.stderr || gone.stdout).trim().split("\n")[0]}`);
         }
       }
     }
+  }
+  /** Backlog: the branch stays, the folder goes when git finds nothing in it. */
+  dropCleanFolder(repo, path, id) {
+    if (this.holdsScript(path)) {
+      this.logOnce(`${id}: Ordner ${path} bleibt, das Skript l\xE4uft gerade aus diesem Ordner (nach einem Neustart aus dem Hauptordner wird er gel\xF6scht)`);
+      return;
+    }
+    if (this.isWorktree(path)) this.dropGenerated(path);
+    if (this.removeFolder(repo, path, false)) this.deps.log(`${id}: Ordner ${path} gel\xF6scht`);
+    else this.logOnce(`${id}: Ordner ${path} nicht gel\xF6scht (nicht committete \xC4nderungen?)`);
+  }
+  /** The commits a ticket has in a repo: its branch and what its folder is on (differs in a stopped rebase). */
+  tips({ repo, path, folder }, id) {
+    const tips = [this.branchTip(repo, id)];
+    if (folder && this.isWorktree(path)) {
+      const head = this.deps.git(["rev-parse", "--verify", "HEAD"], path);
+      if (head.status !== 0) throw new Error(`${path}: Stand nicht lesbar`);
+      tips.push(head.stdout.trim());
+    }
+    return [...new Set(tips.filter((tip) => !!tip))];
+  }
+  uncommittedIn({ repo, path, folder }) {
+    if (!folder || !this.isWorktree(path)) return [];
+    this.dropGenerated(path);
+    return this.uncommitted(repo, path);
+  }
+  /** t159: what a ticket in Done has that the main branch does not, one line each. Throws when GitHub does not answer. */
+  async missingInMain(place, id) {
+    const { repo } = place;
+    const missing = [];
+    for (const tip of this.tips(place, id)) {
+      const state = await this.github.merged(repo, tip);
+      if (state === "unclear") throw new Error(`GitHub antwortet nicht, unklar, ob der Zweig in ${repo.key} zusammengef\xFChrt ist`);
+      if (state === "open") missing.push(`${repo.key}: ${this.deps.git(["log", "-1", "--format=Commit %h \u201E%s\u201C", tip], repo.path).stdout.trim()} fehlt in ${repo.mainBranch}`);
+    }
+    const files = this.uncommittedIn(place);
+    if (files.length) missing.push(`${repo.key}: nicht committet in ${place.path}: ${files.slice(0, 5).join(", ")}${files.length > 5 ? ` und ${files.length - 5} weitere` : ""}`);
+    return missing;
+  }
+  /** t159: afterwards everything an archived ticket has in a repo is in the main branch or on GitHub; otherwise throws. */
+  async secure(place, id, tickets) {
+    const { repo, path, folder } = place;
+    if (folder && !this.isWorktree(path)) throw new Error(`Ordner ${path} ist nur noch ein Rest ohne Git, bitte ansehen und selbst l\xF6schen`);
+    if (this.uncommittedIn(place).length) this.commitRest(repo, path, id);
+    for (const tip of this.tips(place, id)) {
+      if (await this.github.merged(repo, tip) === "merged") continue;
+      const branch = await this.github.upload(repo, tip, id);
+      if (!branch) continue;
+      this.deps.log(`${id}: Code in ${repo.key} auf GitHub gesichert (Zweig ${branch})`);
+      if (branch !== id) await tickets.comment(id, `Beim Archivieren gesichert: Der letzte Stand liegt auf GitHub im Zweig ${branch} (${repo.key}). Der Zweig ${id} dort hat einen anderen Verlauf und ist unver\xE4ndert.`);
+    }
+    if (this.uncommittedIn(place).length) throw new Error(`${path} wird gerade ge\xE4ndert`);
   }
 };
 
@@ -17379,6 +17607,18 @@ function vmJunk(entries, isFinished) {
   });
 }
 var LIST_COMMAND = 'cd ~ && for d in . arbeit R; do [ -d "$d" ] && ls -1 "$d" | grep -E "[tT][0-9]" | sed "s|^|$d/|"; done; true';
+var MIN_FREE_GB = 10;
+var FREE_COMMAND = "df -k / | tail -1 | awk '{print $4}'";
+var BUILD_COMMAND = `cd ~ && find . arbeit R -mindepth 1 -maxdepth 1 -iname "*t[0-9]*" -exec find {} -maxdepth 5 -type d \\( -name ModuleCache.noindex -o -name .build \\) -prune -print \\; 2>/dev/null; true`;
+function buildFolders(marks, mayGo) {
+  const folders = new Set(marks.map((mark) => mark.replace(/\/ModuleCache\.noindex$/, "")));
+  return [...folders].filter((folder) => {
+    const parts = folder.replace(/^\.\//, "").split("/");
+    const top = parts[0] === "arbeit" || parts[0] === "R" ? parts.slice(0, 2) : parts.slice(0, 1);
+    if (parts[0] === "arbeit" && parts.length <= 2) return false;
+    return vmJunk([top[top.length - 1]], mayGo).length > 0;
+  });
+}
 function writeJson2(path, value) {
   const tmp = `${path}.${process.pid}.tmp`;
   writeFileSync15(tmp, JSON.stringify(value));
@@ -17515,7 +17755,7 @@ var VmResource = class {
    * project no longer runs, checks the owner's VM (Q.24 D) and shuts an
    * unowned VM down after the idle time (Q.26 A). `stopRun` ends a run of this script.
    */
-  async tick(liveTickets, stopRun, isFinished = () => false) {
+  async tick(liveTickets, stopRun, isFinished = () => false, isPaused = () => false) {
     const now2 = this.deps.now().getTime();
     let lock = this.owner();
     if (lock && lock.project === this.project && !liveTickets.has(lock.ticket) && !this.deps.isProcessAlive(lock.pid)) {
@@ -17535,7 +17775,7 @@ var VmResource = class {
           stopRun(lock.ticket);
         } else if (this.files.startedByScript() && this.tidiedFor !== `${lock.sessionId} ${lock.since}`) {
           this.tidiedFor = `${lock.sessionId} ${lock.since}`;
-          await this.tidy(isFinished);
+          await this.tidy(isFinished, isPaused);
         }
       }
       return;
@@ -17560,8 +17800,8 @@ var VmResource = class {
       this.idleSince = null;
     }
   }
-  /** t123: deletes the files of finished tickets in the VM. Never throws: tidying up must not disturb a run. */
-  async tidy(isFinished) {
+  /** t123: deletes the files of finished tickets in the VM; short of space also build folders of tickets without a run (t159). Never throws: tidying up must not disturb a run. */
+  async tidy(isFinished, isPaused = () => false) {
     const entry = readServerEntry(this.projectRoot, this.vm.server);
     const client = entry ? await this.deps.connect(entry, 2e4) : null;
     if (!client) return;
@@ -17576,11 +17816,20 @@ var VmResource = class {
       }
     };
     try {
-      const junk = vmJunk((await bash(LIST_COMMAND)).split("\n").filter(Boolean), isFinished);
-      if (!junk.length) return;
-      const names = junk.map((name) => `'${name.replace(/'/g, `'\\''`)}'`).join(" ");
-      const free = Number((await bash(`cd ~ && rm -rf -- ${names} && sync && sleep 2 && df -k / | tail -1 | awk '{print $4}'`)).trim());
-      this.deps.log(`VM ${this.vm.name} aufger\xE4umt: ${junk.map((name) => name.replace(/^\.\//, "")).join(", ")} gel\xF6scht${free ? `, ${(free / 1024 ** 2).toFixed(1).replace(".", ",")} GB frei` : ""}`);
+      const lines = async (command) => (await bash(command)).split("\n").filter(Boolean);
+      const inGb = (kb) => `${(kb / 1024 ** 2).toFixed(1).replace(".", ",")} GB frei`;
+      const remove = async (entries, what) => {
+        const names = entries.map((name) => `'${name.replace(/'/g, `'\\''`)}'`).join(" ");
+        const kb = Number((await bash(`cd ~ && rm -rf -- ${names} && sync && sleep 2 && ${FREE_COMMAND}`)).trim());
+        this.deps.log(`VM ${this.vm.name} aufger\xE4umt: ${what}${entries.map((name) => name.replace(/^\.\//, "")).join(", ")} gel\xF6scht${kb ? `, ${inGb(kb)}` : ""}`);
+        return kb;
+      };
+      const junk = vmJunk(await lines(LIST_COMMAND), isFinished);
+      const free = junk.length ? await remove(junk, "") : Number((await bash(FREE_COMMAND)).trim());
+      if (!free || free >= MIN_FREE_GB * 1024 ** 2) return;
+      const builds = buildFolders(await lines(BUILD_COMMAND), isPaused);
+      const after = builds.length ? await remove(builds, `nur ${inGb(free)}, Bauordner offener Tickets: `) : free;
+      if (after && after < MIN_FREE_GB * 1024 ** 2) this.deps.log(`VM ${this.vm.name}: weiter nur ${inGb(after)}, mehr l\xF6scht das Skript nicht`);
     } catch (e) {
       this.deps.log(`VM ${this.vm.name} nicht aufger\xE4umt: ${e.message}`);
     } finally {
@@ -17592,12 +17841,12 @@ var VmResource = class {
    * script ends. Only a VM the script started (Q.39) and nobody has. The lock is
    * held meanwhile, so no other run gets a VM that is going down.
    */
-  async tidyAndClose(isFinished) {
+  async tidyAndClose(isFinished, isPaused = () => false) {
     if (!this.files.startedByScript() || this.owner() || !this.deps.isVmRunning(this.vm.name)) return;
     const since = this.deps.now().toISOString();
     if (!this.files.tryCreate({ ticket: "Aufr\xE4umen", sessionId: "", project: this.project, pid: process.pid, since, ready: false })) return;
     try {
-      await this.tidy(isFinished);
+      await this.tidy(isFinished, isPaused);
       this.deps.log(`VM ${this.vm.name} wird heruntergefahren`);
       this.deps.stopVm(this.vm.name);
       this.files.forgetStartedByScript();
@@ -17892,7 +18141,32 @@ var KiRunner = class {
   }
   /** Block 4 between the passes: frees a VM left over, checks the owner's VM, shuts an unused VM down. */
   async vmTick() {
-    await this.vm?.tick(new Set(this.active.keys()), (ticket) => this.active.get(ticket)?.handle?.stop(), this.finishedCheck());
+    await this.vm?.tick(new Set(this.active.keys()), (ticket) => this.active.get(ticket)?.handle?.stop(), this.finishedCheck(), this.pausedCheck());
+  }
+  /** t123, t159: folders and branches of tickets in Done and archived ones. True when a ticket was moved meanwhile. */
+  async cleanFolders(tasks) {
+    let moved = false;
+    await this.folders.cleanup(tasks.filter((t) => !this.active.has(t.id)), (c2) => this.board.roleOf(c2), {
+      unchanged: (task) => {
+        const now2 = this.board.readTask(task.id);
+        return !!now2 && !this.active.has(task.id) && now2.status === task.status && now2.archived === task.archived;
+      },
+      giveBack: async (id, missing) => {
+        moved = true;
+        await this.board.giveBack(id, missing);
+      },
+      comment: (id, text) => this.board.addComment(id, text)
+    });
+    return moved;
+  }
+  /** Tickets with a run on, also one a crashed script left behind: their files in the VM stay. */
+  isRunning(ticket) {
+    return this.active.has(ticket) || this.registry.all().some((file) => file.ticket === ticket && this.deps.isClaudeAlive(file.pid));
+  }
+  /** t159: the tickets whose build folders may go when the VM is short of space: known on the board, no run on. */
+  pausedCheck() {
+    const known = new Set(this.board.readTasks().map((t) => t.id));
+    return (id) => known.has(id) && !this.isRunning(id);
   }
   /** t123: is this ticket through? The board is read once, at the first question. */
   finishedCheck() {
@@ -17905,11 +18179,15 @@ var KiRunner = class {
   }
   /** t123 Q.3: the script ends; no ticket gets the VM any more, so nobody is waited for. */
   async stopVmAtExit() {
-    await this.vm?.tidyAndClose(this.finishedCheck());
+    if (!this.vm) return;
+    await this.cleanFolders(this.board.readTasks());
+    await this.vm.tidyAndClose(this.finishedCheck(), this.pausedCheck());
   }
   /** t123 Q.3: tidies the VM up and shuts it down, unless a ticket waits for it. */
   async closeVm() {
-    if (this.waitingForVm.size === 0) await this.vm?.tidyAndClose(this.finishedCheck());
+    if (!this.vm || this.waitingForVm.size > 0) return;
+    await this.cleanFolders(this.board.readTasks());
+    await this.vm.tidyAndClose(this.finishedCheck(), this.pausedCheck());
   }
   /** Prepares and starts the run of a ticket; the promise resolves with its state at the end. */
   async launch(task, column, stopAt, usedBefore, source, slot) {
@@ -18052,8 +18330,8 @@ var KiRunner = class {
     this.pausedUntil.delete(source);
     const live = await this.recoverAborted();
     if (live.size >= this.maxParallel) return { kind: "idle" };
-    const tasks = this.board.readTasks();
-    this.folders.cleanup(tasks.filter((t) => !this.active.has(t.id)), (c2) => this.board.roleOf(c2));
+    let tasks = this.board.readTasks();
+    if (await this.cleanFolders(tasks)) tasks = this.board.readTasks();
     const merging = [...this.active.values()].some((a) => a.merge);
     const inReview = new Set(tasks.filter((t) => this.board.roleOf(t.status) === "review").map((t) => t.id));
     const eurPerUsd = this.board.config().agent?.eurPerUsd;
@@ -18180,6 +18458,8 @@ function realKiDeps(claudeBin, terminal = new StatusLine(process.stderr)) {
       const r = spawnSync5("git", args, { cwd, encoding: "utf8" });
       return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? String(r.error ?? "") };
     },
+    gitRemote: spawnGit,
+    lastName: userLastName(),
     isClaudeAlive(pid) {
       if (pid <= 0) return false;
       const r = spawnSync5("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8" });

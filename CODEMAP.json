@@ -196,7 +196,7 @@
     },
     {
       "path": "src/cli/commands/ki.ts",
-      "lines": 319,
+      "lines": 322,
       "title": "kandown ki — the script of t107",
       "summary": "`kandown ki --modus vorsichtig|auto|alles [--ersetzen] [--path .kandown]`.",
       "exports": "cmdKi, realKiDeps, realVmDeps, tartRunArgs, spawnMcpClient"
@@ -480,9 +480,15 @@
     },
     {
       "path": "src/cli/lib/__tests__/ki-cleanup-t123.spec.ts",
-      "lines": 316,
+      "lines": 294,
       "title": "Clean-up after the runs of `kandown ki` (t123)",
       "summary": "Real git (worktrees, branches) and real board files."
+    },
+    {
+      "path": "src/cli/lib/__tests__/ki-cleanup-t159.spec.ts",
+      "lines": 325,
+      "title": "Done and archived tickets take no space, the VM does not fill up (t159)",
+      "summary": "Real git with a bare repo in place of GitHub (pull requests are its refs/pull/<n>/head) and real board files."
     },
     {
       "path": "src/cli/lib/__tests__/ki-limit-t121.spec.ts",
@@ -1466,7 +1472,7 @@
     },
     {
       "path": "src/cli/lib/ki/backup.ts",
-      "lines": 259,
+      "lines": 247,
       "title": "Tägliche Sicherung (building block 8 of `kandown ki`, t152)",
       "summary": "Once a day the script commits `tasks` and `.kandown` of the project to its main branch and uploads the commit (Q.1 A).",
       "functions": [
@@ -1479,15 +1485,19 @@
           "summary": null
         },
         {
+          "name": "userLastName: the name that must not get into a commit of the script (also t159)",
+          "summary": null
+        },
+        {
           "name": "realBackupDeps: git as its own process, name from macOS",
           "summary": null
         }
       ],
-      "exports": "BACKUP_MESSAGE, BackupDeps, DailyBackup, backupDue, shortenHome, realBackupDeps"
+      "exports": "BACKUP_MESSAGE, BackupDeps, DailyBackup, backupDue, shortenHome, userLastName, realBackupDeps"
     },
     {
       "path": "src/cli/lib/ki/board.ts",
-      "lines": 211,
+      "lines": 224,
       "title": "Board (building block 7 of `kandown ki`, t107): the only place of the script that writes into a ticket",
       "summary": "Reads the tickets and writes what the script itself is responsible for: the assignee (\"KI\"/\"Human\"/\"Money\"), the session row with its note (numbers from the Claude Code log, t102) and the column, only in the script's own cases (table in…",
       "exports": "RunKey, rowOfRun, Board, rewriteTicketText"
@@ -1501,17 +1511,34 @@
     },
     {
       "path": "src/cli/lib/ki/control.ts",
-      "lines": 483,
+      "lines": 513,
       "title": "Steuerung (building block 1 of `kandown ki`, t107): starts the runs and turns their ends into states",
       "summary": "The only block that knows the others (picture t107-bausteine.png).",
       "exports": "RunInfo, RunnerStatus, StepResult, KiRunner"
     },
     {
       "path": "src/cli/lib/ki/folders.ts",
-      "lines": 311,
+      "lines": 457,
       "title": "Arbeitsordner (building block 5 of `kandown ki`, t107)",
       "summary": "- In Progress: one git worktree per repo of the ticket (Q.2, Q.9 A, Q.16 A), branch = ticket id, rebased on the main branch before every run.",
-      "exports": "Folders"
+      "exports": "TicketAccess, Folders"
+    },
+    {
+      "path": "src/cli/lib/ki/github.ts",
+      "lines": 157,
+      "title": "GitHub access of the script `kandown ki` (t152, t159)",
+      "summary": "Two questions the clean-up asks before it deletes a ticket's code (folders.ts): is it in the main branch, and if not, is it on GitHub?",
+      "functions": [
+        {
+          "name": "spawnGit: git as its own process, does not block the script",
+          "summary": null
+        },
+        {
+          "name": "withToken: arguments and environment for a git command as the AI account",
+          "summary": null
+        }
+      ],
+      "exports": "GitResult, AsyncGit, MergeState, Github, spawnGit, withToken"
     },
     {
       "path": "src/cli/lib/ki/instance.ts",
@@ -1633,17 +1660,17 @@
     },
     {
       "path": "src/cli/lib/ki/types.ts",
-      "lines": 102,
+      "lines": 107,
       "title": "Shared types of the script `kandown ki` (t107)",
       "summary": "Used by every building block (t107 Q.27, picture t107-bausteine.png): 1 control.ts Steuerung: one pass after the other, the only block that knows the others 2 selection.ts Auswahl: which ticket next 3 checks.ts Prüfungen vor dem Start:…",
       "exports": "KiMode, PERMISSION_MODE, ASSIGNEE_KI, ASSIGNEE_HUMAN, ASSIGNEE_MONEY, SpawnedRun, KiDeps, KiTask, KiFolder, claudeProjectKey, hhmm"
     },
     {
       "path": "src/cli/lib/ki/vm.ts",
-      "lines": 529,
+      "lines": 565,
       "title": "Betriebsmittel VM (building block 4 of `kandown ki`, t107 Q.23 to Q.26, Q.32)",
       "summary": "The one VM the AI tests in.",
-      "exports": "McpServerEntry, VmLock, VmDeps, McpClient, VmResource, VmBroker, readServerEntry, vmFolder, vmJunk, VM_SHARE_ROOT, BOOTSTRAP_TOOL"
+      "exports": "McpServerEntry, VmLock, VmDeps, McpClient, VmResource, VmBroker, readServerEntry, vmFolder, vmJunk, buildFolders, MIN_FREE_GB, VM_SHARE_ROOT, BOOTSTRAP_TOOL"
     },
     {
       "path": "src/cli/lib/ki/workspace.ts",
