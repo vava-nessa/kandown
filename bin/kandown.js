@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.97";
+    KANDOWN_VERSION = "0.59.98";
   }
 });
 
@@ -9238,6 +9238,7 @@ function startRun(request, events, deps) {
         if (events.onUsagePause) pending.push(Promise.resolve(events.onUsagePause(currentSession, until)));
       }
     } else if (event.type === "assistant") {
+      if (event.message?.model !== "<synthetic>") events.onAnswer?.();
       if (pauseNoted) {
         pauseNoted = false;
         if (events.onUsageResume) pending.push(Promise.resolve(events.onUsageResume(currentSession)));
@@ -14438,13 +14439,14 @@ function endState(end, statusBefore, statusAfter, roleOf, now) {
   if (end.modeMismatch) return { kind: "error", note: modeMismatchNote(end.modeMismatch.expected, end.modeMismatch.actual) };
   if (end.limitStop) return { kind: "limit", note: NOTES.limit };
   if (end.vm?.kind === "crashed") return { kind: "vmCrashed", note: NOTES.vmCrashed };
-  const failed = end.resultError || end.code !== 0;
+  const sameColumn = statusAfter.toLowerCase() === statusBefore.toLowerCase();
+  if (end.limitHang && sameColumn) return { kind: "paused", note: pausedNote(end.limitHang), waitUntil: end.limitHang };
+  const failed = !end.limitHang && (end.resultError || end.code !== 0);
   if (failed && end.usageLimit) {
     const until = end.usageLimit.until;
     const waitUntil = until ?? new Date(now.getTime() + FALLBACK_PAUSE_MINUTES * 6e4);
     return { kind: "paused", note: pausedNote(until), waitUntil };
   }
-  const sameColumn = statusAfter.toLowerCase() === statusBefore.toLowerCase();
   if (end.vm?.kind === "busy" && sameColumn) return { kind: "vmBusy", note: vmBusyNote(end.vm.holder), holder: end.vm.holder };
   if (end.vm?.kind === "inUse" && sameColumn) return { kind: "vmInUse", note: NOTES.vmInUse };
   if (failed) return { kind: "aborted", note: NOTES.aborted };
@@ -18040,6 +18042,7 @@ var VmBroker = class {
 };
 
 // src/cli/lib/ki/control.ts
+var LIMIT_GRACE_MS = 2 * 6e4;
 var KiRunner = class {
   constructor(kandownDir, mode, settings, deps, vmDeps, backup) {
     this.kandownDir = kandownDir;
@@ -18079,6 +18082,8 @@ var KiRunner = class {
   waitingForVm = /* @__PURE__ */ new Set();
   /** Runs of a source wait until this time (state "paused", usage limit; t107 Q.30: per source). */
   pausedUntil = /* @__PURE__ */ new Map();
+  /** Tickets resumed after a usage limit that have not answered since (t168): no second try right away. */
+  limitTried = /* @__PURE__ */ new Set();
   /** Tickets that wait because they cross a run, with that run's ticket (t130); said once in the terminal. */
   crossing = /* @__PURE__ */ new Map();
   active = /* @__PURE__ */ new Map();
@@ -18102,6 +18107,41 @@ var KiRunner = class {
   /** Ends every run that is on (the sessions stay; state "abgebrochen", resumed later). */
   stopRuns() {
     for (const run2 of this.active.values()) run2.handle?.stop();
+  }
+  /** t168: ends runs that still wait although the time of the usage limit is over; their sessions are resumed. */
+  endHungRuns() {
+    const now = this.deps.now().getTime();
+    for (const { info: info2, limit, handle } of this.active.values()) {
+      if (!limit.wait || limit.hang || now < Math.max(limit.wait.until, limit.wait.since) + LIMIT_GRACE_MS) continue;
+      limit.hang = new Date(limit.wait.until);
+      this.deps.log(`${info2.ticket}: Nutzungslimit war bis ${hhmm(limit.hang)}, Claude Code wartet immer noch: Lauf wird beendet und die Session fortgesetzt`);
+      handle?.stop();
+    }
+  }
+  /** t168: until when the source is held by the usage limit, by an ended run or by one that is waiting now. Null: free. */
+  limitOf(source) {
+    const now = this.deps.now().getTime();
+    const waiting = [...this.active.values()].flatMap((a) => a.info.source === source && a.limit.wait ? [a.limit.wait.until] : []);
+    const ended = this.pausedUntil.get(source);
+    if (ended !== void 0 && now < ended) waiting.push(ended);
+    return waiting.length ? Math.max(...waiting) : null;
+  }
+  /**
+   * t168: a time that is already over allows one try at once. When that try gets no answer either, the reported
+   * time is worth nothing and the next one comes after FALLBACK_PAUSE_MINUTES, not in an endless loop of restarts.
+   */
+  planLimitWait(id, outcome) {
+    const now = this.deps.now().getTime();
+    if (!outcome.waitUntil) return;
+    if (outcome.waitUntil.getTime() > now) {
+      this.limitTried.delete(id);
+      return;
+    }
+    if (this.limitTried.has(id)) {
+      outcome.waitUntil = new Date(now + FALLBACK_PAUSE_MINUTES * 6e4);
+      outcome.note = pausedNote(outcome.waitUntil);
+    }
+    this.limitTried.add(id);
   }
   runningOf(source) {
     return [...this.active.values()].filter((a) => a.info.source === source).length;
@@ -18140,7 +18180,7 @@ var KiRunner = class {
     this.waitingForVm.delete(id);
     if (again === "afterRestart") this.skipped.add(id);
     if (again === "afterPoll") this.retryAfter.set(id, this.deps.now().getTime() + this.settings.pollSeconds * 1e3);
-    if (again === "afterWait" && outcome.waitUntil) this.pausedUntil.set(source, outcome.waitUntil.getTime());
+    if (again === "afterWait" && outcome.waitUntil) this.pausedUntil.set(source, Math.max(outcome.waitUntil.getTime(), this.pausedUntil.get(source) ?? 0));
     if (again === "afterVmFree") this.waitingForVm.add(id);
   }
   /** Block 4 between the passes: frees a VM left over, checks the owner's VM, shuts an unused VM down. */
@@ -18245,6 +18285,7 @@ var KiRunner = class {
     this.deps.log(`${task.id}: ${resume ? "setze Session fort" : "starte neue Session"} ${sessionId.slice(0, 8)}\u2026 in ${cwdLabel} (Modus ${this.mode}, ${model}, ${effort}, bisher ${usedBefore.toFixed(2)} \u20AC von ${(stopAt / 2).toFixed(2)} \u20AC)`);
     this.progress.start(task.id, prompt, this.deps.now());
     this.deps.log(`${task.id}: Protokoll mit Auftrag und Befehlen: ${this.progress.logPath(task.id)}`);
+    const limit = { wait: null };
     const started = startRun({
       ticket: task.id,
       prompt,
@@ -18265,10 +18306,16 @@ var KiRunner = class {
       effort
     }, {
       onUsagePause: (current, until) => {
+        if (limit.wait?.until !== until.getTime()) limit.wait = { until: until.getTime(), since: this.deps.now().getTime() };
+        if (until.getTime() > this.deps.now().getTime()) this.limitTried.delete(task.id);
         this.deps.log(`${task.id}: Nutzungslimit, Claude Code wartet bis ${hhmm(until)}`);
         return this.board.noteSession(task.id, { id: current, run: since }, pausedNote(until));
       },
       onUsageResume: (current) => this.board.noteSession(task.id, { id: current, run: since }, NOTES.running),
+      onAnswer: () => {
+        limit.wait = null;
+        this.limitTried.delete(task.id);
+      },
       onProgress: (line) => {
         this.progress.add(task.id, { ...line, at: this.deps.now().toISOString() });
         const entry2 = this.active.get(task.id);
@@ -18281,6 +18328,7 @@ var KiRunner = class {
       slot,
       merge,
       handle: started.handle,
+      limit,
       done: Promise.resolve(null)
     };
     this.active.set(task.id, entry);
@@ -18293,7 +18341,8 @@ var KiRunner = class {
         const vmEnd = this.vm?.endOfRun(task.id) ?? null;
         const after = this.board.readTask(task.id);
         const statusAfter = after?.status ?? task.status;
-        const outcome = endState({ ...end, vm: vmEnd }, task.status, statusAfter, (c2) => this.board.roleOf(c2), this.deps.now());
+        const outcome = endState({ ...end, vm: vmEnd, limitHang: limit.hang }, task.status, statusAfter, (c2) => this.board.roleOf(c2), this.deps.now());
+        if (outcome.kind === "paused") this.planLimitWait(task.id, outcome);
         if (merge && outcome.kind === "questions") outcome.note = NOTES.notMerged;
         if (merge && outcome.kind === "noMove" && after?.openForHuman && !readyInReview(after)) Object.assign(outcome, { kind: "review", note: NOTES.waitsForHuman });
         if (check2 && outcome.kind === "noMove") Object.assign(outcome, { kind: "checked", note: NOTES.checked });
@@ -18329,8 +18378,7 @@ var KiRunner = class {
   /** Fills one free place of a source: pick, check, start. */
   async startNext(source) {
     const now = this.deps.now().getTime();
-    const until = this.pausedUntil.get(source);
-    if (until !== void 0 && now < until) return { kind: "paused" };
+    if (this.limitOf(source) !== null) return { kind: "paused" };
     this.pausedUntil.delete(source);
     const live = await this.recoverAborted();
     if (live.size >= this.maxParallel) return { kind: "idle" };
@@ -18390,13 +18438,14 @@ var KiRunner = class {
       await this.backup?.tick();
       if (shouldStop()) break;
       await this.vmTick();
+      this.endHungRuns();
       let pausedTill = null;
       for (const [source, count] of Object.entries(this.sources)) {
         while (!shouldStop() && this.runningOf(source) < count) {
           const start2 = await this.startNext(source);
           if (start2.kind === "started" || start2.kind === "done") continue;
           if (start2.kind === "paused") {
-            const till = this.pausedUntil.get(source) ?? this.deps.now().getTime();
+            const till = this.limitOf(source) ?? this.deps.now().getTime();
             pausedTill = pausedTill === null ? till : Math.min(pausedTill, till);
           }
           break;
@@ -18409,7 +18458,7 @@ var KiRunner = class {
         if (loggedPause !== pausedTill) this.deps.log(`Nutzungslimit: warte bis ${hhmm(new Date(pausedTill))}`);
         loggedPause = pausedTill;
         this.emitStatus(`wartet: Nutzungslimit bis ${hhmm(new Date(pausedTill))}`);
-        wait = Math.min(wait, Math.max(1e3, pausedTill - now));
+        if (pausedTill > now) wait = Math.min(wait, Math.max(1e3, pausedTill - now));
       } else {
         this.emitStatus();
       }

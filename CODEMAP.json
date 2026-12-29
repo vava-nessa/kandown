@@ -533,6 +533,12 @@
       "summary": "Real board files, real git (worktrees in a temp folder); the Claude Code run is replaced by a function that moves the ticket, writes a session log and prints stream-json lines like the real program."
     },
     {
+      "path": "src/cli/lib/__tests__/ki-usage-limit-t168.spec.ts",
+      "lines": 280,
+      "title": "After the usage limit the script goes on by itself (t168)",
+      "summary": "Replays the evening of 29.12.2026 with a clock the test sets: the limit ends at 19:40, Claude Code still reports the same limit at 19:47 and does nothing."
+    },
+    {
       "path": "src/cli/lib/__tests__/ki-vm-t107.spec.ts",
       "lines": 537,
       "title": "Several runs at the same time (t107 Q.31) and the VM on demand (building block 4, Q.23 to Q.26, Q.32 A)",
@@ -1511,7 +1517,7 @@
     },
     {
       "path": "src/cli/lib/ki/control.ts",
-      "lines": 513,
+      "lines": 576,
       "title": "Steuerung (building block 1 of `kandown ki`, t107): starts the runs and turns their ends into states",
       "summary": "The only block that knows the others (picture t107-bausteine.png).",
       "exports": "RunInfo, RunnerStatus, StepResult, KiRunner"
@@ -1586,7 +1592,7 @@
     },
     {
       "path": "src/cli/lib/ki/run.ts",
-      "lines": 510,
+      "lines": 514,
       "title": "Lauf (building block 6 of `kandown ki`, t107): one run of Claude Code",
       "summary": "Starts or resumes the session of a ticket (`-p`, stream-json), with the board's MCP server pointed at this board and the permission mode of the script (Q.3).",
       "exports": "findClaudeBin, buildPrompt, parseLimitReset, isLimitText, writeMcpConfig, RunRegistry, PidFile, RunRequest, RunEvents, RunResult, startRun"
@@ -1628,7 +1634,7 @@
     },
     {
       "path": "src/cli/lib/ki/states.ts",
-      "lines": 150,
+      "lines": 157,
       "title": "Zustände: every state of a ticket in the script, in one table (t107 Q.27, picture t107-zustaende.png)",
       "summary": "Each end of a run (and each refusal before a start) is one state.",
       "exports": "NOTES, isBacklogCheckNote, pausedNote, vmBusyNote, VmEnd, OutcomeKind, Outcome, StateRule, STATES, endState, FALLBACK_PAUSE_MINUTES"
