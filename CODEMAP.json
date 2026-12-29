@@ -540,7 +540,7 @@
     },
     {
       "path": "src/cli/lib/__tests__/ki-vm-t107.spec.ts",
-      "lines": 537,
+      "lines": 591,
       "title": "Several runs at the same time (t107 Q.31) and the VM on demand (building block 4, Q.23 to Q.26, Q.32 A)",
       "summary": "Real board files and real git; Claude Code, tart and the VM's MCP server are stand-ins."
     },
@@ -1517,7 +1517,7 @@
     },
     {
       "path": "src/cli/lib/ki/control.ts",
-      "lines": 576,
+      "lines": 578,
       "title": "Steuerung (building block 1 of `kandown ki`, t107): starts the runs and turns their ends into states",
       "summary": "The only block that knows the others (picture t107-bausteine.png).",
       "exports": "RunInfo, RunnerStatus, StepResult, KiRunner"
@@ -1634,10 +1634,10 @@
     },
     {
       "path": "src/cli/lib/ki/states.ts",
-      "lines": 157,
+      "lines": 166,
       "title": "Zustände: every state of a ticket in the script, in one table (t107 Q.27, picture t107-zustaende.png)",
       "summary": "Each end of a run (and each refusal before a start) is one state.",
-      "exports": "NOTES, isBacklogCheckNote, pausedNote, vmBusyNote, VmEnd, OutcomeKind, Outcome, StateRule, STATES, endState, FALLBACK_PAUSE_MINUTES"
+      "exports": "NOTES, isBacklogCheckNote, isVmWaitNote, pausedNote, vmBusyNote, VmEnd, OutcomeKind, Outcome, StateRule, STATES, endState, FALLBACK_PAUSE_MINUTES"
     },
     {
       "path": "src/cli/lib/ki/test-board.ts",
@@ -1673,7 +1673,7 @@
     },
     {
       "path": "src/cli/lib/ki/vm.ts",
-      "lines": 565,
+      "lines": 574,
       "title": "Betriebsmittel VM (building block 4 of `kandown ki`, t107 Q.23 to Q.26, Q.32)",
       "summary": "The one VM the AI tests in.",
       "exports": "McpServerEntry, VmLock, VmDeps, McpClient, VmResource, VmBroker, readServerEntry, vmFolder, vmJunk, buildFolders, MIN_FREE_GB, VM_SHARE_ROOT, BOOTSTRAP_TOOL"

@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.98";
+    KANDOWN_VERSION = "0.59.99";
   }
 });
 
@@ -14414,6 +14414,9 @@ function modeMismatchNote(expected, actual) {
 function vmBusyNote(holder) {
   return `${SESSION_PAUSED_PREFIX}: VM belegt (${holder})`;
 }
+function isVmWaitNote(note) {
+  return note === NOTES.vmInUse || (note ?? "").startsWith(`${SESSION_PAUSED_PREFIX}: VM belegt`);
+}
 var FALLBACK_PAUSE_MINUTES = 30;
 function pausedNote(until) {
   return until ? `${SESSION_PAUSED_PREFIX}: Nutzungslimit bis ${hhmm(until)}` : `${SESSION_PAUSED_PREFIX}: Nutzungslimit`;
@@ -14433,7 +14436,7 @@ var STATES = {
   aborted: { assignee: null, toReady: "never", again: "afterPoll", colour: "yellow" },
   vmBusy: { assignee: null, toReady: "never", again: "afterVmFree", colour: "yellow" },
   vmCrashed: { assignee: null, toReady: "never", again: "afterPoll", colour: "yellow" },
-  vmInUse: { assignee: null, toReady: "never", again: "afterPoll", colour: "yellow" }
+  vmInUse: { assignee: null, toReady: "never", again: "afterVmFree", colour: "yellow" }
 };
 function endState(end, statusBefore, statusAfter, roleOf, now) {
   if (end.modeMismatch) return { kind: "error", note: modeMismatchNote(end.modeMismatch.expected, end.modeMismatch.actual) };
@@ -17688,6 +17691,10 @@ var VmFiles = class {
   startedByScript() {
     return existsSync36(this.startedByScriptPath);
   }
+  /** t107 Q.39: the VM is on, but neither the script started it nor does a session have it. */
+  usedByOthers(deps) {
+    return !this.lock() && !this.startedByScript() && deps.isVmRunning(this.vm.name);
+  }
 };
 var VmResource = class {
   constructor(vm, stateDir, projectRoot, deps) {
@@ -17713,10 +17720,14 @@ var VmResource = class {
   owner() {
     return this.files.lock();
   }
-  /** Q.25 D: a ticket paused with "VM belegt" waits while the VM belongs to another ticket. */
+  /**
+   * Q.25 D: a ticket paused with "VM belegt" waits while the VM belongs to another ticket;
+   * t171 Q.1 A: also while a VM the script did not start is on ("VM in Benutzung").
+   */
   busyFor(ticket) {
     const lock = this.owner();
-    return !!lock && !(lock.ticket === ticket && lock.project === this.project);
+    if (lock) return !(lock.ticket === ticket && lock.project === this.project);
+    return this.files.usedByOthers(this.deps);
   }
   /** The go-between as the run's VM server (same name, so the AI sees the same tools). */
   brokerEntry(input) {
@@ -18011,7 +18022,7 @@ var VmBroker = class {
     }
   }
   async call(params) {
-    if (this.deps.isVmRunning(this.vm.name) && !this.files.startedByScript() && !this.files.lock()) {
+    if (this.files.usedByOthers(this.deps)) {
       this.report({ kind: "inUse" });
       return textResult("VM in Benutzung (von Hand oder einem anderen Skript gestartet). Beende diesen Lauf jetzt, ohne das Ticket zu verschieben; das Skript setzt ihn fort, sobald die VM wieder frei ist.");
     }
@@ -18078,7 +18089,7 @@ var KiRunner = class {
   skipped = /* @__PURE__ */ new Set();
   /** Tickets to take again only after this time (states "aborted", "vmCrashed"). */
   retryAfter = /* @__PURE__ */ new Map();
-  /** Tickets paused with "VM belegt": taken again once the VM is free (Q.25 D). */
+  /** Tickets this script paused because the VM was taken; the VM is not shut down while they wait (t123 Q.3). */
   waitingForVm = /* @__PURE__ */ new Set();
   /** Runs of a source wait until this time (state "paused", usage limit; t107 Q.30: per source). */
   pausedUntil = /* @__PURE__ */ new Map();
@@ -18391,8 +18402,9 @@ var KiRunner = class {
     const config = this.board.config();
     const since = this.settings.backlogSince ?? DEFAULT_BACKLOG_SINCE;
     const notForCheck = new Set(tasks.filter((t) => this.board.roleOf(t.status) === "backlog" && !readyForBacklogCheck(t, since, now)).map((t) => t.id));
+    const forVm = new Set(tasks.filter((t) => isVmWaitNote(parseSessions(t.sessions).pop()?.note)).map((t) => t.id));
     const crossed = /* @__PURE__ */ new Map();
-    const next = () => pickNext(tasks, config, (id) => live.has(id) || crossed.has(id) || merging && inReview.has(id) || blocked.has(id) || notForCheck.has(id) || this.skipped.has(id) || (this.retryAfter.get(id) ?? 0) > now || this.waitingForVm.has(id) && !!this.vm?.busyFor(id));
+    const next = () => pickNext(tasks, config, (id) => live.has(id) || crossed.has(id) || merging && inReview.has(id) || blocked.has(id) || notForCheck.has(id) || this.skipped.has(id) || (this.retryAfter.get(id) ?? 0) > now || forVm.has(id) && !!this.vm?.busyFor(id));
     let pick = next();
     while (pick.task) {
       const other = crossingRun(pick.task.id, live, tasks, config);
