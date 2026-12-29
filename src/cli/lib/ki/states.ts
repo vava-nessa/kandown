@@ -9,13 +9,14 @@
  * Decisions: Q.5 A and Q.22 (€ limit, t121 → Todo; t125 Q.1 A: Money), Q.21 (ended in In
  * Progress without moving → Todo), Q.29 A (limit stays as it is), usage
  * limit → all runs of the source wait until the time (Q.30), crash → resumed
- * after one poll, VM busy → paused until the VM is free (Q.25 D, Q.32 A), VM
+ * after one poll, VM busy or in use → paused until the VM is free, without a
+ * run in between (Q.25 D, Q.32 A, t171), VM
  * not answering → run stopped, resumed after one poll (Q.24 D).
  *
  * A run that still hangs after the reported time is ended by the script and
  * counts as "paused" too (t168), so the same session goes on.
  *
- * @exports NOTES, isBacklogCheckNote, pausedNote, vmBusyNote, VmEnd, OutcomeKind, Outcome, StateRule, STATES, endState, FALLBACK_PAUSE_MINUTES
+ * @exports NOTES, isBacklogCheckNote, isVmWaitNote, pausedNote, vmBusyNote, VmEnd, OutcomeKind, Outcome, StateRule, STATES, endState, FALLBACK_PAUSE_MINUTES
  */
 
 import { LIMIT_NOTE } from '../../../lib/ki-limit.js';
@@ -52,6 +53,14 @@ export function modeMismatchNote(expected: string, actual: string): string {
 /** t107 Q.25 D, Q.32 A: the VM belongs to the session of another ticket. */
 export function vmBusyNote(holder: string): string {
   return `${SESSION_PAUSED_PREFIX}: VM belegt (${holder})`;
+}
+
+/**
+ * t171: the last run of the ticket ended because the VM was taken. The note in the
+ * ticket is the proof, so it also holds after a restart of the script.
+ */
+export function isVmWaitNote(note: string | undefined): boolean {
+  return note === NOTES.vmInUse || (note ?? '').startsWith(`${SESSION_PAUSED_PREFIX}: VM belegt`);
 }
 
 /** Wait when Claude Code reports the usage limit without a time. */
@@ -99,7 +108,7 @@ export const STATES: Record<OutcomeKind, StateRule> = {
   aborted: { assignee: null, toReady: 'never', again: 'afterPoll', colour: 'yellow' },
   vmBusy: { assignee: null, toReady: 'never', again: 'afterVmFree', colour: 'yellow' },
   vmCrashed: { assignee: null, toReady: 'never', again: 'afterPoll', colour: 'yellow' },
-  vmInUse: { assignee: null, toReady: 'never', again: 'afterPoll', colour: 'yellow' },
+  vmInUse: { assignee: null, toReady: 'never', again: 'afterVmFree', colour: 'yellow' },
 };
 
 /** What the VM block knows about the end of a run (t107 Q.24 D, Q.32 A, Q.39). */
@@ -145,7 +154,7 @@ export function endState(
   }
   // 📖 The AI was told to end the run when the VM is busy; if it moved the ticket anyway, its move counts.
   if (end.vm?.kind === 'busy' && sameColumn) return { kind: 'vmBusy', note: vmBusyNote(end.vm.holder), holder: end.vm.holder };
-  // 📖 t107 Q.39: VM is up but not started by this script → treat as externally used, pause and retry later.
+  // 📖 t107 Q.39: VM is up but not started by this script → treat as externally used, pause until it is off (t171 Q.1 A).
   if (end.vm?.kind === 'inUse' && sameColumn) return { kind: 'vmInUse', note: NOTES.vmInUse };
   if (failed) return { kind: 'aborted', note: NOTES.aborted };
   if (sameColumn) return { kind: 'noMove', note: NOTES.noMove };

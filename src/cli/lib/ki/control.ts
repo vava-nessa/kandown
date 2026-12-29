@@ -39,7 +39,7 @@ import { readSessionRecord } from './session-log.js';
 import { buildPrompt, RunRegistry, startRun, writeMcpConfig } from './run.js';
 import { crossingRun, isMoney, pickNext, readyForBacklogCheck, readyInReview } from './selection.js';
 import { DEFAULT_BACKLOG_SINCE, type KiSettings } from './settings.js';
-import { endState, FALLBACK_PAUSE_MINUTES, isBacklogCheckNote, NOTES, pausedNote, STATES, type Outcome, type OutcomeKind } from './states.js';
+import { endState, FALLBACK_PAUSE_MINUTES, isBacklogCheckNote, isVmWaitNote, NOTES, pausedNote, STATES, type Outcome, type OutcomeKind } from './states.js';
 import { claudeProjectKey, hhmm, type KiDeps, type KiFolder, type KiMode, type KiTask, type SpawnedRun } from './types.js';
 import { VmResource, type VmDeps } from './vm.js';
 
@@ -108,7 +108,7 @@ export class KiRunner {
   private readonly skipped = new Set<string>();
   /** Tickets to take again only after this time (states "aborted", "vmCrashed"). */
   private readonly retryAfter = new Map<string, number>();
-  /** Tickets paused with "VM belegt": taken again once the VM is free (Q.25 D). */
+  /** Tickets this script paused because the VM was taken; the VM is not shut down while they wait (t123 Q.3). */
   private readonly waitingForVm = new Set<string>();
   /** Runs of a source wait until this time (state "paused", usage limit; t107 Q.30: per source). */
   private readonly pausedUntil = new Map<string, number>();
@@ -481,6 +481,8 @@ export class KiRunner {
     const since = this.settings.backlogSince ?? DEFAULT_BACKLOG_SINCE;
     const notForCheck = new Set(tasks.filter(t => this.board.roleOf(t.status) === 'backlog'
       && !readyForBacklogCheck(t, since, now)).map(t => t.id));
+    // 📖 t171: the note in the ticket decides, no run only to find out again that the VM is taken.
+    const forVm = new Set(tasks.filter(t => isVmWaitNote(parseSessions(t.sessions).pop()?.note)).map(t => t.id));
     /** Tickets left out in this pass because they cross a run (t130), with that run's ticket. */
     const crossed = new Map<string, string>();
     const next = () => pickNext(tasks, config, id =>
@@ -491,7 +493,7 @@ export class KiRunner {
       || notForCheck.has(id)
       || this.skipped.has(id)
       || (this.retryAfter.get(id) ?? 0) > now
-      || (this.waitingForVm.has(id) && !!this.vm?.busyFor(id)));
+      || (forVm.has(id) && !!this.vm?.busyFor(id)));
     // 📖 t130: the highest ticket that crosses no run; the ones above it wait until that run has ended.
     let pick = next();
     while (pick.task) {
