@@ -412,12 +412,13 @@ export function extractSubtasks(body: string): { subtasks: Subtask[]; bodyWithou
         : `${subtask.answer}\n${nextLine}`;
       continue;
     }
-    // 📖 t149: chosen option, assignee and comments of an item.
+    // 📖 t149: chosen option, assignee and comments of an item; t162: time a question was asked.
     const ownItem = (inSubtaskSection || inQuestionSection) ? subtasks[subtasks.length - 1] : undefined;
-    const fieldMatch = ownItem && line.match(/^\s*\[(CHOICE|ASSIGNEE)\]\s*(\S+)\s*$/);
+    const fieldMatch = ownItem && line.match(/^\s*\[(CHOICE|ASSIGNEE|ASKED)\]\s*(\S+)\s*$/);
     if (fieldMatch) {
       const value = fieldMatch[2]!;
       if (fieldMatch[1] === 'CHOICE') ownItem.choice = value;
+      else if (fieldMatch[1] === 'ASKED') ownItem.asked = value;
       else if (value === 'human' || value === 'ki') ownItem.assignee = value;
       continue;
     }
@@ -480,7 +481,7 @@ export function injectSubtasks(body: string, subtasks: Subtask[]): string {
       .map(line => `  [${marker}] ${line}`);
   };
   const isQuestion = (item: Subtask) => typeof item.question === 'number';
-  const fieldLine = (marker: 'CHOICE' | 'ASSIGNEE', value: string | undefined) => (value ? [`  [${marker}] ${value}`] : []);
+  const fieldLine = (marker: 'CHOICE' | 'ASSIGNEE' | 'ASKED', value: string | undefined) => (value ? [`  [${marker}] ${value}`] : []);
   const comments = (item: Subtask) => (item.comments ?? []).flatMap(commentLines).map(line => `  ${line}`);
   const subtaskLines = safeSubtasks.filter(item => !isQuestion(item)).flatMap(subtask => [
     `- [${subtask.done ? 'x' : ' '}] ${(subtask.text ?? '').replace(/\r?\n/g, ' ')}`,
@@ -493,6 +494,7 @@ export function injectSubtasks(body: string, subtasks: Subtask[]): string {
   const questions = safeSubtasks.filter(isQuestion);
   const questionLines = questions.flatMap(question => [
     `- [${question.done ? 'x' : ' '}] Q.${questionLabel(question)}: ${(question.text ?? '').replace(/\r?\n/g, ' ')}`,
+    ...fieldLine('ASKED', question.asked),
     ...fieldLine('ASSIGNEE', question.assignee),
     ...detailLines('DESC', question.description),
     ...fieldLine('CHOICE', question.choice),
@@ -549,7 +551,7 @@ function injectSection(safeBody: string, heading: RegExp, title: string, itemLin
     .slice(subtaskHeaderIdx + 1, sectionEndIdx)
     .filter(line => (
       !/^\s*-\s+\[([ xX])\]\s*/.test(line) &&
-      !/^\s*\[(DESC|REPORT|ANSWER|CHOICE|ASSIGNEE|COMMENT(?: [^\]]*)?)\]\s?/i.test(line) &&
+      !/^\s*\[(DESC|REPORT|ANSWER|CHOICE|ASSIGNEE|ASKED|COMMENT(?: [^\]]*)?)\]\s?/i.test(line) &&
       !/^\s+(description|report):\s*/i.test(line)
     ));
   while (preservedSectionLines[0]?.trim() === '') preservedSectionLines.shift();

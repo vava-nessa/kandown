@@ -241,7 +241,7 @@ export function handleJsonRpc(kandownDir: string, req: JsonRpcRequest): void | P
           },
           {
             name: 'get_task',
-            description: 'Get details and full content of a specific task by ID. questions: done = answered, answer = chosen option or own text (done false with an answer: text without a chosen option, not final). comments: on the task; each subtask has its own comments and assignee.',
+            description: 'Get details and full content of a specific task by ID. questions: done = answered, answer = chosen option or own text (done false with an answer: text without a chosen option, not final), asked = when it was asked (missing on older questions). comments: on the task; each subtask has its own comments and assignee.',
             inputSchema: {
               type: 'object',
               properties: {
@@ -460,6 +460,7 @@ export function handleJsonRpc(kandownDir: string, req: JsonRpcRequest): void | P
           number: item.followUp ? questionLabel(item) : item.question,
           done: item.done,
           text: item.text,
+          ...(item.asked ? { asked: item.asked } : {}),
           ...(item.assignee ? { assignee: item.assignee } : {}),
           ...(item.description ? { description: item.description } : {}),
           ...(answer ? { answer } : {}),

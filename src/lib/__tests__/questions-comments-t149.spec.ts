@@ -195,7 +195,7 @@ describe('question card', () => {
     type($('[data-new-question]'), 'Neue Frage?');
     expect(current).toHaveLength(1);
     act(() => { $('[data-new-question]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); });
-    expect(current[1]).toEqual({ done: false, text: 'Neue Frage?', question: 2 });
+    expect(current[1]).toEqual({ done: false, text: 'Neue Frage?', question: 2, asked: expect.any(String) });
     expect($('[data-new-question]')).toBeNull();
     expect(host.querySelectorAll('[data-question] textarea')).toHaveLength(0);
   });

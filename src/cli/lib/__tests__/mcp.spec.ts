@@ -427,7 +427,9 @@ describe('MCP questions (t101)', () => {
     const answer = await callTool('add_question', { id: 't1', text: 'Wo steht der Abschnitt?', description: 'Erklärung', options: ['Oben', 'Unten', 'Daneben'], attachments: ['bild.png'] });
     expect(answer.result?.content[0].text).toBe('Added Q.1 to t1');
     const text = body();
-    expect(text).toContain('## Questions\n\n- [ ] Q.1: Wo steht der Abschnitt?\n  [ASSIGNEE] human\n  [DESC] Erklärung\n  [DESC] A: Oben\n  [DESC] B: Unten\n  [DESC] C: Daneben\n  [DESC] Attachment: bild.png');
+    // 📖 t162: with the time it was asked.
+    expect(text).toMatch(/Q\.1: .*\n  \[ASKED\] \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\n/);
+    expect(text.replace(/\n  \[ASKED\] .*/, '')).toContain('## Questions\n\n- [ ] Q.1: Wo steht der Abschnitt?\n  [ASSIGNEE] human\n  [DESC] Erklärung\n  [DESC] A: Oben\n  [DESC] B: Unten\n  [DESC] C: Daneben\n  [DESC] Attachment: bild.png');
     expect(text.indexOf('## Questions')).toBeLessThan(text.indexOf('## Subtasks'));
     expect((await callTool('add_question', { id: 't1', text: 'Zweite' })).result?.content[0].text).toBe('Added Q.2 to t1');
   });
@@ -483,7 +485,7 @@ describe('MCP questions (t101)', () => {
     await callTool('add_subtask', { id: 't1', text: 'DOD eins' });
     const shown = JSON.parse((await callTool('get_task', { id: 't1' })).result?.content[0].text);
     expect(shown.subtasks).toEqual([{ index: 1, done: false, text: 'DOD eins' }]);
-    expect(shown.questions).toEqual([{ number: 1, done: false, text: 'Frage', assignee: 'human' }]);
+    expect(shown.questions).toEqual([{ number: 1, done: false, text: 'Frage', asked: expect.any(String), assignee: 'human' }]);
     await callTool('check_subtask', { id: 't1', index: 1 });
     expect(body()).toContain('- [x] DOD eins');
     expect(body()).toContain('- [ ] Q.1: Frage');

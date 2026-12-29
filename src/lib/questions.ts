@@ -15,12 +15,13 @@
  *  → choose: sets or clears the choice
  *  → answerText: the answer in words, for the KI
  *  → withQuestionAttachment: names a further file in the question
- *  → insertQuestion: adds a question, a follow-up right below its question
+ *  → insertQuestion: adds a question with the current time (t162), a follow-up right below its question
  *
  * @exports OTHER, QuestionParts, parseQuestion, questionLabel, chosenOption, choose, answerText, withQuestionAttachment, insertQuestion
  * @see src/components/QuestionCard.tsx
  */
 
+import { timestamp } from './comments';
 import type { Subtask } from './types';
 
 export const OTHER = 'other';
@@ -87,15 +88,15 @@ export function withQuestionAttachment(item: Subtask, name: string): Subtask {
 }
 
 /** 📖 `parent`: number of the question this one follows up on; it becomes Q.2.1, Q.2.2 ... below Q.2. */
-export function insertQuestion(items: Subtask[], question: Omit<Subtask, 'question' | 'followUp'>, parent?: number): { items: Subtask[]; added: Subtask } {
+export function insertQuestion(items: Subtask[], question: Omit<Subtask, 'question' | 'followUp' | 'asked'>, parent?: number): { items: Subtask[]; added: Subtask } {
   const numbers = items.map(item => item.question).filter((n): n is number => typeof n === 'number');
   if (parent === undefined) {
-    const added = { ...question, question: Math.max(0, ...numbers) + 1 };
+    const added = { ...question, question: Math.max(0, ...numbers) + 1, asked: timestamp() };
     return { items: [...items, added], added };
   }
   const family = items.map((item, index) => (item.question === parent ? index : -1)).filter(index => index >= 0);
   const followUp = Math.max(0, ...family.map(index => items[index]!.followUp ?? 0)) + 1;
   const at = family[family.length - 1]! + 1;
-  const added = { ...question, question: parent, followUp };
+  const added = { ...question, question: parent, followUp, asked: timestamp() };
   return { items: [...items.slice(0, at), added, ...items.slice(at)], added };
 }
