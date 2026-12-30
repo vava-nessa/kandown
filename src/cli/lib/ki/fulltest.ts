@@ -14,7 +14,8 @@
  * The test script in the repo is called in the VM as `<script> <code folder> <result file> [test …]`, with
  * the code of exactly the tested commit and without git. It writes one line per test, `ok<TAB>name` or
  * `rot<TAB>name<TAB>message`, and ends with 0 when it got through, also with red tests. With names it runs
- * only these. Everything it creates belongs next to the code folder.
+ * only these; the name of a step that failed as a whole (the build) brings all tests behind it. Everything
+ * it creates belongs next to the code folder.
  *
  * @functions
  *  → parseResults: the lines of the result file
@@ -235,13 +236,17 @@ export class FullTests {
     } finally {
       rmSync(archive, { force: true });
     }
-    const first = await this.runOnce(vm, []);
-    if (!first.length) throw new Error('das Testskript hat kein Ergebnis geliefert');
-    const red = first.filter(r => !r.ok);
-    if (!red.length) return first;
-    this.deps.log(`Volle Tests: ${red.length} rot, werden einmal einzeln wiederholt: ${red.map(r => r.name).join(', ')}`);
-    const again = new Map((await this.runOnce(vm, red.map(r => r.name))).map(r => [r.name, r]));
-    return first.map(r => r.ok ? r : again.get(r.name) ?? r);
+    const results = new Map((await this.runOnce(vm, [])).map(r => [r.name, r]));
+    if (!results.size) throw new Error('das Testskript hat kein Ergebnis geliefert');
+    // 📖 A repeat can bring tests that did not get their turn before (the build failed first): they count too.
+    const repeated = new Set<string>();
+    for (;;) {
+      const red = [...results.values()].filter(r => !r.ok && !repeated.has(r.name)).map(r => r.name);
+      if (!red.length) return [...results.values()];
+      this.deps.log(`Volle Tests: ${red.length} rot, werden einmal einzeln wiederholt: ${red.join(', ')}`);
+      for (const name of red) repeated.add(name);
+      for (const r of await this.runOnce(vm, red)) results.set(r.name, r);
+    }
   }
 
   /** Starts the test script in the background and asks for its end; one long call would lose the connection. */

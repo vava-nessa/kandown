@@ -71,7 +71,9 @@ function vmDeps(): VmDeps {
             const names = [...command.split('ergebnis.txt"').pop()!.matchAll(/'([^']+)'/g)].map(m => m[1]);
             calls.push(names);
             const bad = red.length > 1 ? red.shift()! : red[0];
-            result = (names.length ? names : ALL).map(n => bad.includes(n) ? `rot\t${n}\tSoll 3, ist 4` : `ok\t${n}`).join('\n');
+            // Like the real script: without a build no tests; "Bauen" alone brings them all.
+            const run = bad.includes('Bauen') ? ['Kern/a', 'Bauen'] : names.includes('Bauen') ? ['Bauen', ...ALL.slice(1)] : names.length ? names : ALL;
+            result = run.map(n => bad.includes(n) ? `rot\t${n}\tSoll 3, ist 4` : `ok\t${n}`).join('\n');
           } else if (command.includes('fertig')) stdout = hangs ? '' : `${exitCode}\n`;
           else if (command.includes('ergebnis.txt')) stdout = result;
           else if (command.includes('lauf.log')) stdout = 'kein Xcode\n';
@@ -226,6 +228,19 @@ describe('red tests', () => {
     expect(calls).toEqual([[], ['UI/testBlende']]);
     expect(tickets()).toEqual([]);
     expect(log.at(-1)).toContain('Volle Tests grün');
+  });
+
+  it('the build fails once: the tests behind it still count, and their red ones are repeated too', async () => {
+    red = [['Bauen'], ['UI/testBlende'], []];
+    await pass(day(28));
+    expect(calls).toEqual([[], ['Bauen'], ['UI/testBlende']]);
+    expect(log.at(-1)).toContain('Volle Tests grün: 4 Tests');
+
+    commit('app.txt', 'zwei\n', 't5: neu');
+    red = [['Bauen'], ['UI/testBlende'], ['UI/testBlende']];
+    await pass(day(29));
+    expect(tickets()).toHaveLength(1);
+    expect(ticket()).toContain('Test rot: UI/testBlende');
   });
 
   it('red twice: one ticket in In Progress with message and suspects', async () => {
