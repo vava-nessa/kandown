@@ -205,6 +205,7 @@ ${c.bold}COMMANDS:${c.reset}
   agents              List detected AI agents + catalog (.kandown/agents.json)
   ki --modus <m>      Script of t107: Claude works the tickets of the checked columns (m: vorsichtig|auto|alles)
                       only one per project; --ersetzen ends the running one first
+                      restarts itself when a newer version is installed (runs end first)
                       settings (runs at once per source, VM): .kandown/ki.json
   extension           Manage extensions (list/enable/disable/install/create)
   plugin              Author plugins (create/build/check/dev/brief/publish)

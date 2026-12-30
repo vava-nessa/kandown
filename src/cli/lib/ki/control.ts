@@ -19,6 +19,7 @@
  * Usage limit (t168): while a run waits for it, its source starts nothing else.
  * A run that still hangs after the reported time is ended and its session
  * resumed; without an answer in between the next try comes only after a longer wait.
+ * A newer version of the script on this Mac (t173): no new ticket, the runs that are on end, then `run` returns it.
  * Between the passes the VM block checks the VM (4). What follows a state
  * (wait, retry, skip, wait for the VM) comes from the table in states.ts.
  *
@@ -41,6 +42,7 @@ import { crossingRun, isMoney, pickNext, readyForBacklogCheck, readyInReview } f
 import { DEFAULT_BACKLOG_SINCE, type KiSettings } from './settings.js';
 import { endState, FALLBACK_PAUSE_MINUTES, isBacklogCheckNote, isVmWaitNote, NOTES, pausedNote, STATES, type Outcome, type OutcomeKind } from './states.js';
 import { claudeProjectKey, hhmm, type KiDeps, type KiFolder, type KiMode, type KiTask, type SpawnedRun } from './types.js';
+import type { Upgrade } from './upgrade.js';
 import { VmResource, type VmDeps } from './vm.js';
 
 /** One run that is on right now. */
@@ -117,6 +119,8 @@ export class KiRunner {
   /** Tickets that wait because they cross a run, with that run's ticket (t130); said once in the terminal. */
   private readonly crossing = new Map<string, string>();
   private readonly active = new Map<string, ActiveRun>();
+  /** Runs including what follows their end (the VM is tidied up); longer than `active` (t173). */
+  private readonly unfinished = new Set<Promise<unknown>>();
   onStatus: (status: RunnerStatus) => void = () => {};
 
   constructor(
@@ -126,6 +130,7 @@ export class KiRunner {
     readonly deps: KiDeps,
     vmDeps?: VmDeps,
     readonly backup?: DailyBackup,
+    readonly upgrade?: Pick<Upgrade, 'pending'>,
   ) {
     this.projectRoot = resolve(kandownDir, '..');
     this.board = new Board(kandownDir, settings.claudeProjectsDir, deps);
@@ -455,6 +460,8 @@ export class KiRunner {
         if (hadVm && ended && STATES[ended.kind].colour === 'green') await this.closeVm();
       }
     })();
+    const settled: Promise<unknown> = entry.done.catch(() => undefined).then(() => this.unfinished.delete(settled));
+    this.unfinished.add(settled);
     this.emitStatus();
     return { kind: 'started', ticket: task.id, done: entry.done };
   }
@@ -537,16 +544,33 @@ export class KiRunner {
     this.onStatus(runs.length ? { activity: 'läuft', runs } : { activity: waiting ?? 'wartet: nichts zu tun' });
   }
 
-  /** Fills the free places of every source until stopped; on stop the runs on are awaited. */
-  async run(shouldStop: () => boolean = () => false): Promise<void> {
+  /**
+   * Fills the free places of every source until stopped; on stop the runs on are awaited.
+   * Returns the newer version to go on with (t173), or null when it was stopped.
+   */
+  async run(shouldStop: () => boolean = () => false): Promise<string | null> {
     let loggedPause: number | null = null;
+    let announced: string | null = null;
     while (!shouldStop()) {
       await this.backup?.tick();
       if (shouldStop()) break;
       await this.vmTick();
       this.endHungRuns();
+      let newer = this.upgrade?.pending() ?? null;
+      // 📖 The end of the usage limit is only known to this process: the new one would try a ticket at once.
+      const limited = Object.keys(this.sources).some(source => (this.pausedUntil.get(source) ?? 0) > this.deps.now().getTime());
+      if (newer && this.unfinished.size === 0 && !limited) {
+        newer = this.upgrade?.pending(true) ?? null;
+        if (newer) return newer;
+      }
+      if (newer && this.active.size > 0 && announced !== newer) {
+        announced = newer;
+        this.deps.log(`Neue Version ${newer} liegt bereit: kein neues Ticket mehr, Neustart nach ${[...this.active.keys()].join(' und ')}`);
+      }
       let pausedTill: number | null = null;
       for (const [source, count] of Object.entries(this.sources)) {
+        // 📖 A source held by the usage limit goes on below: nothing starts there, only the time to wait is read.
+        if (newer && this.limitOf(source) === null) continue;
         while (!shouldStop() && this.runningOf(source) < count) {
           const start = await this.startNext(source);
           if (start.kind === 'started' || start.kind === 'done') continue;
@@ -573,5 +597,6 @@ export class KiRunner {
       await Promise.race([...[...this.active.values()].map(a => a.done.catch(e => this.deps.log(`${a.info.ticket}: Fehler am Ende des Laufs: ${(e as Error).message}`))), this.deps.sleep(wait)]);
     }
     await Promise.all([...this.active.values()].map(a => a.done.catch(() => undefined)));
+    return null;
   }
 }

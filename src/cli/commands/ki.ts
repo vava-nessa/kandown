@@ -5,7 +5,8 @@
  * start, so no mode is ever on unnoticed (t107 Q.3). Only one script per
  * project (t107 Q.30): a second start shows what the running one does and
  * stops; `--ersetzen` ends the running one first. Settings: .kandown/ki.json
- * (src/cli/lib/ki/settings.ts). Building blocks: src/cli/lib/ki/types.ts.
+ * (src/cli/lib/ki/settings.ts). A newer version on this Mac: the script restarts
+ * itself in the same terminal once its runs have ended (t173, upgrade.ts). Building blocks: src/cli/lib/ki/types.ts.
  * `kandown ki vermittler --ticket t1 --session <id> --path .kandown` is the
  * VM's go-between of one run (t107 Q.32 A); the script writes it into the
  * run's MCP config, nobody starts it by hand.
@@ -29,6 +30,8 @@ import { describeInstance, Instance, type InstanceDeps } from '../lib/ki/instanc
 import { findClaudeBin } from '../lib/ki/run';
 import { loadKiSettings } from '../lib/ki/settings';
 import { PERMISSION_MODE, type KiDeps, type KiMode } from '../lib/ki/types';
+import { getCurrentVersion } from '../lib/updater';
+import { realUpgradeDeps, replaceProcess, Upgrade } from '../lib/ki/upgrade';
 import { readServerEntry, VmBroker, type McpClient, type McpServerEntry, type VmDeps } from '../lib/ki/vm';
 
 /** 📖 t107 Q.37 C: how often the status line in the terminal is renewed. */
@@ -284,7 +287,7 @@ export async function cmdKi(rawArgs: string[]): Promise<void> {
   info(settings.backup
     ? `Tägliche Sicherung der Tickets: ${String(settings.backup.hour).padStart(2, '0')}:${String(settings.backup.minute).padStart(2, '0')} Uhr oder beim nächsten Start danach.`
     : 'Tägliche Sicherung der Tickets: aus („sicherung“ mit name, email und tokenDatei fehlt in ki.json).');
-  const runner = new KiRunner(kandownDir, mode as KiMode, settings, kiDeps, vmOk ? realVmDeps(kiDeps.log) : undefined, backup);
+  const runner = new KiRunner(kandownDir, mode as KiMode, settings, kiDeps, vmOk ? realVmDeps(kiDeps.log) : undefined, backup, new Upgrade(realUpgradeDeps(kiDeps.log)));
   const showStatus = (): void => {
     if (!process.stderr.isTTY) return;
     // 📖 Only for the eye: a ticket or log that is being written right now is read again next time.
@@ -312,7 +315,14 @@ export async function cmdKi(rawArgs: string[]): Promise<void> {
   });
   const statusTimer = setInterval(showStatus, STATUS_LINE_MS);
   try {
-    await runner.run(() => stop);
+    const newer = await runner.run(() => stop);
+    if (newer && !stop) {
+      clearInterval(statusTimer);
+      terminal.update([]);
+      kiDeps.log(`Neue Version ${newer} (bisher ${getCurrentVersion()}): Das Skript startet sich neu.`);
+      // 📖 t173: does not return. The lock file stays, the process number is the same; the VM stays on.
+      replaceProcess();
+    }
     // 📖 t123 Q.3: nobody else would shut the VM down; a new instance does it itself.
     if (!replaced) await runner.stopVmAtExit();
   } finally {
