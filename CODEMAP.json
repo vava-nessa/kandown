@@ -4495,6 +4495,12 @@
       "summary": "Jira-style \"Rank\" by position: ranks are unique, ordered as strings, and there is always room between two of them, so a move changes only the moved task."
     },
     {
+      "path": "src/lib/__tests__/section-headings-t156.spec.ts",
+      "lines": 55,
+      "title": "Section headings and the description (t156)",
+      "summary": "The headings `## Subtasks` and `## Questions` belong to the file, not to the description field: they are left out when a task is read and written again when it is saved."
+    },
+    {
       "path": "src/lib/__tests__/sessions-t102.spec.ts",
       "lines": 293,
       "title": "KI sessions of a task: file format, log reading, € amount, table (t102)",
@@ -6085,7 +6091,7 @@
     },
     {
       "path": "src/lib/parser.ts",
-      "lines": 604,
+      "lines": 638,
       "title": "Markdown parser utilities",
       "summary": "Parses Kandown task markdown into typed structures, builds board columns from task frontmatter, extracts editable subtasks, reinjects them on save, and performs lightweight cached task-content search for the web UI.",
       "functions": [
