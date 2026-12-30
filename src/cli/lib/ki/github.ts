@@ -6,6 +6,7 @@
  *    ("squash", t137, t128) or by hand under the number of its pull request
  *    (t132); git alone calls such a branch not merged.
  *  - `upload`: puts a commit on GitHub, never forced.
+ * And for the full tests (fulltest.ts, t158): `fetchMain` and `advance` (release candidate).
  * The daily backup (backup.ts) uses the same way to the AI account.
  *
  * 📖 No answer (offline) is its own result: nothing is deleted and no ticket
@@ -92,6 +93,28 @@ export class Github {
       const lines = cherry.stdout.split('\n').filter(Boolean);
       return cherry.status === 0 && lines.length > 0 && lines.every(line => line.startsWith('- '));
     });
+  }
+
+  /** t158: the main branch as GitHub has it now. Throws when GitHub does not answer. */
+  async fetchMain(repo: KiRepo): Promise<string> {
+    const upstream = this.upstream(repo);
+    if (!upstream) throw new Error(`${repo.mainBranch} hat keinen Zweig auf GitHub zugeordnet`);
+    const ref = `refs/remotes/${upstream.name}/${upstream.branch}`;
+    const fetched = await this.remote(['fetch', '-q', upstream.name, `+refs/heads/${upstream.branch}:${ref}`], repo);
+    if (fetched.status !== 0) throw new Error(`git fetch: ${firstError(fetched)}`);
+    return this.deps.git(['rev-parse', ref], repo.path).stdout.trim();
+  }
+
+  /** t158: moves a branch on GitHub forward to this commit, never forced; true when it moved. */
+  async advance(repo: KiRepo, branch: string, commit: string): Promise<boolean> {
+    const upstream = this.upstream(repo);
+    if (!upstream) throw new Error(`${repo.mainBranch} hat keinen Zweig auf GitHub zugeordnet`);
+    const heads = await this.remote(['ls-remote', upstream.name, `refs/heads/${branch}`], repo);
+    if (heads.status !== 0) throw new Error(firstError(heads));
+    if (heads.stdout.split('\t')[0] === commit) return false;
+    const push = await this.remote(['push', '-q', upstream.name, `${commit}:refs/heads/${branch}`], repo);
+    if (push.status !== 0) throw new Error(firstError(push));
+    return true;
   }
 
   /** Is this commit in the main branch? Asks GitHub before it says no. */

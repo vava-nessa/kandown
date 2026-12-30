@@ -10,6 +10,7 @@
  *  7 board.ts      Board: the only place of the script that writes into a ticket
  *  github.ts      part of 5 and 8: is a ticket's code merged, is it on GitHub (t159)
  *  8 backup.ts     Sicherung: once a day a commit of tickets and attachments (t152)
+ *  9 fulltest.ts   Volle Tests: all tests of the main branch once a day, release candidate on Saturday (t158)
  *  states.ts       Zustände: one table, every state with its note and what follows
  *  instance.ts     part of 1: only one script per project (t107 Q.30)
  *

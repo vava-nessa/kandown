@@ -16,16 +16,17 @@ import { resolveColumnNameByRole, resolveColumnRole } from '../../../lib/config.
 import { checklistState, openForHuman } from '../../../lib/checklist.js';
 import { withDoneDate } from '../../../lib/done-date.js';
 import { normalizeDeps } from '../../../lib/dependencies.js';
-import { taskElements } from '../../../lib/elements.js';
+import { elementsValue, taskElements } from '../../../lib/elements.js';
 import { parseEffort, parseEurLimit, runShare } from '../../../lib/ki-limit.js';
 import { isSameRun, parseSessions, serializeSessions, upsertSession, type SessionRecord } from '../../../lib/sessions.js';
 import { serializeTaskFile } from '../../../lib/serializer.js';
 import { stampUpdated, taskTimestamp } from '../../../lib/task-meta.js';
 import type { KandownConfig, TaskFrontmatter } from '../../../lib/types.js';
 import { atomicWriteFileSync } from '../atomic-write.js';
-import { findTaskPath, listTaskIds, moveTaskToColumnDetailed, readTask } from '../board-reader.js';
+import { createTaskInBoard, findTaskPath, listTaskIds, moveTaskToColumnDetailed, readTask } from '../board-reader.js';
 import { readTaskFile } from '../cli-shared.js';
 import { loadConfig } from '../config.js';
+import { FAILURE_TITLE, type FailureTickets } from './fulltest.js';
 import { readSessionRecord } from './session-log.js';
 import { STATES, NOTES, type Outcome } from './states.js';
 import { ASSIGNEE_HUMAN, ASSIGNEE_KI, ASSIGNEE_MONEY, type KiDeps, type KiTask } from './types.js';
@@ -201,6 +202,39 @@ export class Board {
     await this.changeTask(id, fm => { fm.assignee = ASSIGNEE_HUMAN; });
     await this.addComment(id, `Zurück nach „${ready}“: Das Ticket stand auf „Done“, aber sein Code ist nicht im Hauptzweig. Gelöscht wurde nichts.\n\n${missing.map(line => `- ${line}`).join('\n')}\n\nZum Zusammenführen nach „In Progress“ schieben. Wird der Code nicht mehr gebraucht: Ticket archivieren, dann sichert das Skript ihn auf GitHub und räumt auf.`);
     this.deps.log(`${id}: in Done, aber nicht zusammengeführt, zurück nach ${ready}`);
+  }
+
+  /** t158: the failure tickets of the full tests (block 9). */
+  failureTickets(): FailureTickets {
+    const isLast = (task: KiTask) => this.roleOf(task.status) === 'terminal';
+    return {
+      state: id => {
+        const task = this.readTask(id);
+        return !task || task.archived ? 'gone' : isLast(task) ? 'finished' : 'open';
+      },
+      find: test => this.readTasks().find(task => {
+        if (task.archived || isLast(task)) return false;
+        const { frontmatter, body } = readTask(this.kandownDir, task.id);
+        // 📖 The whole name: testBlende must not find the ticket of testBlendenDauer.
+        const name = new RegExp(`(?<![\\w])${test.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w])`);
+        return String(frontmatter.title ?? '').startsWith(FAILURE_TITLE) && name.test(`${frontmatter.title}\n${body}`);
+      })?.id ?? null,
+      create: async (title, text, elements) => {
+        const id = createTaskInBoard(this.kandownDir, title, resolveColumnNameByRole(this.config(), 'active'));
+        const file = readTaskFile(this.kandownDir, id);
+        if (!file) throw new Error(`Fehler-Ticket ${id} nicht lesbar`);
+        const element = elementsValue(elements);
+        const fm: TaskFrontmatter = { ...file.frontmatter, id, category: 'BUG', ...(element === undefined ? {} : { element }) };
+        atomicWriteFileSync(file.path, serializeTaskFile(fm, text));
+        return id;
+      },
+      giveBack: async (id, text) => {
+        const ready = resolveColumnNameByRole(this.config(), 'ready');
+        if (ready) moveTaskToColumnDetailed(this.kandownDir, id, ready);
+        await this.changeTask(id, fm => { fm.assignee = ASSIGNEE_HUMAN; });
+        await this.addComment(id, text);
+      },
+    };
   }
 
   /**

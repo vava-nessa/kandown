@@ -28,7 +28,9 @@
  *    the VM, and the resumed session starts it again (Q.24 D).
  * Writes nothing into tickets (the control block hands the states to the board block).
  *
- * @exports McpServerEntry, VmLock, VmDeps, McpClient, VmResource, VmBroker, readServerEntry, vmFolder, vmJunk, buildFolders, MIN_FREE_GB, VM_SHARE_ROOT, BOOTSTRAP_TOOL
+ *  - The full tests (fulltest.ts, t158) borrow it for the script itself, by the same lock.
+ *
+ * @exports McpServerEntry, VmLock, VmDeps, McpClient, BorrowedVm, VmResource, VmBroker, readServerEntry, vmBash, vmFolder, vmJunk, buildFolders, MIN_FREE_GB, VM_SHARE_ROOT, BOOTSTRAP_TOOL
  */
 
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -132,6 +134,42 @@ export function buildFolders(marks: string[], mayGo: (ticket: string) => boolean
     if (parts[0] === 'arbeit' && parts.length <= 2) return false;
     return vmJunk([top[top.length - 1]], mayGo).length > 0;
   });
+}
+
+/** Runs a shell command in the VM and returns its output; throws with the first line of an error. */
+export async function vmBash(client: McpClient, command: string, description: string): Promise<string> {
+  const result = await client.request('tools/call', { name: 'Bash', arguments: { command, description } }, 120_000) as { isError?: boolean; content?: { text?: string }[] };
+  const text = result?.content?.[0]?.text ?? '';
+  if (result?.isError) throw new Error(text.trim().split('\n')[0]);
+  // 📖 `claude mcp serve` packs the output into JSON; a plain text is taken as it is.
+  try { return String((JSON.parse(text) as { stdout?: unknown }).stdout ?? ''); } catch { return text; }
+}
+
+/** Connects to the VM's own server, starting the VM when it does not answer. Null: no answer in time. */
+async function connectVm(files: VmFiles, deps: VmDeps, input: { projectRoot: string; worktreeRoot: string; who: string; startWaitSeconds?: number }): Promise<McpClient | null> {
+  const { vm } = files;
+  const entry = readServerEntry(input.projectRoot, vm.server);
+  if (!entry) return null;
+  let client = await deps.connect(entry, 20_000);
+  if (client) return client;
+  if (!deps.isVmRunning(vm.name)) {
+    const dirs = [`projekt:${input.projectRoot}`, `ki:${input.worktreeRoot}`, ...vm.dirs];
+    deps.log(`${input.who}: VM ${vm.name} wird gestartet`);
+    deps.startVm(vm.name, dirs);
+    files.markStartedByScript();
+  }
+  const until = deps.now().getTime() + (input.startWaitSeconds ?? 180) * 1000;
+  while (!client && deps.now().getTime() < until) {
+    await deps.sleep(5000);
+    client = await deps.connect(entry, 20_000);
+  }
+  return client;
+}
+
+/** The VM in the hands of the script itself (t158), until `release`. */
+export interface BorrowedVm {
+  bash(command: string, description: string): Promise<string>;
+  release(): void;
 }
 
 function writeJson(path: string, value: unknown): void {
@@ -324,13 +362,7 @@ export class VmResource {
     const entry = readServerEntry(this.projectRoot, this.vm.server);
     const client = entry ? await this.deps.connect(entry, 20_000) : null;
     if (!client) return;
-    const bash = async (command: string): Promise<string> => {
-      const result = await client.request('tools/call', { name: 'Bash', arguments: { command, description: 'Aufräumen' } }, 120_000) as { isError?: boolean; content?: { text?: string }[] };
-      const text = result?.content?.[0]?.text ?? '';
-      if (result?.isError) throw new Error(text.trim().split('\n')[0]);
-      // 📖 `claude mcp serve` packs the output into JSON; a plain text is taken as it is.
-      try { return String((JSON.parse(text) as { stdout?: unknown }).stdout ?? ''); } catch { return text; }
-    };
+    const bash = (command: string) => vmBash(client, command, 'Aufräumen');
     try {
       const lines = async (command: string) => (await bash(command)).split('\n').filter(Boolean);
       const inGb = (kb: number) => `${(kb / 1024 ** 2).toFixed(1).replace('.', ',')} GB frei`;
@@ -373,6 +405,36 @@ export class VmResource {
     } finally {
       this.files.free();
     }
+  }
+
+  /**
+   * t158: the script takes the VM for itself, as a run would. 'busy': a ticket or somebody else has it.
+   * `who` stands in for the ticket in the lock, so a run that wants the VM meanwhile reads "VM belegt durch …".
+   */
+  async borrow(who: string, worktreeRoot: string): Promise<BorrowedVm | 'busy'> {
+    if (this.files.usedByOthers(this.deps)) return 'busy';
+    const since = this.deps.now().toISOString();
+    if (!this.files.tryCreate({ ticket: who, sessionId: '', project: this.project, pid: process.pid, since, ready: false })) return 'busy';
+    const free = () => {
+      this.files.free();
+      this.idleSince = this.deps.now().getTime();
+    };
+    let client: McpClient | null = null;
+    try {
+      client = await connectVm(this.files, this.deps, { projectRoot: this.projectRoot, worktreeRoot, who });
+    } catch (e) {
+      free();
+      throw e;
+    }
+    if (!client) {
+      free();
+      throw new Error(`VM ${this.vm.name} antwortet nicht`);
+    }
+    const connected = client;
+    return {
+      bash: (command, description) => vmBash(connected, command, description),
+      release: () => { connected.close(); free(); },
+    };
   }
 
   /** One `initialize` to the VM's own server. */
@@ -471,22 +533,8 @@ export class VmBroker {
   /** Connects to the VM's own server, starting the VM when it does not answer. */
   private async connect(): Promise<boolean> {
     this.client = null;
-    const entry = readServerEntry(this.input.projectRoot, this.vm.server);
-    if (!entry) return false;
-    let client = await this.deps.connect(entry, 20_000);
-    if (!client) {
-      if (!this.deps.isVmRunning(this.vm.name)) {
-        const dirs = [`projekt:${this.input.projectRoot}`, `ki:${this.input.worktreeRoot}`, ...this.vm.dirs];
-        this.deps.log(`${this.input.ticket}: VM ${this.vm.name} wird gestartet`);
-        this.deps.startVm(this.vm.name, dirs);
-        this.files.markStartedByScript();
-      }
-      const until = this.deps.now().getTime() + (this.input.startWaitSeconds ?? 180) * 1000;
-      while (!client && this.deps.now().getTime() < until) {
-        await this.deps.sleep(5000);
-        client = await this.deps.connect(entry, 20_000);
-      }
-    }
+    const { projectRoot, worktreeRoot, ticket, startWaitSeconds } = this.input;
+    const client = await connectVm(this.files, this.deps, { projectRoot, worktreeRoot, who: ticket, startWaitSeconds });
     if (!client) return false;
     this.client = client;
     const lock = this.files.lock();

@@ -16,6 +16,7 @@
  * branch is moved forward (5). A run from In Progress whose ticket is complete at
  * its end merges by itself (t132) when the AI also works in the review column.
  * Before every pass the daily backup of the tickets runs when it is due (8, t152).
+ * The full tests and the release candidate (9, t158) work in the background and hold the VM like a run.
  * Usage limit (t168): while a run waits for it, its source starts nothing else.
  * A run that still hangs after the reported time is ended and its session
  * resumed; without an answer in between the next try comes only after a longer wait.
@@ -35,6 +36,8 @@ import type { DailyBackup } from './backup.js';
 import { Board, type RunKey } from './board.js';
 import { checkStart } from './checks.js';
 import { Folders } from './folders.js';
+import { FullTests } from './fulltest.js';
+import { Github } from './github.js';
 import { ProgressFile } from './progress.js';
 import { readSessionRecord } from './session-log.js';
 import { buildPrompt, RunRegistry, startRun, writeMcpConfig } from './run.js';
@@ -102,6 +105,8 @@ export class KiRunner {
   readonly registry: RunRegistry;
   readonly progress: ProgressFile;
   readonly vm: VmResource | null;
+  /** t158: null = off (no "volltests" in ki.json or no VM). */
+  readonly fullTests: FullTests | null;
   /** Runs at the same time per source (t107 Q.31). */
   readonly sources: Record<string, number>;
   /** Runs at the same time over all sources (t130 Q.1). */
@@ -138,6 +143,9 @@ export class KiRunner {
     this.registry = new RunRegistry(settings.stateDir, claudeProjectKey(this.projectRoot));
     this.progress = new ProgressFile(settings.stateDir, claudeProjectKey(this.projectRoot));
     this.vm = settings.vm && vmDeps ? new VmResource(settings.vm, settings.stateDir, this.projectRoot, vmDeps) : null;
+    this.fullTests = settings.fullTests && this.vm
+      ? new FullTests(this.projectRoot, settings, settings.fullTests, deps, new Github(deps, settings.backup?.tokenFile), this.vm, this.board.failureTickets(), () => this.closeVm())
+      : null;
     this.sources = settings.sources ?? { claude: 1 };
     this.maxParallel = settings.maxParallelSessions ?? Object.values(this.sources).reduce((sum, n) => sum + n, 0);
   }
@@ -557,9 +565,11 @@ export class KiRunner {
       await this.vmTick();
       this.endHungRuns();
       let newer = this.upgrade?.pending() ?? null;
+      if (!newer) this.fullTests?.tick();
       // 📖 The end of the usage limit is only known to this process: the new one would try a ticket at once.
       const limited = Object.keys(this.sources).some(source => (this.pausedUntil.get(source) ?? 0) > this.deps.now().getTime());
-      if (newer && this.unfinished.size === 0 && !limited) {
+      // 📖 t158: full tests that are on hold the VM under this process number; a restart would leave it locked.
+      if (newer && this.unfinished.size === 0 && !this.fullTests?.running && !limited) {
         newer = this.upgrade?.pending(true) ?? null;
         if (newer) return newer;
       }
@@ -596,6 +606,7 @@ export class KiRunner {
       if (this.vm) wait = Math.min(wait, this.vm.vm.checkSeconds * 1000);
       await Promise.race([...[...this.active.values()].map(a => a.done.catch(e => this.deps.log(`${a.info.ticket}: Fehler am Ende des Laufs: ${(e as Error).message}`))), this.deps.sleep(wait)]);
     }
+    await this.fullTests?.stop();
     await Promise.all([...this.active.values()].map(a => a.done.catch(() => undefined)));
     return null;
   }
