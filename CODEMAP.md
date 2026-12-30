@@ -85,7 +85,7 @@ source to edit instead.
 - **`init.ts`** · 141 lines — Creates .kandown/ configuration, copies singlefile HTML bundle, initializes project-root ./tasks/ with welcome templates, seeds the committed agent catalog (`.kandown/agents.json`), and installs the managed `kandown work` bootstrap line…
 - **`kandown-work.ts`** · 156 lines — Loads the selected built-in or project-local workflow, user instructions, active skill Markdown, task context, and board digest before delegating policy rendering to the shared pure compiler.
 - **`launcher.ts`** · 309 lines — Orchestrates the full task launch flow: read context, build prompt, assign the task to the chosen agent, auto-move it to In Progress, and spawn the agent.
-- **`mcp.ts`** · 722 lines — Exposes Kandown task operations to MCP hosts (Claude Desktop, VSCode, etc.) via JSON-RPC 2.0 over stdin/stdout.
+- **`mcp.ts`** · 740 lines — Exposes Kandown task operations to MCP hosts (Claude Desktop, VSCode, etc.) via JSON-RPC 2.0 over stdin/stdout.
 - **`plugin-build.ts`** · 153 lines — Turns a plugin's TypeScript sources into the self-contained JavaScript the browser can execute.
 - **`plugin-check.ts`** · 512 lines — The closed feedback loop that lets an AI agent author a plugin without a human in the middle.
 - **`plugin-cli.ts`** · 296 lines — The agent-first façade over the extension system.
@@ -138,6 +138,7 @@ source to edit instead.
 - **`ki-runner-t107.spec.ts`** · 692 lines — Real board files, real git (worktrees in a temp folder); the Claude Code run is replaced by a function that moves the ticket, writes a session log and prints stream-json lines like the real program.
 - **`ki-usage-limit-t168.spec.ts`** · 280 lines — Replays the evening of 29.12.2026 with a clock the test sets: the limit ends at 19:40, Claude Code still reports the same limit at 19:47 and does nothing.
 - **`ki-vm-t107.spec.ts`** · 591 lines — Real board files and real git; Claude Code, tart and the VM's MCP server are stand-ins.
+- **`mcp-questions-t131.spec.ts`** · 131 lines — Drives create_task and update_task over the real MCP handler: a body with a section of open questions is refused with a pointer to add_question and changes no file.
 - **`mcp.spec.ts`** · 503 lines — Drives `handleJsonRpc` (the stdio MCP server's request handler) against real task files and a real jiti-loaded extension.
 - **`model-catalog.spec.ts`** · 116 lines — Locks the parts of listHarnessModels that must hold on every machine: harnesses that do not speak ACP (and unknown ids) answer the curated baseline with source "baseline", ids are normalized entries, and the cache reset clears state.
 - **`move-verdict.spec.ts`** · 136 lines — `moveTaskToColumnDetailed` is the one place a move is decided: it resolves the task, asks the shared dependency gate, writes the file and reports *why* when it refuses.
@@ -452,6 +453,7 @@ source to edit instead.
 - **`project-hash.ts`** · 172 lines — One canonical identity for "this project" across every piece of user-local state kandown keeps outside the repository: extension state under `~/.kandown/project-state/<hash>/` and the chat session index (t308) under…
 - **`project-link.ts`** · 24 lines — What the daemon tells the browser about a project file that the ticket can open, and which program the link names.
 - **`property-picker.ts`** · 34 lines — Clicking "+ Category" / "+ Element" (or the current value) opens a list: a text field on top, the existing values of the board below.
+- **`question-sections.ts`** · 115 lines — Finds headings and label lines that collect open questions ("Zu klären", "Offen", "Rückfragen", "Fragen", "Open questions") outside the Questions section.
 - **`questions.ts`** · 103 lines — Splits the stored text of a question into introduction, lettered options, attachments and notes, and decides what its answer is.
 - **`quick-add-parser.ts`** · 94 lines — Parses inline metadata annotations in task title strings: - `p1` / `p2` / `p3` / `p4` → priority (`P1`, `P2`, `P3`, `P4`) - `#tag` → tags array (`['tag']`) - `@assignee` → assignee string (`'assignee'`) - `due:friday` / `due:today` /…
 - **`rank.ts`** · 185 lines — Every task carries a `rank` string.
@@ -625,6 +627,6 @@ source to edit instead.
 
 ## Coverage
 
-487 of 487 eligible files carry an `@description` header.
+489 of 489 eligible files carry an `@description` header.
 
 Every eligible file is documented. `scripts/build-codemap.js --check` keeps it that way.
