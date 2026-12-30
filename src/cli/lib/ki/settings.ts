@@ -35,10 +35,14 @@
  *     "tokenDatei": "~/token.txt", "auslassen": ["tasks/attachments/x.html"] }
  * "name", "email" and "tokenDatei" (the AI account) are required, without them no
  * backup; "auslassen" names files that are never committed.
+ * "volltests" (t158): the full tests of the main branch in the VM (fulltest.ts), e.g.
+ *   { "uhrzeit": "03:00", "repo": "app", "befehl": "tools/full-test.sh" }
+ * "befehl" (the test script in the repo) is required, and "vm"; without them no
+ * full tests. "repo" is the key of a repo, without it the one with elements "*".
  * "vm" (t107 Q.23 to Q.26, Q.32): the VM the AI gets on demand through the
  * script's go-between; without it the runs get no VM tools.
  *
- * @exports KiRepo, KiVm, KiBackup, KiSettings, SUPPORTED_SOURCES, DEFAULT_BACKLOG_SINCE, BACKUP_PATHS, expandHome, loadKiSettings, reposForElements
+ * @exports KiRepo, KiVm, KiBackup, KiFullTests, KiSettings, SUPPORTED_SOURCES, DEFAULT_BACKLOG_SINCE, BACKUP_PATHS, expandHome, loadKiSettings, reposForElements
  */
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -92,6 +96,15 @@ export interface KiBackup {
   skip: string[];
 }
 
+/** t158: full tests of a repo's main branch, once a day when its code has changed. */
+export interface KiFullTests {
+  hour: number;
+  minute: number;
+  repo: KiRepo;
+  /** Test script, relative to the repo; what it has to do: fulltest.ts. */
+  command: string;
+}
+
 export interface KiSettings {
   worktreeRoot: string;
   /** PID files and generated MCP configs, outside every repo. */
@@ -119,6 +132,8 @@ export interface KiSettings {
   vm?: KiVm;
   /** t152: unset = no daily commit. */
   backup?: KiBackup;
+  /** t158: unset = no full tests and no release candidate. */
+  fullTests?: KiFullTests;
   /** t107 Q.36 A: model the script passes to every run; default "claude-opus-5-5". */
   model: string;
   /** t107 Q.36 A: reasoning effort the script passes to every run; default "high". */
@@ -129,6 +144,12 @@ export function expandHome(path: string, home = homedir()): string {
   if (path === '~') return home;
   if (path.startsWith('~/')) return join(home, path.slice(2));
   return path;
+}
+
+/** "9:00" → [9, 0]; anything else: the fallback. */
+function parseTime(value: unknown, fallback: [number, number]): [number, number] {
+  const time = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(asString(value) ?? '');
+  return time ? [Number(time[1]), Number(time[2])] : fallback;
 }
 
 function asString(value: unknown): string | undefined {
@@ -187,15 +208,20 @@ export function loadKiSettings(kandownDir: string, home = homedir()): KiSettings
   } : undefined;
   const rawBackup = raw.sicherung && typeof raw.sicherung === 'object' ? raw.sicherung as Record<string, unknown> : {};
   const [backupName, backupEmail, tokenFile] = [asString(rawBackup.name), asString(rawBackup.email), asString(rawBackup.tokenDatei)];
-  const time = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(asString(rawBackup.uhrzeit) ?? '') ?? ['', '9', '0'];
+  const [hour, minute] = parseTime(rawBackup.uhrzeit, [9, 0]);
   const backup: KiBackup | undefined = backupName && backupEmail && tokenFile ? {
-    hour: Number(time[1]),
-    minute: Number(time[2]),
+    hour,
+    minute,
     name: backupName,
     email: backupEmail,
     tokenFile: toPath(tokenFile),
     skip: Array.isArray(rawBackup.auslassen) ? rawBackup.auslassen.filter((p): p is string => typeof p === 'string' && p.trim() !== '') : [],
   } : undefined;
+  const rawFull = raw.volltests && typeof raw.volltests === 'object' ? raw.volltests as Record<string, unknown> : {};
+  const command = asString(rawFull.befehl);
+  const fullRepo = asString(rawFull.repo) ? repos.find(r => r.key === asString(rawFull.repo)) : repos.find(r => r.elements === '*');
+  const [fullHour, fullMinute] = parseTime(rawFull.uhrzeit, [3, 0]);
+  const fullTests: KiFullTests | undefined = command && fullRepo && vm ? { hour: fullHour, minute: fullMinute, repo: fullRepo, command } : undefined;
   return {
     worktreeRoot,
     stateDir: toPath(asString(raw.stateDir) ?? join(worktreeRoot, '.laeufe')),
@@ -212,6 +238,7 @@ export function loadKiSettings(kandownDir: string, home = homedir()): KiSettings
     backlogSince,
     ...(vm ? { vm } : {}),
     ...(backup ? { backup } : {}),
+    ...(fullTests ? { fullTests } : {}),
     model: asString(raw.modell) ?? asString(raw.model) ?? 'claude-opus-5-5',
     effort: asString(raw.aufwand) ?? asString(raw.effort) ?? 'high',
   };

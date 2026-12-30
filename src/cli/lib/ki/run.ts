@@ -76,6 +76,22 @@ export function findClaudeBin(
 }
 
 /**
+ * 📖 t158: which tests a ticket runs and when a green result still counts. All tests run once a day on the
+ * main branch (fulltest.ts), so a ticket does not repeat the slow ones. The same rules stand in the
+ * CLAUDE.md of the project; a run in the fork does not load it.
+ */
+function testLines(): string[] {
+  return [
+    'Welche Tests wann (gilt überall, wo unten „testen“ steht):',
+    '- Vor dem Zusammenführen: alle schnellen Tests, dazu von den langsamen Bedien-Tests (ein Programm klickt die App durch) nur die, die zum Ticket passen, einmal. Nach dem Zusammenführen auf dem Hauptzweig nur die schnellen Tests. Alle Bedien-Tests laufen täglich im Skript.',
+    '- Kein Test zweimal für denselben Stand: War ein Test für genau diesen Stand schon grün, auch in einem früheren Lauf, gilt das Ergebnis weiter. Vor jedem Testen vergleichen: „git diff --quiet <grüner Commit> <neuer Commit>“ endet mit 0 = gleicher Stand, nicht noch einmal testen. In dem Repo, in dem das Board liegt, zählen tasks und .kandown nicht mit (anhängen: -- . \':!tasks\' \':!.kandown\'). Jede andere Abweichung: testen. Fehlte beim grünen Lauf ein Test, läuft nur dieser nach. Rote dürfen wiederholt werden.',
+    '- Nur committete Stände testen, sonst ist der Vergleich wertlos. Im Kommentar an Ticket und PR stehen Commit, Uhrzeit und welche Tests liefen; bei einem übernommenen Ergebnis z. B. „nicht wiederholt, gleicher Stand wie der grüne Lauf von 22:02“.',
+    '- Test rot: einmal einzeln wiederholen. Bleibt er rot, prüfe, ob er vom Ticket kommt (derselbe Test auf dem Hauptzweig ohne das Ticket). Kommt er vom Ticket: hier beheben. Sonst mit list_tasks nach einem offenen Ticket suchen, dessen Titel mit „Test rot:“ beginnt und das diesen Test nennt; gibt es keins, mit create_task eins in „In Progress“ anlegen (Titel „Test rot: <Testname>“, Category BUG, Element des betroffenen Repos, Meldung, mögliche Verursacher, ein DOD). Das eigene Ticket mit add_dependencies davon abhängig machen, Kommentar, nach „Todo“.',
+    '- Keine Endlosschleife: Beginnt der Titel des eigenen Tickets mit „Test rot:“, legst du nie ein weiteres Fehler-Ticket an. Gelingt die Behebung nicht: Kommentar, nach „Todo“.',
+  ];
+}
+
+/**
  * 📖 t127: the steps of the merge, as the user wrote them in the ticket. Account and token: CLAUDE.md of the project.
  * t132: the same steps end a run from In Progress when everything is checked; only the first lines differ.
  * t150: or a run from Review that first settles the AI's own open DODs and questions.
@@ -100,13 +116,13 @@ function mergeLines(folders: KiFolder[], projectRoot = '', from: 'complete' | 'o
     : [`Das Ticket liegt in „Review“, alle DODs und Fragen sind abgehakt. Führe es jetzt fertig zusammen, ohne Rückfrage und ohne Approve (Hauptzweige: ${mains}). Baue nichts Neues.`];
   return [
     ...start,
-    '1. Je Repo: Hauptzweig von GitHub holen (git fetch; das richtige Repo ist der Upstream des Hauptzweigs). Probe-Zusammenschluss im Ticket-Zweig (Hauptzweig hineinführen, Konflikte lösen, committen), dann alle Tests. Hat ein Repo keine Änderungen für das Ticket, überspringe es.',
+    '1. Je Repo: Hauptzweig von GitHub holen (git fetch; das richtige Repo ist der Upstream des Hauptzweigs). Probe-Zusammenschluss im Ticket-Zweig (Hauptzweig hineinführen, Konflikte lösen, committen), dann testen. Hat ein Repo keine Änderungen für das Ticket, überspringe es.',
     '2. Nur wenn alles grün ist: Ticket-Zweig pushen (nie erzwingen), fehlt der PR, ihn erstellen, dann den PR über die GitHub-Schnittstelle zusammenführen. Bei mehreren Repos erst zusammenführen, wenn die Probe in allen grün ist. Direkt vor dem Zusammenführen den Hauptzweig noch einmal holen: Ist er seit der Probe weitergegangen (ein anderer Lauf hat zusammengeführt), Schritt 1 wiederholen.',
     // 📖 t137: ticket branches carry no build output and no version number; the main branch gets both here.
-    'Nur für Repos mit scripts/generated-files.mjs (Kandown-Fork): Ticket-Zweige enthalten keine erzeugten Dateien und keine neue Versionsnummer. Bringt der Ticket-Zweig noch welche mit oder gibt es dort Konflikte: „node scripts/generated-files.mjs take <Hauptzweig auf GitHub>“ im Ticket-Zweig. Nach dem Zusammenführen des PR, als Teil von Schritt 3, im Ticket-Ordner: git fetch, „git checkout --detach <Hauptzweig auf GitHub>“, „node scripts/generated-files.mjs release“ (zählt die Version hoch, baut und merkt die erzeugten Dateien vor), alle Tests, committen (z. B. „0.59.81: t137“) und mit „git push <Remote> HEAD:<Hauptzweig>“ direkt auf den Hauptzweig pushen, nie erzwingen (einzige Ausnahme von „nie auf dem Hauptzweig“). Lehnt GitHub ab, weil der Hauptzweig weiter ist: den eigenen Commit verwerfen und ab git fetch wiederholen. Zum Schluss „git checkout <Ticket-Zweig>“.',
-    '3. Hauptzweig erneut holen (git fetch) und genau diesen Stand testen. Den lokalen Hauptzweig im Projektordner ziehst du mit „git merge --ff-only“ nach, wo die Sandbox es erlaubt (Ausnahme von der Ordner-Regel); sonst macht es das Skript nach deinem Lauf. Im Kandown-Fork danach dort auch „vite build“.',
+    'Nur für Repos mit scripts/generated-files.mjs (Kandown-Fork): Ticket-Zweige enthalten keine erzeugten Dateien und keine neue Versionsnummer. Bringt der Ticket-Zweig noch welche mit oder gibt es dort Konflikte: „node scripts/generated-files.mjs take <Hauptzweig auf GitHub>“ im Ticket-Zweig. Nach dem Zusammenführen des PR, als Teil von Schritt 3, im Ticket-Ordner: git fetch, „git checkout --detach <Hauptzweig auf GitHub>“, „node scripts/generated-files.mjs release“ (zählt die Version hoch, baut und merkt die erzeugten Dateien vor), committen (z. B. „0.59.81: t137“), testen und mit „git push <Remote> HEAD:<Hauptzweig>“ direkt auf den Hauptzweig pushen, nie erzwingen (einzige Ausnahme von „nie auf dem Hauptzweig“). Lehnt GitHub ab, weil der Hauptzweig weiter ist: den eigenen Commit verwerfen und ab git fetch wiederholen. Zum Schluss „git checkout <Ticket-Zweig>“.',
+    '3. Hauptzweig erneut holen (git fetch). Ist er derselbe Stand, der gerade grün war: nicht noch einmal testen, sonst die schnellen Tests. Den lokalen Hauptzweig im Projektordner ziehst du mit „git merge --ff-only“ nach, wo die Sandbox es erlaubt (Ausnahme von der Ordner-Regel); sonst macht es das Skript nach deinem Lauf. Im Kandown-Fork danach dort auch „vite build“.',
     '4. Testergebnis als Kommentar in den PR und mit add_comment ins Ticket, dann das Ticket nach „Done“ schieben.',
-    'Test rot oder Konflikt nicht lösbar: nicht zusammenführen, Kommentar mit add_comment, Ticket nach „Todo“. Wird erst der Hauptzweig nach dem Zusammenführen rot: ebenso Kommentar und „Todo“, nicht „Done“.',
+    'Test rot (nach den Regeln oben) oder Konflikt nicht lösbar: nicht zusammenführen, Kommentar mit add_comment, Ticket nach „Todo“. Wird erst der Hauptzweig nach dem Zusammenführen rot: ebenso Kommentar und „Todo“, nicht „Done“.',
     `Alle Commits, Pushes und Aufrufe mit dem KI-Konto (Zugang: ${projectRoot}/CLAUDE.md, Abschnitt „GitHub aus der Sandbox“). Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Kommentare schreiben. Ticket-Dateien änderst du nur über die MCP-Werkzeuge.`,
   ];
 }
@@ -244,6 +260,7 @@ export function buildPrompt(input: {
   lines.push('Gib bei jedem Befehl (Bash) im Feld „description“ kurz auf Deutsch an, was er tut, z. B. „Logik-Tests ausführen“: Der Nutzer liest diese Zeile im Terminal mit.');
   if (input.merge) {
     if (input.openItems) lines.push(...dodOwnerLines());
+    lines.push(...testLines());
     lines.push(...mergeLines(input.folders, input.projectRoot, input.openItems ? 'openItems' : 'complete'));
     return lines.join('\n');
   }
@@ -254,6 +271,7 @@ export function buildPrompt(input: {
   if (input.afterBacklogCheck) lines.push(...splitLines(input.id));
   lines.push(...dodOwnerLines());
   lines.push(...ruleLines(working.length > 0, input.projectRoot, input.mergeWhenComplete === true));
+  if (working.length) lines.push(...testLines());
   if (input.mergeWhenComplete) lines.push(...mergeLines(input.folders, input.projectRoot, 'working'));
   return lines.join('\n');
 }

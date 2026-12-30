@@ -284,6 +284,9 @@ export async function cmdKi(rawArgs: string[]): Promise<void> {
   info(settings.backup
     ? `Tägliche Sicherung der Tickets: ${String(settings.backup.hour).padStart(2, '0')}:${String(settings.backup.minute).padStart(2, '0')} Uhr oder beim nächsten Start danach.`
     : 'Tägliche Sicherung der Tickets: aus („sicherung“ mit name, email und tokenDatei fehlt in ki.json).');
+  info(settings.fullTests
+    ? `Volle Tests von ${settings.fullTests.repo.key}: ${String(settings.fullTests.hour).padStart(2, '0')}:${String(settings.fullTests.minute).padStart(2, '0')} Uhr oder beim nächsten Start danach, nur bei geändertem Code; release-candidate samstags 09:00 Uhr.`
+    : 'Volle Tests: aus („volltests“ mit befehl oder die VM fehlt in ki.json).');
   const runner = new KiRunner(kandownDir, mode as KiMode, settings, kiDeps, vmOk ? realVmDeps(kiDeps.log) : undefined, backup);
   const showStatus = (): void => {
     if (!process.stderr.isTTY) return;
