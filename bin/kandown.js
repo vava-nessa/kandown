@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.101";
+    KANDOWN_VERSION = "0.59.102";
   }
 });
 
@@ -3265,6 +3265,7 @@ ${c.bold}COMMANDS:${c.reset}
   agents              List detected AI agents + catalog (.kandown/agents.json)
   ki --modus <m>      Script of t107: Claude works the tickets of the checked columns (m: vorsichtig|auto|alles)
                       only one per project; --ersetzen ends the running one first
+                      restarts itself when a newer version is installed (runs end first)
                       settings (runs at once per source, VM): .kandown/ki.json
   extension           Manage extensions (list/enable/disable/install/create)
   plugin              Author plugins (create/build/check/dev/brief/publish)
@@ -16873,7 +16874,7 @@ function cmdAgents(rawArgs) {
 }
 
 // src/cli/commands/ki.ts
-import { spawn as spawn12, spawnSync as spawnSync5 } from "child_process";
+import { spawn as spawn12, spawnSync as spawnSync6 } from "child_process";
 import { existsSync as existsSync37 } from "fs";
 import { randomUUID as randomUUID3 } from "crypto";
 import { resolve as resolve16 } from "path";
@@ -18162,12 +18163,13 @@ var VmBroker = class {
 // src/cli/lib/ki/control.ts
 var LIMIT_GRACE_MS = 2 * 6e4;
 var KiRunner = class {
-  constructor(kandownDir, mode, settings, deps, vmDeps, backup) {
+  constructor(kandownDir, mode, settings, deps, vmDeps, backup, upgrade) {
     this.kandownDir = kandownDir;
     this.mode = mode;
     this.settings = settings;
     this.deps = deps;
     this.backup = backup;
+    this.upgrade = upgrade;
     this.projectRoot = resolve15(kandownDir, "..");
     this.board = new Board(kandownDir, settings.claudeProjectsDir, deps);
     this.folders = new Folders(this.projectRoot, settings, deps);
@@ -18182,6 +18184,7 @@ var KiRunner = class {
   settings;
   deps;
   backup;
+  upgrade;
   projectRoot;
   board;
   folders;
@@ -18205,6 +18208,8 @@ var KiRunner = class {
   /** Tickets that wait because they cross a run, with that run's ticket (t130); said once in the terminal. */
   crossing = /* @__PURE__ */ new Map();
   active = /* @__PURE__ */ new Map();
+  /** Runs including what follows their end (the VM is tidied up); longer than `active` (t173). */
+  unfinished = /* @__PURE__ */ new Set();
   onStatus = () => {
   };
   /** The runs that are on right now. */
@@ -18490,6 +18495,8 @@ var KiRunner = class {
         if (hadVm && ended && STATES[ended.kind].colour === "green") await this.closeVm();
       }
     })();
+    const settled = entry.done.catch(() => void 0).then(() => this.unfinished.delete(settled));
+    this.unfinished.add(settled);
     this.emitStatus();
     return { kind: "started", ticket: task.id, done: entry.done };
   }
@@ -18550,16 +18557,31 @@ var KiRunner = class {
     const runs = this.runs();
     this.onStatus(runs.length ? { activity: "l\xE4uft", runs } : { activity: waiting ?? "wartet: nichts zu tun" });
   }
-  /** Fills the free places of every source until stopped; on stop the runs on are awaited. */
+  /**
+   * Fills the free places of every source until stopped; on stop the runs on are awaited.
+   * Returns the newer version to go on with (t173), or null when it was stopped.
+   */
   async run(shouldStop = () => false) {
     let loggedPause = null;
+    let announced = null;
     while (!shouldStop()) {
       await this.backup?.tick();
       if (shouldStop()) break;
       await this.vmTick();
       this.endHungRuns();
+      let newer = this.upgrade?.pending() ?? null;
+      const limited = Object.keys(this.sources).some((source) => (this.pausedUntil.get(source) ?? 0) > this.deps.now().getTime());
+      if (newer && this.unfinished.size === 0 && !limited) {
+        newer = this.upgrade?.pending(true) ?? null;
+        if (newer) return newer;
+      }
+      if (newer && this.active.size > 0 && announced !== newer) {
+        announced = newer;
+        this.deps.log(`Neue Version ${newer} liegt bereit: kein neues Ticket mehr, Neustart nach ${[...this.active.keys()].join(" und ")}`);
+      }
       let pausedTill = null;
       for (const [source, count] of Object.entries(this.sources)) {
+        if (newer && this.limitOf(source) === null) continue;
         while (!shouldStop() && this.runningOf(source) < count) {
           const start2 = await this.startNext(source);
           if (start2.kind === "started" || start2.kind === "done") continue;
@@ -18585,8 +18607,66 @@ var KiRunner = class {
       await Promise.race([...[...this.active.values()].map((a) => a.done.catch((e) => this.deps.log(`${a.info.ticket}: Fehler am Ende des Laufs: ${e.message}`))), this.deps.sleep(wait)]);
     }
     await Promise.all([...this.active.values()].map((a) => a.done.catch(() => void 0)));
+    return null;
   }
 };
+
+// src/cli/commands/ki.ts
+init_updater();
+
+// src/cli/lib/ki/upgrade.ts
+init_updater();
+import { spawnSync as spawnSync5 } from "child_process";
+var Upgrade = class {
+  constructor(deps) {
+    this.deps = deps;
+  }
+  deps;
+  /** Version whose program has started in the probe. */
+  tested = null;
+  /** Version already reported as not startable; said once, tried again on every pass. */
+  refused = null;
+  /** The newer version to go on with, or null. `again` repeats the probe, for the moment right before the restart. */
+  pending(again = false) {
+    const target = this.deps.installed();
+    if (!target || semverGt(target, this.deps.running) <= 0) return null;
+    if (!again && this.tested === target) return target;
+    const problem = !this.deps.canRestart ? "diese Node-Version kann das Skript nicht selbst neu starten, bitte von Hand neu starten" : this.deps.probe() !== target ? "sie l\xE4sst sich nicht starten" : null;
+    this.tested = problem ? null : target;
+    if (problem && this.refused !== target) {
+      this.refused = target;
+      this.deps.log(`Neue Version ${target} liegt bereit, aber ${problem}. Das Skript arbeitet mit ${this.deps.running} weiter.`);
+    }
+    return this.tested;
+  }
+};
+function restartArgs(args) {
+  const kept = args.filter((arg, i) => !/^--ersetzen(=|$)/.test(arg) && !(arg === "true" && args[i - 1] === "--ersetzen"));
+  return kept.includes("--no-update-check") ? kept : ["--no-update-check", ...kept];
+}
+var execve = () => process.execve;
+function canReplaceProcess() {
+  return typeof execve() === "function" && process.platform !== "win32";
+}
+function replaceProcess() {
+  execve()?.call(process, process.execPath, [process.execPath, ...process.execArgv, process.argv[1], ...restartArgs(process.argv.slice(2))], process.env);
+}
+function realUpgradeDeps(log2) {
+  return {
+    running: getCurrentVersion(),
+    installed: getInstalledVersion,
+    probe() {
+      const r = spawnSync5(process.execPath, [process.argv[1], "--version"], {
+        encoding: "utf8",
+        timeout: 15e3,
+        env: { ...process.env, KANDOWN_NO_UPDATE: "1" }
+      });
+      return r.status === 0 ? (r.stdout ?? "").trim() : null;
+    },
+    canRestart: canReplaceProcess(),
+    log: log2
+  };
+}
 
 // src/cli/commands/ki.ts
 var STATUS_LINE_MS = 5e3;
@@ -18606,7 +18686,7 @@ function wakeAll() {
   for (const finish of [...sleepers]) finish();
 }
 function claudeVersion(bin) {
-  const r = spawnSync5(bin, ["--version"], { encoding: "utf8", timeout: 15e3 });
+  const r = spawnSync6(bin, ["--version"], { encoding: "utf8", timeout: 15e3 });
   return r.status === 0 ? (r.stdout ?? "").trim() : "";
 }
 function realKiDeps(claudeBin, terminal = new StatusLine(process.stderr)) {
@@ -18627,14 +18707,14 @@ function realKiDeps(claudeBin, terminal = new StatusLine(process.stderr)) {
       }, done };
     },
     git(args, cwd) {
-      const r = spawnSync5("git", args, { cwd, encoding: "utf8" });
+      const r = spawnSync6("git", args, { cwd, encoding: "utf8" });
       return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? String(r.error ?? "") };
     },
     gitRemote: spawnGit,
     lastName: userLastName(),
     isClaudeAlive(pid) {
       if (pid <= 0) return false;
-      const r = spawnSync5("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8" });
+      const r = spawnSync6("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8" });
       return r.status === 0 && /claude/i.test(r.stdout ?? "");
     },
     newSessionId: () => randomUUID3(),
@@ -18735,10 +18815,10 @@ function realVmDeps(log2) {
       child.unref();
     },
     stopVm(name) {
-      spawnSync5(tart, ["stop", name], { encoding: "utf8", timeout: 9e4 });
+      spawnSync6(tart, ["stop", name], { encoding: "utf8", timeout: 9e4 });
     },
     isVmRunning(name) {
-      const r = spawnSync5(tart, ["list", "--format", "json"], { encoding: "utf8", timeout: 2e4 });
+      const r = spawnSync6(tart, ["list", "--format", "json"], { encoding: "utf8", timeout: 2e4 });
       try {
         const list = JSON.parse(r.stdout ?? "[]");
         return list.some((vm) => vm.Name === name && String(vm.State).toLowerCase() === "running");
@@ -18808,7 +18888,7 @@ function realInstanceDeps() {
     now: () => /* @__PURE__ */ new Date(),
     isScriptAlive(pid) {
       if (pid <= 0) return false;
-      const r = spawnSync5("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8" });
+      const r = spawnSync6("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8" });
       return r.status === 0 && /\bki\b/.test(r.stdout ?? "");
     },
     sendStop(pid) {
@@ -18862,7 +18942,7 @@ async function cmdKi(rawArgs) {
   const vmOk = settings.vm && readServerEntry(resolve16(kandownDir, ".."), settings.vm.server);
   const backup = settings.backup ? new DailyBackup(resolve16(kandownDir, ".."), settings, settings.backup, realBackupDeps(kiDeps.now, kiDeps.log, rewriteTicketText)) : void 0;
   info(settings.backup ? `T\xE4gliche Sicherung der Tickets: ${String(settings.backup.hour).padStart(2, "0")}:${String(settings.backup.minute).padStart(2, "0")} Uhr oder beim n\xE4chsten Start danach.` : "T\xE4gliche Sicherung der Tickets: aus (\u201Esicherung\u201C mit name, email und tokenDatei fehlt in ki.json).");
-  const runner = new KiRunner(kandownDir, mode, settings, kiDeps, vmOk ? realVmDeps(kiDeps.log) : void 0, backup);
+  const runner = new KiRunner(kandownDir, mode, settings, kiDeps, vmOk ? realVmDeps(kiDeps.log) : void 0, backup, new Upgrade(realUpgradeDeps(kiDeps.log)));
   const showStatus = () => {
     if (!process.stderr.isTTY) return;
     try {
@@ -18898,7 +18978,13 @@ async function cmdKi(rawArgs) {
   });
   const statusTimer = setInterval(showStatus, STATUS_LINE_MS);
   try {
-    await runner.run(() => stop);
+    const newer = await runner.run(() => stop);
+    if (newer && !stop) {
+      clearInterval(statusTimer);
+      terminal.update([]);
+      kiDeps.log(`Neue Version ${newer} (bisher ${getCurrentVersion()}): Das Skript startet sich neu.`);
+      replaceProcess();
+    }
     if (!replaced) await runner.stopVmAtExit();
   } finally {
     clearInterval(statusTimer);

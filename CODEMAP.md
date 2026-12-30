@@ -44,7 +44,7 @@ source to edit instead.
 
 - **`agents.ts`** · 72 lines — Lists every agent in the merged catalog (built-ins + `.kandown/agents.json`) with a live `which`-installed checkmark, and can seed/refresh the committed catalog file.
 - **`daemon.ts`** · 97 lines — Handles `kandown daemon <run|start|stop|restart|status|refresh-all>`.
-- **`ki.ts`** · 324 lines — `kandown ki --modus vorsichtig|auto|alles [--ersetzen] [--path .kandown]`.
+- **`ki.ts`** · 334 lines — `kandown ki --modus vorsichtig|auto|alles [--ersetzen] [--path .kandown]`.
 - **`project.ts`** · 140 lines — Handlers for `kandown init`, `update`/`upgrade`, `doctor`, and `work`.
 - **`rank.ts`** · 26 lines — `kandown rank init`: one-time switch to the global rank (Jira-style "Rank" by position, src/lib/rank.ts).
 - **`reslug.ts`** · 208 lines — Renames task files so their name says what they are: `tasks/t232.md` becomes `tasks/t232_remove_dead_code.md`.
@@ -74,7 +74,7 @@ source to edit instead.
 - **`board-reader.ts`** · 812 lines — Provides filesystem-based reading and writing of Kandown task files for the CLI.
 - **`browser.ts`** · 26 lines — Resolves and spawns the platform default browser for the given URL.
 - **`cascade.ts`** · 465 lines — The synchronous task-cascade engine.
-- **`cli-shared.ts`** · 381 lines — Argument parsing, deterministic nearest-ancestor project resolution, colored console output, and task-file path helpers shared across every `cmdX` command handler and the TUI launcher in src/cli/cli.ts.
+- **`cli-shared.ts`** · 382 lines — Argument parsing, deterministic nearest-ancestor project resolution, colored console output, and task-file path helpers shared across every `cmdX` command handler and the TUI launcher in src/cli/cli.ts.
 - **`config.ts`** · 138 lines — Keeps Node file I/O around the canonical shared Kandown config normalizer, plus nested value access used by the terminal settings screen.
 - **`daemon-auth.ts`** · 85 lines — Generates, validates and carries the per-project auth token shared between the daemon server, the web client and the TUI.
 - **`daemon.ts`** · 367 lines — Reads and controls the per-project web daemon from the terminal UI.
@@ -136,6 +136,7 @@ source to edit instead.
 - **`ki-parallel-t130.spec.ts`** · 257 lines — The rule itself (crossingRun), the entry "max_parallel_sessions" of ki.json (Q.1), the same repo in two worktrees (Q.3) and the VM for only one run (Q.2), with real board files, real git and a stand-in for Claude Code.
 - **`ki-progress-t128.spec.ts`** · 74 lines — Messages and steps in plain words, and no secret in any line.
 - **`ki-runner-t107.spec.ts`** · 692 lines — Real board files, real git (worktrees in a temp folder); the Claude Code run is replaced by a function that moves the ticket, writes a session log and prints stream-json lines like the real program.
+- **`ki-upgrade-t173.spec.ts`** · 251 lines — The runner with real board files and git and a stand-in for Claude Code; the version on disk is set by the test.
 - **`ki-usage-limit-t168.spec.ts`** · 280 lines — Replays the evening of 29.12.2026 with a clock the test sets: the limit ends at 19:40, Claude Code still reports the same limit at 19:47 and does nothing.
 - **`ki-vm-t107.spec.ts`** · 591 lines — Real board files and real git; Claude Code, tart and the VM's MCP server are stand-ins.
 - **`mcp-questions-t131.spec.ts`** · 131 lines — Drives create_task and update_task over the real MCP handler: a body with a section of open questions is refused with a pointer to add_question and changes no file.
@@ -189,7 +190,7 @@ source to edit instead.
 - **`backup.ts`** · 247 lines — Once a day the script commits `tasks` and `.kandown` of the project to its main branch and uploads the commit (Q.1 A).
 - **`board.ts`** · 224 lines — Reads the tickets and writes what the script itself is responsible for: the assignee ("KI"/"Human"/"Money"), the session row with its note (numbers from the Claude Code log, t102) and the column, only in the script's own cases (table in…
 - **`checks.ts`** · 30 lines — Decides, without writing anything, whether a ticket may start now.
-- **`control.ts`** · 578 lines — The only block that knows the others (picture t107-bausteine.png).
+- **`control.ts`** · 603 lines — The only block that knows the others (picture t107-bausteine.png).
 - **`folders.ts`** · 457 lines — - In Progress: one git worktree per repo of the ticket (Q.2, Q.9 A, Q.16 A), branch = ticket id, rebased on the main branch before every run.
 - **`github.ts`** · 157 lines — Two questions the clean-up asks before it deletes a ticket's code (folders.ts): is it in the main branch, and if not, is it on GitHub?
 - **`instance.ts`** · 134 lines — One script reads the board and gives the tickets to the AI.
@@ -203,6 +204,7 @@ source to edit instead.
 - **`states.ts`** · 166 lines — Each end of a run (and each refusal before a start) is one state.
 - **`test-board.ts`** · 108 lines — Lets the user try a change to Kandown before it is merged, like "Open in Xcode" does for an app: the ticket's worktree is started as a board of its own, on this computer, next to the user's real board.
 - **`types.ts`** · 107 lines — Used by every building block (t107 Q.27, picture t107-bausteine.png): 1 control.ts Steuerung: one pass after the other, the only block that knows the others 2 selection.ts Auswahl: which ticket next 3 checks.ts Prüfungen vor dem Start:…
+- **`upgrade.ts`** · 96 lines — After a merge the project folder of Kandown is moved forward, so the new version lies on the Mac while the script still runs the old code.
 - **`vm.ts`** · 574 lines — The one VM the AI tests in.
 - **`workspace.ts`** · 63 lines — Which project files the open ticket can open, and opening one.
 
@@ -627,6 +629,6 @@ source to edit instead.
 
 ## Coverage
 
-489 of 489 eligible files carry an `@description` header.
+491 of 491 eligible files carry an `@description` header.
 
 Every eligible file is documented. `scripts/build-codemap.js --check` keeps it that way.

@@ -196,7 +196,7 @@
     },
     {
       "path": "src/cli/commands/ki.ts",
-      "lines": 324,
+      "lines": 334,
       "title": "kandown ki — the script of t107",
       "summary": "`kandown ki --modus vorsichtig|auto|alles [--ersetzen] [--path .kandown]`.",
       "exports": "cmdKi, realKiDeps, realVmDeps, tartRunArgs, spawnMcpClient"
@@ -531,6 +531,12 @@
       "lines": 692,
       "title": "The script `kandown ki` (t107) with a stand-in for Claude Code",
       "summary": "Real board files, real git (worktrees in a temp folder); the Claude Code run is replaced by a function that moves the ticket, writes a session log and prints stream-json lines like the real program."
+    },
+    {
+      "path": "src/cli/lib/__tests__/ki-upgrade-t173.spec.ts",
+      "lines": 251,
+      "title": "The script goes on with a newer version of itself (t173)",
+      "summary": "The runner with real board files and git and a stand-in for Claude Code; the version on disk is set by the test."
     },
     {
       "path": "src/cli/lib/__tests__/ki-usage-limit-t168.spec.ts",
@@ -1249,7 +1255,7 @@
     },
     {
       "path": "src/cli/lib/cli-shared.ts",
-      "lines": 381,
+      "lines": 382,
       "title": "CLI shared utilities",
       "summary": "Argument parsing, deterministic nearest-ancestor project resolution, colored console output, and task-file path helpers shared across every `cmdX` command handler and the TUI launcher in src/cli/cli.ts.",
       "functions": [
@@ -1523,7 +1529,7 @@
     },
     {
       "path": "src/cli/lib/ki/control.ts",
-      "lines": 578,
+      "lines": 603,
       "title": "Steuerung (building block 1 of `kandown ki`, t107): starts the runs and turns their ends into states",
       "summary": "The only block that knows the others (picture t107-bausteine.png).",
       "exports": "RunInfo, RunnerStatus, StepResult, KiRunner"
@@ -1676,6 +1682,13 @@
       "title": "Shared types of the script `kandown ki` (t107)",
       "summary": "Used by every building block (t107 Q.27, picture t107-bausteine.png): 1 control.ts Steuerung: one pass after the other, the only block that knows the others 2 selection.ts Auswahl: which ticket next 3 checks.ts Prüfungen vor dem Start:…",
       "exports": "KiMode, PERMISSION_MODE, ASSIGNEE_KI, ASSIGNEE_HUMAN, ASSIGNEE_MONEY, SpawnedRun, KiDeps, KiTask, KiFolder, claudeProjectKey, hhmm"
+    },
+    {
+      "path": "src/cli/lib/ki/upgrade.ts",
+      "lines": 96,
+      "title": "The script goes on with a newer version of itself (part of `kandown ki`, t173)",
+      "summary": "After a merge the project folder of Kandown is moved forward, so the new version lies on the Mac while the script still runs the old code.",
+      "exports": "UpgradeDeps, Upgrade, restartArgs, realUpgradeDeps, canReplaceProcess, replaceProcess"
     },
     {
       "path": "src/cli/lib/ki/vm.ts",
