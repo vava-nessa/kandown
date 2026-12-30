@@ -86,13 +86,13 @@ function vmDeps(): VmDeps {
   };
 }
 
-function runner(): KiRunner {
+function runner(upgrade?: ConstructorParameters<typeof KiRunner>[6]): KiRunner {
   const deps: KiDeps = {
     now: () => now, sleep: async () => { now = new Date(now.getTime() + 20_000); await new Promise(r => setTimeout(r, 0)); },
     spawnClaude: () => { throw new Error('no run expected'); },
     git: (args, cwd) => git(args, cwd), isClaudeAlive: () => false, newSessionId: () => 's', log: m => log.push(m),
   };
-  return new KiRunner(join(board, '.kandown'), 'auto', loadKiSettings(join(board, '.kandown'), root), deps, vmDeps());
+  return new KiRunner(join(board, '.kandown'), 'auto', loadKiSettings(join(board, '.kandown'), root), deps, vmDeps(), undefined, upgrade);
 }
 
 async function pass(at?: Date, r = runner()): Promise<void> {
@@ -218,6 +218,19 @@ describe('daily, only when the code has changed', () => {
     expect(calls).toEqual([[]]);
     expect(killed).toBe(2);
     expect(existsSync(join(stateDir(), 'vm-app.json'))).toBe(false);
+  });
+
+  it('a newer version of the script (t173): the restart waits for the full tests, new ones do not start', async () => {
+    const upgrade = (from: () => boolean) => ({ pending: () => from() ? '9.9.9' : null });
+    now = day(28);
+    expect(await runner(upgrade(() => calls.length > 0)).run()).toBe('9.9.9');
+    expect(log.some(l => l.includes('Volle Tests grün'))).toBe(true);
+    expect(existsSync(join(stateDir(), 'vm-app.json'))).toBe(false);
+
+    commit('app.txt', 'zwei\n', 't5: neu');
+    now = day(29);
+    expect(await runner(upgrade(() => true)).run()).toBe('9.9.9');
+    expect(calls).toHaveLength(1);
   });
 });
 

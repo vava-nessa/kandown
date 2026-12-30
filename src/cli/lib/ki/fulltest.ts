@@ -139,6 +139,11 @@ export class FullTests {
     this.work = this.pass().finally(() => { this.work = null; });
   }
 
+  /** Something is on right now; a restart of the script (t173) waits for it. */
+  get running(): boolean {
+    return this.work !== null;
+  }
+
   /** The end of what is on right now (for the tests). */
   async idle(): Promise<void> {
     await this.work;
