@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.99";
+    KANDOWN_VERSION = "0.59.100";
   }
 });
 
@@ -1768,23 +1768,42 @@ function extractSubtasks(body) {
   const kept = [];
   let inSubtaskSection = false;
   let inQuestionSection = false;
+  let inCodeFence = false;
+  let joining = false;
+  const keep = (line) => {
+    if (joining) {
+      if (line.trim() === "") return;
+      if (kept.length > 0) kept.push("");
+      joining = false;
+    }
+    kept.push(line);
+  };
+  const keepHeading = (line) => {
+    if (inCodeFence || !OWN_HEADING.test(line)) {
+      keep(line);
+      return;
+    }
+    while (kept.length > 0 && kept[kept.length - 1].trim() === "") kept.pop();
+    joining = true;
+  };
   for (const line of lines) {
+    if (/^\s*(```|~~~)/.test(line)) inCodeFence = !inCodeFence;
     if (SUBTASK_HEADING.test(line)) {
       inSubtaskSection = true;
       inQuestionSection = false;
-      kept.push(line);
+      keepHeading(line);
       continue;
     }
     if (QUESTION_HEADING.test(line)) {
       inQuestionSection = true;
       inSubtaskSection = false;
-      kept.push(line);
+      keepHeading(line);
       continue;
     }
     if (/^#{1,6}\s+/.test(line) && (inSubtaskSection || inQuestionSection)) {
       inSubtaskSection = false;
       inQuestionSection = false;
-      kept.push(line);
+      keep(line);
       continue;
     }
     const m = line.match(/^\s*-\s+\[([ xX])\]\s*(.*)$/);
@@ -1857,7 +1876,7 @@ ${nextLine}` : nextLine;
 ${nextLine}` : nextLine;
       continue;
     }
-    kept.push(line);
+    keep(line);
   }
   return { subtasks, bodyWithoutSubtasks: kept.join("\n") };
 }
@@ -1917,13 +1936,12 @@ ${subtaskLines.join("\n")}
 
 ${tail}`;
     }
-    const prefix = safeBody.trimEnd();
+    const prefix = safeBody.trim() ? safeBody.replace(/(\r?\n[ \t]*)+$/, "") : "";
     return `${prefix ? `${prefix}
 
 ` : ""}${title2}
 
-${subtaskLines.join("\n")}
-`;
+${subtaskLines.join("\n")}`;
   }
   let sectionEndIdx = subtaskHeaderIdx + 1;
   while (sectionEndIdx < lines.length && !/^#{1,6}\s+/.test(lines[sectionEndIdx] ?? "")) {
@@ -1949,7 +1967,7 @@ ${section2}${suffix ? `
 
 ${suffix}` : ""}`;
 }
-var SUBTASK_HEADING, QUESTION_HEADING;
+var SUBTASK_HEADING, QUESTION_HEADING, OWN_HEADING;
 var init_parser = __esm({
   "src/lib/parser.ts"() {
     "use strict";
@@ -1963,6 +1981,7 @@ var init_parser = __esm({
     init_questions();
     SUBTASK_HEADING = /^#{1,6}\s+(subtasks?|sous[- ]t[âa]ches?|crit[èe]res?)/i;
     QUESTION_HEADING = /^#{1,6}\s+questions?\s*$/i;
+    OWN_HEADING = /^## (Subtasks|Questions)\s*$/;
   }
 });
 
