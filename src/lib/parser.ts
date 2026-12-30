@@ -350,6 +350,18 @@ export function nextQuestionNumber(items: Subtask[]): number {
   return items.reduce((max, item) => (typeof item.question === 'number' && item.question > max ? item.question : max), 0) + 1;
 }
 
+/**
+ * 📖 t156: the headings injectSubtasks writes itself. extractSubtasks leaves them
+ * out of the body, otherwise they show up as text in the description field.
+ * Any other spelling ("### Critères", "## Subtasks (v2)") stays, it could not be restored.
+ */
+const OWN_HEADING = /^## (Subtasks|Questions)\s*$/;
+
+/**
+ * 📖 Splits a body into its checklist items and the description. Our own section
+ * headings go too (t156), injectSubtasks adds them again when there are items;
+ * other text inside those sections stays part of the description.
+ */
 export function extractSubtasks(body: string): { subtasks: Subtask[]; bodyWithoutSubtasks: string } {
   const subtasks: Subtask[] = [];
   if (!body || typeof body !== 'string') return { subtasks, bodyWithoutSubtasks: body ?? '' };
@@ -357,24 +369,45 @@ export function extractSubtasks(body: string): { subtasks: Subtask[]; bodyWithou
   const kept: string[] = [];
   let inSubtaskSection = false;
   let inQuestionSection = false;
+  let inCodeFence = false;
+  // 📖 t156: a left out heading leaves one empty line between the text around it.
+  let joining = false;
+  const keep = (line: string) => {
+    if (joining) {
+      if (line.trim() === '') return;
+      if (kept.length > 0) kept.push('');
+      joining = false;
+    }
+    kept.push(line);
+  };
+  const keepHeading = (line: string) => {
+    // 📖 Inside a code block the line is an example the user wrote.
+    if (inCodeFence || !OWN_HEADING.test(line)) {
+      keep(line);
+      return;
+    }
+    while (kept.length > 0 && kept[kept.length - 1]!.trim() === '') kept.pop();
+    joining = true;
+  };
 
   for (const line of lines) {
+    if (/^\s*(```|~~~)/.test(line)) inCodeFence = !inCodeFence;
     if (SUBTASK_HEADING.test(line)) {
       inSubtaskSection = true;
       inQuestionSection = false;
-      kept.push(line);
+      keepHeading(line);
       continue;
     }
     if (QUESTION_HEADING.test(line)) {
       inQuestionSection = true;
       inSubtaskSection = false;
-      kept.push(line);
+      keepHeading(line);
       continue;
     }
     if (/^#{1,6}\s+/.test(line) && (inSubtaskSection || inQuestionSection)) {
       inSubtaskSection = false;
       inQuestionSection = false;
-      kept.push(line);
+      keep(line);
       continue;
     }
     const m = line.match(/^\s*-\s+\[([ xX])\]\s*(.*)$/);
@@ -463,7 +496,7 @@ export function extractSubtasks(body: string): { subtasks: Subtask[]; bodyWithou
         : nextLine;
       continue;
     }
-    kept.push(line);
+    keep(line);
   }
 
   return { subtasks, bodyWithoutSubtasks: kept.join('\n') };
@@ -535,8 +568,9 @@ function injectSection(safeBody: string, heading: RegExp, title: string, itemLin
       const tail = lines.slice(beforeIdx).join('\n');
       return `${head ? `${head}\n\n` : ''}${title}\n\n${subtaskLines.join('\n')}\n\n${tail}`;
     }
-    const prefix = safeBody.trimEnd();
-    return `${prefix ? `${prefix}\n\n` : ''}${title}\n\n${subtaskLines.join('\n')}\n`;
+    // 📖 Only empty lines go: a space at the end of the last answer belongs to the user (t156).
+    const prefix = safeBody.trim() ? safeBody.replace(/(\r?\n[ \t]*)+$/, '') : '';
+    return `${prefix ? `${prefix}\n\n` : ''}${title}\n\n${subtaskLines.join('\n')}`;
   }
 
   let sectionEndIdx = subtaskHeaderIdx + 1;
