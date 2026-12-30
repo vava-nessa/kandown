@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.99";
+    KANDOWN_VERSION = "0.59.101";
   }
 });
 
@@ -1768,23 +1768,42 @@ function extractSubtasks(body) {
   const kept = [];
   let inSubtaskSection = false;
   let inQuestionSection = false;
+  let inCodeFence = false;
+  let joining = false;
+  const keep = (line) => {
+    if (joining) {
+      if (line.trim() === "") return;
+      if (kept.length > 0) kept.push("");
+      joining = false;
+    }
+    kept.push(line);
+  };
+  const keepHeading = (line) => {
+    if (inCodeFence || !OWN_HEADING.test(line)) {
+      keep(line);
+      return;
+    }
+    while (kept.length > 0 && kept[kept.length - 1].trim() === "") kept.pop();
+    joining = true;
+  };
   for (const line of lines) {
+    if (/^\s*(```|~~~)/.test(line)) inCodeFence = !inCodeFence;
     if (SUBTASK_HEADING.test(line)) {
       inSubtaskSection = true;
       inQuestionSection = false;
-      kept.push(line);
+      keepHeading(line);
       continue;
     }
     if (QUESTION_HEADING.test(line)) {
       inQuestionSection = true;
       inSubtaskSection = false;
-      kept.push(line);
+      keepHeading(line);
       continue;
     }
     if (/^#{1,6}\s+/.test(line) && (inSubtaskSection || inQuestionSection)) {
       inSubtaskSection = false;
       inQuestionSection = false;
-      kept.push(line);
+      keep(line);
       continue;
     }
     const m = line.match(/^\s*-\s+\[([ xX])\]\s*(.*)$/);
@@ -1857,7 +1876,7 @@ ${nextLine}` : nextLine;
 ${nextLine}` : nextLine;
       continue;
     }
-    kept.push(line);
+    keep(line);
   }
   return { subtasks, bodyWithoutSubtasks: kept.join("\n") };
 }
@@ -1917,13 +1936,12 @@ ${subtaskLines.join("\n")}
 
 ${tail}`;
     }
-    const prefix = safeBody.trimEnd();
+    const prefix = safeBody.trim() ? safeBody.replace(/(\r?\n[ \t]*)+$/, "") : "";
     return `${prefix ? `${prefix}
 
 ` : ""}${title2}
 
-${subtaskLines.join("\n")}
-`;
+${subtaskLines.join("\n")}`;
   }
   let sectionEndIdx = subtaskHeaderIdx + 1;
   while (sectionEndIdx < lines.length && !/^#{1,6}\s+/.test(lines[sectionEndIdx] ?? "")) {
@@ -1949,7 +1967,7 @@ ${section2}${suffix ? `
 
 ${suffix}` : ""}`;
 }
-var SUBTASK_HEADING, QUESTION_HEADING;
+var SUBTASK_HEADING, QUESTION_HEADING, OWN_HEADING;
 var init_parser = __esm({
   "src/lib/parser.ts"() {
     "use strict";
@@ -1963,6 +1981,7 @@ var init_parser = __esm({
     init_questions();
     SUBTASK_HEADING = /^#{1,6}\s+(subtasks?|sous[- ]t[âa]ches?|crit[èe]res?)/i;
     QUESTION_HEADING = /^#{1,6}\s+questions?\s*$/i;
+    OWN_HEADING = /^## (Subtasks|Questions)\s*$/;
   }
 });
 
@@ -6478,6 +6497,81 @@ function applyTextEdits(body, edits) {
 // src/cli/lib/mcp.ts
 init_comments();
 init_questions();
+
+// src/lib/question-sections.ts
+init_parser();
+var LEAD = "(?:(?:noch|weiterhin|weitere|weiter|aktuell|derzeit|wichtige|meine|unsere|alle|die|diese|was|ist|sind|open|remaining|further|outstanding)\\s+)*";
+var TAIL = "(?:\\s+(?:an|bei|vor|zu|zum|zur|f\xFCr|von|ist|sind|bleibt|bleiben|for|to|about|before)(?:\\s.*)?)?";
+var LABELS = [
+  `${LEAD}(?:offene[nrs]?\\s+)?(?:r\xFCck|nach|verst\xE4ndnis)?fragen?${TAIL}`,
+  `${LEAD}offene?[nrs]?(?:\\s+(?:punkte?|themen|entscheidungen|stellen))?${TAIL}`,
+  "(?:.*\\s)?zu\\s+kl\xE4rende[nrs]?(?:\\s.*)?",
+  `(?:.*\\s)?zu\\s+kl\xE4ren${TAIL}`,
+  `${LEAD}(?:kl\xE4rungsbedarf|ungekl\xE4rt(?:e[nrs]?(?:\\s+\\S+)?)?|unklar(?:heiten|e[nrs]?\\s+\\S+)?)${TAIL}`,
+  `${LEAD}(?:questions?|open\\s+(?:points?|issues?|items?))${TAIL}`,
+  "(?:.*\\s)?to\\s+(?:be\\s+clarified|clarify)"
+].map((source) => new RegExp(`^${source}$`, "i"));
+var isQuestionLabel = (label) => LABELS.some((pattern) => pattern.test(label));
+function bareLabel(raw) {
+  return raw.replace(/[*_`„“”"]/g, "").replace(/\([^)]*\)/g, " ").replace(/^[^\p{L}]+/u, "").replace(/[\s:.?!#]+$/, "").replace(/\s+/g, " ").trim();
+}
+function questionLabelOf(line) {
+  const heading = line.match(/^\s{0,3}#{1,6}\s+(.*)$/);
+  if (heading) {
+    const whole = bareLabel(heading[1]);
+    const lead = bareLabel(heading[1].split(":")[0]);
+    return isQuestionLabel(whole) || isQuestionLabel(lead) ? whole : void 0;
+  }
+  const bullet = /^\s*(?:[-*+]|\d+[.)])\s+/.test(line);
+  const text = line.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, "").trim();
+  const isBold = /^(\*\*|__)[^*_]+\1:?$/.test(text);
+  const colon = text.indexOf(":");
+  if (colon === -1) {
+    const label2 = bareLabel(text);
+    return (isBold || !bullet && label2.split(" ").length <= 2) && isQuestionLabel(label2) ? label2 : void 0;
+  }
+  const label = bareLabel(text.slice(0, colon));
+  if (!isQuestionLabel(label)) return void 0;
+  const rest = text.slice(colon + 1).replace(/[*_\s]/g, "");
+  if (bullet && rest && /^offen$/i.test(label) && !rest.includes("?")) return void 0;
+  return label;
+}
+function findQuestionSections(body) {
+  const found = [];
+  let fence;
+  let inChecklist = false;
+  for (const line of (body ?? "").split(/\r?\n/)) {
+    const mark = line.match(/^\s*(`{3,}|~{3,})/)?.[1];
+    if (fence) {
+      if (mark && mark[0] === fence[0] && mark.length >= fence.length) fence = void 0;
+      continue;
+    }
+    if (mark) {
+      fence = mark;
+      continue;
+    }
+    if (QUESTION_HEADING.test(line) || SUBTASK_HEADING.test(line)) {
+      inChecklist = true;
+      continue;
+    }
+    if (/^#{1,6}\s+/.test(line)) inChecklist = false;
+    if (inChecklist || /^\s*>/.test(line)) continue;
+    const label = questionLabelOf(line);
+    if (label) found.push(label);
+  }
+  return found;
+}
+function newQuestionSection(before, after) {
+  const known = findQuestionSections(before).map((label) => label.toLowerCase());
+  return findQuestionSections(after).find((label) => {
+    const at = known.indexOf(label.toLowerCase());
+    if (at === -1) return true;
+    known.splice(at, 1);
+    return false;
+  });
+}
+
+// src/cli/lib/mcp.ts
 init_elements();
 function startMcpServer(kandownDir) {
   process.stdin.setEncoding("utf8");
@@ -6569,6 +6663,10 @@ function guardBodyEdit(before, after) {
   const forged = next.find((item) => !isQuestion(item) && item.assignee === "human" && item.done && !checkedByUser.has(item.text));
   if (forged) throw new McpToolError(`"${forged.text}" is assigned to the human: only the user checks it`);
 }
+function questionSectionError(before, after) {
+  const label = typeof after === "string" ? newQuestionSection(before, after) : void 0;
+  return label && `Offene Fragen bitte mit add_question stellen: \u201E${label}\u201C geh\xF6rt nicht in die Beschreibung. Nichts wurde gespeichert. (Open questions belong into the Questions section: leave this part out of the body, then call add_question once per question.)`;
+}
 function dependencyList(value) {
   const raw = Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : [];
   return raw.filter((d) => typeof d === "string").map((d) => d.trim()).filter(Boolean);
@@ -6637,7 +6735,7 @@ function handleJsonRpc(kandownDir, req) {
           },
           {
             name: "create_task",
-            description: "Create a new task on the Kandown board",
+            description: 'Create a new task on the Kandown board. Open questions do not belong into the body (a section like "Zu kl\xE4ren" or "Open questions" is refused): create the task, then ask each one with add_question.',
             inputSchema: {
               type: "object",
               properties: {
@@ -6692,7 +6790,7 @@ function handleJsonRpc(kandownDir, req) {
           },
           {
             name: "update_task",
-            description: "Edit a task: title, category, element, priority, and its markdown body, either replaced whole (body) or by exact snippets (edits). get_task shows the current body.",
+            description: "Edit a task: title, category, element, priority, and its markdown body, either replaced whole (body) or by exact snippets (edits). get_task shows the current body. A body that adds a section of open questions is refused: ask them with add_question.",
             inputSchema: {
               type: "object",
               properties: {
@@ -6851,6 +6949,11 @@ function handleJsonRpc(kandownDir, req) {
       return;
     }
     if (name === "create_task") {
+      const refused = questionSectionError("", args.body);
+      if (refused) {
+        sendResponse(id, { error: { code: -32602, message: refused } });
+        return;
+      }
       return gatedMcpCall(id, async () => {
         const host = await loadExtensionHost(kandownDir);
         const gate = await runExtensionCreateGates(host, String(args.title ?? ""), args.status, "mcp");
@@ -6940,7 +7043,11 @@ function handleJsonRpc(kandownDir, req) {
           }
           changed.push(`body (${args.edits.length} edit${args.edits.length === 1 ? "" : "s"})`);
         }
-        if (body !== task.body) guardBodyEdit(task.body, body);
+        if (body !== task.body) {
+          guardBodyEdit(task.body, body);
+          const refused = questionSectionError(task.body, body);
+          if (refused) throw new McpToolError(refused);
+        }
         if (!changed.length) throw new McpToolError("Nothing to change: give title, category, element, priority, body or edits");
         saveEditedTask(kandownDir, task.id, fm, body);
         return `Updated ${task.id}: ${changed.join(", ")}`;

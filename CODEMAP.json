@@ -545,6 +545,12 @@
       "summary": "Real board files and real git; Claude Code, tart and the VM's MCP server are stand-ins."
     },
     {
+      "path": "src/cli/lib/__tests__/mcp-questions-t131.spec.ts",
+      "lines": 131,
+      "title": "Open questions stay out of the description (t131)",
+      "summary": "Drives create_task and update_task over the real MCP handler: a body with a section of open questions is refused with a pointer to add_question and changes no file."
+    },
+    {
       "path": "src/cli/lib/__tests__/mcp.spec.ts",
       "lines": 503,
       "title": "MCP server integration tests",
@@ -1734,7 +1740,7 @@
     },
     {
       "path": "src/cli/lib/mcp.ts",
-      "lines": 722,
+      "lines": 740,
       "title": "Stdio MCP server for Kandown",
       "summary": "Exposes Kandown task operations to MCP hosts (Claude Desktop, VSCode, etc.) via JSON-RPC 2.0 over stdin/stdout.",
       "functions": [
@@ -4495,6 +4501,12 @@
       "summary": "Jira-style \"Rank\" by position: ranks are unique, ordered as strings, and there is always room between two of them, so a move changes only the moved task."
     },
     {
+      "path": "src/lib/__tests__/section-headings-t156.spec.ts",
+      "lines": 55,
+      "title": "Section headings and the description (t156)",
+      "summary": "The headings `## Subtasks` and `## Questions` belong to the file, not to the description field: they are left out when a task is read and written again when it is saved."
+    },
+    {
       "path": "src/lib/__tests__/sessions-t102.spec.ts",
       "lines": 293,
       "title": "KI sessions of a task: file format, log reading, € amount, table (t102)",
@@ -6085,7 +6097,7 @@
     },
     {
       "path": "src/lib/parser.ts",
-      "lines": 604,
+      "lines": 638,
       "title": "Markdown parser utilities",
       "summary": "Parses Kandown task markdown into typed structures, builds board columns from task frontmatter, extracts editable subtasks, reinjects them on save, and performs lightweight cached task-content search for the web UI.",
       "functions": [
@@ -6220,6 +6232,23 @@
         }
       ],
       "exports": "PickerOption, filterPickerOptions, pickedValue"
+    },
+    {
+      "path": "src/lib/question-sections.ts",
+      "lines": 115,
+      "title": "Question sections in a task description",
+      "summary": "Finds headings and label lines that collect open questions (\"Zu klären\", \"Offen\", \"Rückfragen\", \"Fragen\", \"Open questions\") outside the Questions section.",
+      "functions": [
+        {
+          "name": "findQuestionSections: every such heading or label, in order",
+          "summary": null
+        },
+        {
+          "name": "newQuestionSection: the first one an edit adds",
+          "summary": null
+        }
+      ],
+      "exports": "findQuestionSections, newQuestionSection"
     },
     {
       "path": "src/lib/questions.ts",

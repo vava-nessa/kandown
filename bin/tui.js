@@ -55950,6 +55950,7 @@ var QUESTION_HEADING = /^#{1,6}\s+questions?\s*$/i;
 function nextQuestionNumber(items) {
   return items.reduce((max, item) => typeof item.question === "number" && item.question > max ? item.question : max, 0) + 1;
 }
+var OWN_HEADING = /^## (Subtasks|Questions)\s*$/;
 function extractSubtasks(body) {
   const subtasks = [];
   if (!body || typeof body !== "string") return { subtasks, bodyWithoutSubtasks: body ?? "" };
@@ -55957,23 +55958,42 @@ function extractSubtasks(body) {
   const kept = [];
   let inSubtaskSection = false;
   let inQuestionSection = false;
+  let inCodeFence = false;
+  let joining = false;
+  const keep = (line) => {
+    if (joining) {
+      if (line.trim() === "") return;
+      if (kept.length > 0) kept.push("");
+      joining = false;
+    }
+    kept.push(line);
+  };
+  const keepHeading = (line) => {
+    if (inCodeFence || !OWN_HEADING.test(line)) {
+      keep(line);
+      return;
+    }
+    while (kept.length > 0 && kept[kept.length - 1].trim() === "") kept.pop();
+    joining = true;
+  };
   for (const line of lines) {
+    if (/^\s*(```|~~~)/.test(line)) inCodeFence = !inCodeFence;
     if (SUBTASK_HEADING.test(line)) {
       inSubtaskSection = true;
       inQuestionSection = false;
-      kept.push(line);
+      keepHeading(line);
       continue;
     }
     if (QUESTION_HEADING.test(line)) {
       inQuestionSection = true;
       inSubtaskSection = false;
-      kept.push(line);
+      keepHeading(line);
       continue;
     }
     if (/^#{1,6}\s+/.test(line) && (inSubtaskSection || inQuestionSection)) {
       inSubtaskSection = false;
       inQuestionSection = false;
-      kept.push(line);
+      keep(line);
       continue;
     }
     const m = line.match(/^\s*-\s+\[([ xX])\]\s*(.*)$/);
@@ -56046,7 +56066,7 @@ ${nextLine}` : nextLine;
 ${nextLine}` : nextLine;
       continue;
     }
-    kept.push(line);
+    keep(line);
   }
   return { subtasks, bodyWithoutSubtasks: kept.join("\n") };
 }
@@ -56719,7 +56739,7 @@ import { spawn, execSync } from "child_process";
 import { homedir } from "os";
 
 // src/lib/version.ts
-var KANDOWN_VERSION = "0.59.99";
+var KANDOWN_VERSION = "0.59.101";
 
 // src/cli/lib/updater.ts
 import { fileURLToPath } from "url";

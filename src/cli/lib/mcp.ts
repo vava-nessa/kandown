@@ -13,6 +13,8 @@
  * in the browser (storeAttachment: same name and content reuses the file,
  * same name and other content gets `name-2.ext`, nothing is overwritten) and
  * lists it under `attachments:`; description and subtasks stay unchanged.
+ * 📖 create_task and update_task refuse a body that adds a section of open
+ * questions (t131, question-sections.ts): questions go through add_question.
  *
  * @functions
  *  → startMcpServer — starts stdio JSON-RPC loop
@@ -38,6 +40,7 @@ import type { Subtask, TaskFrontmatter } from '../../lib/types.js';
 import { COMMENT_KI, newComment, parseComments, serializeComments } from '../../lib/comments.js';
 import { answerText, choose, insertQuestion, OTHER, parseQuestion, questionLabel } from '../../lib/questions.js';
 import { isHumanItem } from '../../lib/checklist.js';
+import { newQuestionSection } from '../../lib/question-sections.js';
 import { elementsValue, taskElements } from '../../lib/elements.js';
 
 interface JsonRpcRequest {
@@ -170,6 +173,12 @@ function guardBodyEdit(before: string, after: string): void {
   if (forged) throw new McpToolError(`"${forged.text}" is assigned to the human: only the user checks it`);
 }
 
+/** 📖 t131: error text when a body adds a section of open questions, undefined when it does not. */
+function questionSectionError(before: string, after: unknown): string | undefined {
+  const label = typeof after === 'string' ? newQuestionSection(before, after) : undefined;
+  return label && `Offene Fragen bitte mit add_question stellen: „${label}“ gehört nicht in die Beschreibung. Nichts wurde gespeichert. (Open questions belong into the Questions section: leave this part out of the body, then call add_question once per question.)`;
+}
+
 /** 📖 A task's `depends_on` as a clean list of ids, whatever shape the file uses. */
 function dependencyList(value: unknown): string[] {
   const raw = Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : [];
@@ -252,7 +261,7 @@ export function handleJsonRpc(kandownDir: string, req: JsonRpcRequest): void | P
           },
           {
             name: 'create_task',
-            description: 'Create a new task on the Kandown board',
+            description: 'Create a new task on the Kandown board. Open questions do not belong into the body (a section like "Zu klären" or "Open questions" is refused): create the task, then ask each one with add_question.',
             inputSchema: {
               type: 'object',
               properties: {
@@ -307,7 +316,7 @@ export function handleJsonRpc(kandownDir: string, req: JsonRpcRequest): void | P
           },
           {
             name: 'update_task',
-            description: 'Edit a task: title, category, element, priority, and its markdown body, either replaced whole (body) or by exact snippets (edits). get_task shows the current body.',
+            description: 'Edit a task: title, category, element, priority, and its markdown body, either replaced whole (body) or by exact snippets (edits). get_task shows the current body. A body that adds a section of open questions is refused: ask them with add_question.',
             inputSchema: {
               type: 'object',
               properties: {
@@ -475,6 +484,11 @@ export function handleJsonRpc(kandownDir: string, req: JsonRpcRequest): void | P
     }
 
     if (name === 'create_task') {
+      const refused = questionSectionError('', args.body);
+      if (refused) {
+        sendResponse(id, { error: { code: -32602, message: refused } });
+        return;
+      }
       // 📖 Same extension gates as the browser and the CLI, tagged 'mcp' so a
       // gate can hold agents to different rules than the human at the board.
       return gatedMcpCall(id, async () => {
@@ -555,7 +569,11 @@ export function handleJsonRpc(kandownDir: string, req: JsonRpcRequest): void | P
           try { body = applyTextEdits(body, args.edits); } catch (e) { throw new McpToolError((e as Error).message); }
           changed.push(`body (${args.edits.length} edit${args.edits.length === 1 ? '' : 's'})`);
         }
-        if (body !== task.body) guardBodyEdit(task.body, body);
+        if (body !== task.body) {
+          guardBodyEdit(task.body, body);
+          const refused = questionSectionError(task.body, body);
+          if (refused) throw new McpToolError(refused);
+        }
         if (!changed.length) throw new McpToolError('Nothing to change: give title, category, element, priority, body or edits');
         saveEditedTask(kandownDir, task.id, fm, body);
         return `Updated ${task.id}: ${changed.join(', ')}`;
