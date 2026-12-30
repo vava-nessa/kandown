@@ -341,9 +341,9 @@ export function extractArchivedTasks(tasks: ParsedTask[]): BoardTask[] {
     .map(task => taskToBoardTask(task));
 }
 
-const SUBTASK_HEADING = /^#{1,6}\s+(subtasks?|sous[- ]t[âa]ches?|crit[èe]res?)/i;
+export const SUBTASK_HEADING = /^#{1,6}\s+(subtasks?|sous[- ]t[âa]ches?|crit[èe]res?)/i;
 /** 📖 t101: the questions section (`## Questions`), placed above the subtasks. */
-const QUESTION_HEADING = /^#{1,6}\s+questions?\s*$/i;
+export const QUESTION_HEADING = /^#{1,6}\s+questions?\s*$/i;
 
 /** 📖 t101: number for a new question = highest number on the task + 1 (a deleted last number comes back). */
 export function nextQuestionNumber(items: Subtask[]): number {
