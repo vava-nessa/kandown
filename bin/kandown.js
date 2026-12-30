@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.102";
+    KANDOWN_VERSION = "0.59.103";
   }
 });
 
@@ -4856,8 +4856,8 @@ var init_workflows_cli = __esm({
 
 // src/cli/cli.ts
 init_updater();
-import { existsSync as existsSync44 } from "fs";
-import { join as join52 } from "path";
+import { existsSync as existsSync45 } from "fs";
+import { join as join53 } from "path";
 
 // src/cli/lib/daemon.ts
 init_updater();
@@ -8661,13 +8661,13 @@ function cmdRank(rawArgs) {
 }
 
 // src/cli/commands/daemon.ts
-import { join as join41 } from "path";
+import { join as join44 } from "path";
 
 // src/cli/lib/server.ts
 import { createServer } from "http";
-import { existsSync as existsSync32, readFileSync as readFileSync32, copyFileSync as copyFileSync3, unlinkSync as unlinkSync9, mkdirSync as mkdirSync18, statSync as statSync13, createReadStream as createReadStream4 } from "fs";
-import { basename as basename14, join as join40 } from "path";
-import { execFile as execFile3, spawn as spawn10 } from "child_process";
+import { existsSync as existsSync35, readFileSync as readFileSync35, copyFileSync as copyFileSync3, unlinkSync as unlinkSync9, mkdirSync as mkdirSync21, statSync as statSync13, createReadStream as createReadStream4 } from "fs";
+import { basename as basename17, join as join43 } from "path";
+import { execFile as execFile3, spawn as spawn11 } from "child_process";
 import { promisify as promisify3 } from "util";
 
 // src/cli/lib/ki/live-run.ts
@@ -9090,6 +9090,16 @@ function findClaudeBin(onPath, home = homedir11(), askVersion = () => "") {
   const versions = new Map(unique.map((bin) => [bin, versionOf(askVersion(bin))]));
   return unique.reduce((best, bin) => compareVersions(versions.get(bin), versions.get(best)) > 0 ? bin : best);
 }
+function testLines() {
+  return [
+    "Welche Tests wann (gilt \xFCberall, wo unten \u201Etesten\u201C steht):",
+    "- Vor dem Zusammenf\xFChren: alle schnellen Tests, dazu von den langsamen Bedien-Tests (ein Programm klickt die App durch) nur die, die zum Ticket passen, einmal. Nach dem Zusammenf\xFChren auf dem Hauptzweig nur die schnellen Tests. Alle Bedien-Tests laufen t\xE4glich im Skript.",
+    "- Kein Test zweimal f\xFCr denselben Stand: War ein Test f\xFCr genau diesen Stand schon gr\xFCn, auch in einem fr\xFCheren Lauf, gilt das Ergebnis weiter. Vor jedem Testen vergleichen: \u201Egit diff --quiet <gr\xFCner Commit> <neuer Commit>\u201C endet mit 0 = gleicher Stand, nicht noch einmal testen. In dem Repo, in dem das Board liegt, z\xE4hlen tasks und .kandown nicht mit (anh\xE4ngen: -- . ':!tasks' ':!.kandown'). Jede andere Abweichung: testen. Fehlte beim gr\xFCnen Lauf ein Test, l\xE4uft nur dieser nach. Rote d\xFCrfen wiederholt werden.",
+    "- Nur committete St\xE4nde testen, sonst ist der Vergleich wertlos. Im Kommentar an Ticket und PR stehen Commit, Uhrzeit und welche Tests liefen; bei einem \xFCbernommenen Ergebnis z. B. \u201Enicht wiederholt, gleicher Stand wie der gr\xFCne Lauf von 22:02\u201C.",
+    "- Test rot: einmal einzeln wiederholen. Bleibt er rot, pr\xFCfe, ob er vom Ticket kommt (derselbe Test auf dem Hauptzweig ohne das Ticket). Kommt er vom Ticket: hier beheben. Sonst mit list_tasks nach einem offenen Ticket suchen, dessen Titel mit \u201ETest rot:\u201C beginnt und das diesen Test nennt; gibt es keins, mit create_task eins in \u201EIn Progress\u201C anlegen (Titel \u201ETest rot: <Testname>\u201C, Category BUG, Element des betroffenen Repos, Meldung, m\xF6gliche Verursacher, ein DOD). Das eigene Ticket mit add_dependencies davon abh\xE4ngig machen, Kommentar, nach \u201ETodo\u201C.",
+    "- Keine Endlosschleife: Beginnt der Titel des eigenen Tickets mit \u201ETest rot:\u201C, legst du nie ein weiteres Fehler-Ticket an. Gelingt die Behebung nicht: Kommentar, nach \u201ETodo\u201C."
+  ];
+}
 function mergeLines(folders, projectRoot = "", from = "complete") {
   const mains = folders.map((f) => `${f.key}: ${f.mainBranch}`).join("; ");
   const start2 = from === "openItems" ? [
@@ -9106,13 +9116,13 @@ function mergeLines(folders, projectRoot = "", from = "complete") {
   ] : [`Das Ticket liegt in \u201EReview\u201C, alle DODs und Fragen sind abgehakt. F\xFChre es jetzt fertig zusammen, ohne R\xFCckfrage und ohne Approve (Hauptzweige: ${mains}). Baue nichts Neues.`];
   return [
     ...start2,
-    "1. Je Repo: Hauptzweig von GitHub holen (git fetch; das richtige Repo ist der Upstream des Hauptzweigs). Probe-Zusammenschluss im Ticket-Zweig (Hauptzweig hineinf\xFChren, Konflikte l\xF6sen, committen), dann alle Tests. Hat ein Repo keine \xC4nderungen f\xFCr das Ticket, \xFCberspringe es.",
+    "1. Je Repo: Hauptzweig von GitHub holen (git fetch; das richtige Repo ist der Upstream des Hauptzweigs). Probe-Zusammenschluss im Ticket-Zweig (Hauptzweig hineinf\xFChren, Konflikte l\xF6sen, committen), dann testen. Hat ein Repo keine \xC4nderungen f\xFCr das Ticket, \xFCberspringe es.",
     "2. Nur wenn alles gr\xFCn ist: Ticket-Zweig pushen (nie erzwingen), fehlt der PR, ihn erstellen, dann den PR \xFCber die GitHub-Schnittstelle zusammenf\xFChren. Bei mehreren Repos erst zusammenf\xFChren, wenn die Probe in allen gr\xFCn ist. Direkt vor dem Zusammenf\xFChren den Hauptzweig noch einmal holen: Ist er seit der Probe weitergegangen (ein anderer Lauf hat zusammengef\xFChrt), Schritt 1 wiederholen.",
     // 📖 t137: ticket branches carry no build output and no version number; the main branch gets both here.
-    "Nur f\xFCr Repos mit scripts/generated-files.mjs (Kandown-Fork): Ticket-Zweige enthalten keine erzeugten Dateien und keine neue Versionsnummer. Bringt der Ticket-Zweig noch welche mit oder gibt es dort Konflikte: \u201Enode scripts/generated-files.mjs take <Hauptzweig auf GitHub>\u201C im Ticket-Zweig. Nach dem Zusammenf\xFChren des PR, als Teil von Schritt 3, im Ticket-Ordner: git fetch, \u201Egit checkout --detach <Hauptzweig auf GitHub>\u201C, \u201Enode scripts/generated-files.mjs release\u201C (z\xE4hlt die Version hoch, baut und merkt die erzeugten Dateien vor), alle Tests, committen (z. B. \u201E0.59.81: t137\u201C) und mit \u201Egit push <Remote> HEAD:<Hauptzweig>\u201C direkt auf den Hauptzweig pushen, nie erzwingen (einzige Ausnahme von \u201Enie auf dem Hauptzweig\u201C). Lehnt GitHub ab, weil der Hauptzweig weiter ist: den eigenen Commit verwerfen und ab git fetch wiederholen. Zum Schluss \u201Egit checkout <Ticket-Zweig>\u201C.",
-    "3. Hauptzweig erneut holen (git fetch) und genau diesen Stand testen. Den lokalen Hauptzweig im Projektordner ziehst du mit \u201Egit merge --ff-only\u201C nach, wo die Sandbox es erlaubt (Ausnahme von der Ordner-Regel); sonst macht es das Skript nach deinem Lauf. Im Kandown-Fork danach dort auch \u201Evite build\u201C.",
+    "Nur f\xFCr Repos mit scripts/generated-files.mjs (Kandown-Fork): Ticket-Zweige enthalten keine erzeugten Dateien und keine neue Versionsnummer. Bringt der Ticket-Zweig noch welche mit oder gibt es dort Konflikte: \u201Enode scripts/generated-files.mjs take <Hauptzweig auf GitHub>\u201C im Ticket-Zweig. Nach dem Zusammenf\xFChren des PR, als Teil von Schritt 3, im Ticket-Ordner: git fetch, \u201Egit checkout --detach <Hauptzweig auf GitHub>\u201C, \u201Enode scripts/generated-files.mjs release\u201C (z\xE4hlt die Version hoch, baut und merkt die erzeugten Dateien vor), committen (z. B. \u201E0.59.81: t137\u201C), testen und mit \u201Egit push <Remote> HEAD:<Hauptzweig>\u201C direkt auf den Hauptzweig pushen, nie erzwingen (einzige Ausnahme von \u201Enie auf dem Hauptzweig\u201C). Lehnt GitHub ab, weil der Hauptzweig weiter ist: den eigenen Commit verwerfen und ab git fetch wiederholen. Zum Schluss \u201Egit checkout <Ticket-Zweig>\u201C.",
+    "3. Hauptzweig erneut holen (git fetch). Ist er derselbe Stand, der gerade gr\xFCn war: nicht noch einmal testen, sonst die schnellen Tests. Den lokalen Hauptzweig im Projektordner ziehst du mit \u201Egit merge --ff-only\u201C nach, wo die Sandbox es erlaubt (Ausnahme von der Ordner-Regel); sonst macht es das Skript nach deinem Lauf. Im Kandown-Fork danach dort auch \u201Evite build\u201C.",
     "4. Testergebnis als Kommentar in den PR und mit add_comment ins Ticket, dann das Ticket nach \u201EDone\u201C schieben.",
-    "Test rot oder Konflikt nicht l\xF6sbar: nicht zusammenf\xFChren, Kommentar mit add_comment, Ticket nach \u201ETodo\u201C. Wird erst der Hauptzweig nach dem Zusammenf\xFChren rot: ebenso Kommentar und \u201ETodo\u201C, nicht \u201EDone\u201C.",
+    "Test rot (nach den Regeln oben) oder Konflikt nicht l\xF6sbar: nicht zusammenf\xFChren, Kommentar mit add_comment, Ticket nach \u201ETodo\u201C. Wird erst der Hauptzweig nach dem Zusammenf\xFChren rot: ebenso Kommentar und \u201ETodo\u201C, nicht \u201EDone\u201C.",
     `Alle Commits, Pushes und Aufrufe mit dem KI-Konto (Zugang: ${projectRoot}/CLAUDE.md, Abschnitt \u201EGitHub aus der Sandbox\u201C). Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Kommentare schreiben. Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge.`
   ];
 }
@@ -9199,6 +9209,7 @@ function buildPrompt2(input) {
   lines.push("Gib bei jedem Befehl (Bash) im Feld \u201Edescription\u201C kurz auf Deutsch an, was er tut, z. B. \u201ELogik-Tests ausf\xFChren\u201C: Der Nutzer liest diese Zeile im Terminal mit.");
   if (input.merge) {
     if (input.openItems) lines.push(...dodOwnerLines());
+    lines.push(...testLines());
     lines.push(...mergeLines(input.folders, input.projectRoot, input.openItems ? "openItems" : "complete"));
     return lines.join("\n");
   }
@@ -9209,6 +9220,7 @@ function buildPrompt2(input) {
   if (input.afterBacklogCheck) lines.push(...splitLines(input.id));
   lines.push(...dodOwnerLines());
   lines.push(...ruleLines(working.length > 0, input.projectRoot, input.mergeWhenComplete === true));
+  if (working.length) lines.push(...testLines());
   if (input.mergeWhenComplete) lines.push(...mergeLines(input.folders, input.projectRoot, "working"));
   return lines.join("\n");
 }
@@ -9410,6 +9422,10 @@ function expandHome(path, home = homedir12()) {
   if (path.startsWith("~/")) return join26(home, path.slice(2));
   return path;
 }
+function parseTime(value, fallback) {
+  const time = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(asString(value) ?? "");
+  return time ? [Number(time[1]), Number(time[2])] : fallback;
+}
 function asString(value) {
   return typeof value === "string" && value.trim() ? value.trim() : void 0;
 }
@@ -9461,15 +9477,20 @@ function loadKiSettings(kandownDir, home = homedir12()) {
   } : void 0;
   const rawBackup = raw.sicherung && typeof raw.sicherung === "object" ? raw.sicherung : {};
   const [backupName, backupEmail, tokenFile] = [asString(rawBackup.name), asString(rawBackup.email), asString(rawBackup.tokenDatei)];
-  const time = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(asString(rawBackup.uhrzeit) ?? "") ?? ["", "9", "0"];
+  const [hour, minute] = parseTime(rawBackup.uhrzeit, [9, 0]);
   const backup = backupName && backupEmail && tokenFile ? {
-    hour: Number(time[1]),
-    minute: Number(time[2]),
+    hour,
+    minute,
     name: backupName,
     email: backupEmail,
     tokenFile: toPath(tokenFile),
     skip: Array.isArray(rawBackup.auslassen) ? rawBackup.auslassen.filter((p) => typeof p === "string" && p.trim() !== "") : []
   } : void 0;
+  const rawFull = raw.volltests && typeof raw.volltests === "object" ? raw.volltests : {};
+  const command = asString(rawFull.befehl);
+  const fullRepo = asString(rawFull.repo) ? repos.find((r) => r.key === asString(rawFull.repo)) : repos.find((r) => r.elements === "*");
+  const [fullHour, fullMinute] = parseTime(rawFull.uhrzeit, [3, 0]);
+  const fullTests = command && fullRepo && vm ? { hour: fullHour, minute: fullMinute, repo: fullRepo, command } : void 0;
   return {
     worktreeRoot,
     stateDir: toPath(asString(raw.stateDir) ?? join26(worktreeRoot, ".laeufe")),
@@ -9486,6 +9507,7 @@ function loadKiSettings(kandownDir, home = homedir12()) {
     backlogSince,
     ...vm ? { vm } : {},
     ...backup ? { backup } : {},
+    ...fullTests ? { fullTests } : {},
     model: asString(raw.modell) ?? asString(raw.model) ?? "claude-opus-5-5",
     effort: asString(raw.aufwand) ?? asString(raw.effort) ?? "high"
   };
@@ -11324,13 +11346,13 @@ import { createReadStream as createReadStream3, readFileSync as readFileSync25, 
 import { createHash as createHash3 } from "crypto";
 import { basename as basename12, join as join31 } from "path";
 
-// node_modules/chokidar/esm/index.js
+// ../../kandown/node_modules/chokidar/esm/index.js
 import { stat as statcb } from "fs";
 import { stat as stat3, readdir as readdir2 } from "fs/promises";
 import { EventEmitter as EventEmitter2 } from "events";
 import * as sysPath2 from "path";
 
-// node_modules/readdirp/esm/index.js
+// ../../kandown/node_modules/readdirp/esm/index.js
 import { stat, lstat, readdir, realpath } from "fs/promises";
 import { Readable } from "stream";
 import { resolve as presolve, relative as prelative, join as pjoin, sep as psep } from "path";
@@ -11477,10 +11499,10 @@ var ReaddirpStream = class extends Readable {
   }
   async _formatEntry(dirent, path) {
     let entry;
-    const basename21 = this._isDirent ? dirent.name : dirent;
+    const basename22 = this._isDirent ? dirent.name : dirent;
     try {
-      const fullPath = presolve(pjoin(path, basename21));
-      entry = { path: prelative(this._root, fullPath), fullPath, basename: basename21 };
+      const fullPath = presolve(pjoin(path, basename22));
+      entry = { path: prelative(this._root, fullPath), fullPath, basename: basename22 };
       entry[this._statsProp] = this._isDirent ? dirent : await this._stat(fullPath);
     } catch (err3) {
       this._onError(err3);
@@ -11549,7 +11571,7 @@ function readdirp(root, options = {}) {
   return new ReaddirpStream(options);
 }
 
-// node_modules/chokidar/esm/handler.js
+// ../../kandown/node_modules/chokidar/esm/handler.js
 import { watchFile, unwatchFile, watch as fs_watch } from "fs";
 import { open, stat as stat2, lstat as lstat2, realpath as fsrealpath } from "fs/promises";
 import * as sysPath from "path";
@@ -12019,9 +12041,9 @@ var NodeFsHandler = class {
   _watchWithNodeFs(path, listener) {
     const opts = this.fsw.options;
     const directory = sysPath.dirname(path);
-    const basename21 = sysPath.basename(path);
+    const basename22 = sysPath.basename(path);
     const parent = this.fsw._getWatchedDir(directory);
-    parent.add(basename21);
+    parent.add(basename22);
     const absolutePath = sysPath.resolve(path);
     const options = {
       persistent: opts.persistent
@@ -12031,7 +12053,7 @@ var NodeFsHandler = class {
     let closer;
     if (opts.usePolling) {
       const enableBin = opts.interval !== opts.binaryInterval;
-      options.interval = enableBin && isBinaryPath(basename21) ? opts.binaryInterval : opts.interval;
+      options.interval = enableBin && isBinaryPath(basename22) ? opts.binaryInterval : opts.interval;
       closer = setFsWatchFileListener(path, absolutePath, options, {
         listener,
         rawEmitter: this.fsw._emitRaw
@@ -12054,10 +12076,10 @@ var NodeFsHandler = class {
       return;
     }
     const dirname10 = sysPath.dirname(file);
-    const basename21 = sysPath.basename(file);
+    const basename22 = sysPath.basename(file);
     const parent = this.fsw._getWatchedDir(dirname10);
     let prevStats = stats;
-    if (parent.has(basename21))
+    if (parent.has(basename22))
       return;
     const listener = async (path, newStats) => {
       if (!this.fsw._throttle(THROTTLE_MODE_WATCH, file, 5))
@@ -12082,9 +12104,9 @@ var NodeFsHandler = class {
             prevStats = newStats2;
           }
         } catch (error) {
-          this.fsw._remove(dirname10, basename21);
+          this.fsw._remove(dirname10, basename22);
         }
-      } else if (parent.has(basename21)) {
+      } else if (parent.has(basename22)) {
         const at = newStats.atimeMs;
         const mt = newStats.mtimeMs;
         if (!at || at <= mt || mt !== prevStats.mtimeMs) {
@@ -12305,7 +12327,7 @@ var NodeFsHandler = class {
   }
 };
 
-// node_modules/chokidar/esm/index.js
+// ../../kandown/node_modules/chokidar/esm/index.js
 var SLASH = "/";
 var SLASH_SLASH = "//";
 var ONE_DOT = ".";
@@ -13872,11 +13894,11 @@ function listInstalledThemes(projectDir) {
   const dir = join34(projectDir, ".kandown", "themes");
   if (!existsSync27(dir)) return [];
   const themes = [];
-  const { readFileSync: readFileSync40, readdirSync: readdirSync18 } = __require("fs");
+  const { readFileSync: readFileSync41, readdirSync: readdirSync18 } = __require("fs");
   for (const file of readdirSync18(dir)) {
     if (!file.endsWith(".json")) continue;
     try {
-      const raw = readFileSync40(join34(dir, file), "utf8");
+      const raw = readFileSync41(join34(dir, file), "utf8");
       const parsed = JSON.parse(raw);
       if (parsed && parsed.id && parsed.light && parsed.dark) {
         themes.push({ ...parsed, isCustom: true });
@@ -14474,14 +14496,14 @@ function getRunnerRegistry(kandownDir) {
 init_sessions();
 init_cli_shared();
 init_config2();
-import { spawnSync as spawnSync3 } from "child_process";
+import { spawnSync as spawnSync4 } from "child_process";
 import { statSync as statSync12 } from "fs";
 import { resolve as resolve14 } from "path";
 
 // src/cli/lib/ki/board.ts
 init_comments();
 init_config();
-import { readFileSync as readFileSync30, statSync as statSync11 } from "fs";
+import { readFileSync as readFileSync33, statSync as statSync11 } from "fs";
 init_done_date();
 init_dependencies();
 init_elements();
@@ -14493,6 +14515,1111 @@ init_atomic_write();
 init_board_reader();
 init_cli_shared();
 init_config2();
+
+// src/cli/lib/ki/fulltest.ts
+import { existsSync as existsSync33, mkdirSync as mkdirSync19, readFileSync as readFileSync32, rmSync as rmSync7, writeFileSync as writeFileSync14 } from "fs";
+import { basename as basename16, join as join41 } from "path";
+
+// src/cli/lib/ki/backup.ts
+import { spawnSync as spawnSync3 } from "child_process";
+import { existsSync as existsSync31, mkdirSync as mkdirSync17, mkdtempSync, readFileSync as readFileSync30, rmSync as rmSync5, writeFileSync as writeFileSync12 } from "fs";
+import { homedir as homedir17, tmpdir as tmpdir2 } from "os";
+import { basename as basename14, join as join39 } from "path";
+
+// src/cli/lib/ki/github.ts
+import { spawn as spawn9 } from "child_process";
+var GIT_TIMEOUT_MS = 10 * 6e4;
+var spawnGit = (args, cwd, env) => new Promise((done) => {
+  const child = spawn9("git", args, { cwd, env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"], timeout: GIT_TIMEOUT_MS });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.setEncoding("utf8").on("data", (chunk) => {
+    stdout += chunk;
+  });
+  child.stderr.setEncoding("utf8").on("data", (chunk) => {
+    stderr += chunk;
+  });
+  child.on("error", (e) => done({ status: null, stdout, stderr: String(e) }));
+  child.on("close", (status) => done({ status, stdout, stderr }));
+});
+function withToken(args, tokenFile) {
+  const helper = '!f() { [ "$1" = get ] || exit 0; echo username=x-access-token; printf "password=%s\\n" "$(tr -d "[:space:]" < "$KANDOWN_TOKEN_FILE")"; }; f';
+  return {
+    args: ["-c", "credential.helper=", "-c", `credential.helper=${helper}`, "-c", "http.postBuffer=157286400", ...args],
+    env: { KANDOWN_TOKEN_FILE: tokenFile }
+  };
+}
+function firstError(r) {
+  const lines = (r.stderr || r.stdout).trim().split("\n");
+  return lines.find((l) => /^(error|fatal|remote: error)|rejected/.test(l.trim())) ?? lines[0];
+}
+var Github = class {
+  constructor(deps, tokenFile) {
+    this.deps = deps;
+    this.tokenFile = tokenFile;
+  }
+  deps;
+  tokenFile;
+  remote(args, repo) {
+    const call = this.tokenFile ? withToken(args, this.tokenFile) : { args, env: {} };
+    if (!this.deps.gitRemote) return Promise.resolve(this.deps.git(args, repo.path));
+    return this.deps.gitRemote(call.args, repo.path, { GIT_TERMINAL_PROMPT: "0", ...call.env });
+  }
+  /** Remote and branch the main branch belongs to; null when it has none. */
+  upstream(repo) {
+    const read = (key) => this.deps.git(["config", `branch.${repo.mainBranch}.${key}`], repo.path).stdout.trim();
+    const [name, branch] = [read("remote"), read("merge").replace(/^refs\/heads\//, "")];
+    return name && branch ? { name, branch } : null;
+  }
+  isAncestor(repo, commit, of) {
+    return this.deps.git(["merge-base", "--is-ancestor", commit, of], repo.path).status === 0;
+  }
+  /** The commit itself, or every one of its changes, is in the main branch as this Mac knows it. */
+  inMain(repo, commit) {
+    return [repo.mainBranch, `${repo.mainBranch}@{upstream}`].some((main2) => {
+      if (this.isAncestor(repo, commit, main2)) return true;
+      const merges = this.deps.git(["rev-list", "--merges", "--count", `${main2}..${commit}`], repo.path);
+      if (merges.status !== 0 || merges.stdout.trim() !== "0") return false;
+      const cherry = this.deps.git(["cherry", main2, commit], repo.path);
+      const lines = cherry.stdout.split("\n").filter(Boolean);
+      return cherry.status === 0 && lines.length > 0 && lines.every((line) => line.startsWith("- "));
+    });
+  }
+  /** t158: the main branch as GitHub has it now. Throws when GitHub does not answer. */
+  async fetchMain(repo) {
+    const upstream = this.upstream(repo);
+    if (!upstream) throw new Error(`${repo.mainBranch} hat keinen Zweig auf GitHub zugeordnet`);
+    const ref = `refs/remotes/${upstream.name}/${upstream.branch}`;
+    const fetched = await this.remote(["fetch", "-q", upstream.name, `+refs/heads/${upstream.branch}:${ref}`], repo);
+    if (fetched.status !== 0) throw new Error(`git fetch: ${firstError(fetched)}`);
+    return this.deps.git(["rev-parse", ref], repo.path).stdout.trim();
+  }
+  /** t158: moves a branch on GitHub forward to this commit, never forced; true when it moved. */
+  async advance(repo, branch, commit) {
+    const upstream = this.upstream(repo);
+    if (!upstream) throw new Error(`${repo.mainBranch} hat keinen Zweig auf GitHub zugeordnet`);
+    const heads = await this.remote(["ls-remote", upstream.name, `refs/heads/${branch}`], repo);
+    if (heads.status !== 0) throw new Error(firstError(heads));
+    if (heads.stdout.split("	")[0] === commit) return false;
+    const push = await this.remote(["push", "-q", upstream.name, `${commit}:refs/heads/${branch}`], repo);
+    if (push.status !== 0) throw new Error(firstError(push));
+    return true;
+  }
+  /** Is this commit in the main branch? Asks GitHub before it says no. */
+  async merged(repo, commit) {
+    if (this.inMain(repo, commit)) return "merged";
+    const upstream = this.upstream(repo);
+    if (!upstream) return "open";
+    if ((await this.remote(["fetch", "-q", upstream.name, upstream.branch], repo)).status !== 0) return "unclear";
+    if (this.inMain(repo, commit)) return "merged";
+    const main2 = `${repo.mainBranch}@{upstream}`;
+    const log2 = this.deps.git(["log", "--format=%s", `${commit}..${main2}`], repo.path);
+    if (log2.status !== 0) return "unclear";
+    const numbers = new Set([...log2.stdout.matchAll(/\(#(\d+)\)$/gm)].map((m) => m[1]));
+    if (!numbers.size) return "open";
+    const heads = await this.remote(["ls-remote", upstream.name, ...[...numbers].map((n2) => `refs/pull/${n2}/head`)], repo);
+    if (heads.status !== 0) return "unclear";
+    return this.holds(repo, heads.stdout, commit) ? "merged" : "open";
+  }
+  /** One of the listed branches (output of ls-remote) contains the commit. */
+  holds(repo, listed, commit) {
+    return listed.split("\n").map((line) => line.split("	")[0]).filter(Boolean).some((head) => head === commit || this.isAncestor(repo, commit, head));
+  }
+  /**
+   * The commit is on GitHub afterwards: in a branch there already, or uploaded
+   * to the ticket's branch. 📖 After a rebase that branch has another history;
+   * forcing would throw commits away, so it gets a branch of its own then.
+   * Returns the branch it was uploaded to, or null when it was there.
+   */
+  async upload(repo, commit, branch) {
+    const upstream = this.upstream(repo);
+    if (!upstream) throw new Error(`${repo.mainBranch} hat keinen Zweig auf GitHub zugeordnet`);
+    const heads = await this.remote(["ls-remote", "--heads", upstream.name], repo);
+    if (heads.status !== 0) throw new Error(firstError(heads));
+    if (this.holds(repo, heads.stdout, commit)) return null;
+    const push = (to) => this.remote(["push", "-q", upstream.name, `${commit}:refs/heads/${to}`], repo);
+    const first = await push(branch);
+    if (first.status === 0) return branch;
+    if (!/rejected/.test(first.stderr)) throw new Error(firstError(first));
+    const own = `${branch}-sicherung-${commit.slice(0, 7)}`;
+    const second = await push(own);
+    if (second.status !== 0) throw new Error(firstError(second));
+    return own;
+  }
+  /**
+   * The ticket's branch on GitHub, as this Mac last saw it, when it holds work
+   * that is not in the main branch. For a ticket that comes back from the archive.
+   */
+  openBranch(repo, id) {
+    const upstream = this.upstream(repo);
+    if (!upstream) return null;
+    const ref = `refs/remotes/${upstream.name}/${id}`;
+    if (this.deps.git(["rev-parse", "--verify", "--quiet", ref], repo.path).status !== 0 || this.inMain(repo, ref)) return null;
+    const log2 = this.deps.git(["log", "--format=%s", `${ref}..${repo.mainBranch}`], repo.path);
+    return new RegExp(`^${id}\\b.*\\(#\\d+\\)$`, "m").test(log2.stdout) ? null : ref;
+  }
+};
+
+// src/cli/lib/ki/backup.ts
+var BACKUP_MESSAGE = "updating organisational tickets and todos by ki-kandown-skript";
+var RETRY_MS = 10 * 6e4;
+function userLastName() {
+  const words = (spawnSync3("id", ["-F"], { encoding: "utf8" }).stdout ?? "").trim().split(/\s+/).filter(Boolean);
+  return words.length > 1 ? words[words.length - 1] : basename14(homedir17());
+}
+function realBackupDeps(now, log2, rewriteTicket) {
+  return {
+    now,
+    log: log2,
+    rewriteTicket,
+    home: homedir17(),
+    lastName: userLastName(),
+    git: spawnGit
+  };
+}
+function dayOf(date) {
+  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+}
+function backupDue(now, last, hour, minute) {
+  if (!last) return true;
+  if (dayOf(last) === dayOf(now)) return false;
+  const slot = new Date(now);
+  slot.setHours(hour, minute, 0, 0);
+  if (now < slot) slot.setDate(slot.getDate() - 1);
+  return last < slot;
+}
+function shortenHome(text, home) {
+  const escaped = home.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return text.replace(new RegExp(`${escaped}(?![\\w-]|\\.\\w)`, "g"), "~");
+}
+var DailyBackup = class {
+  constructor(projectRoot, settings, backup, deps) {
+    this.projectRoot = projectRoot;
+    this.settings = settings;
+    this.backup = backup;
+    this.deps = deps;
+    this.stateFile = join39(settings.stateDir, `${claudeProjectKey(projectRoot)}.sicherung.json`);
+    this.branch = settings.repos.find((r) => r.path === projectRoot)?.mainBranch ?? "main";
+  }
+  projectRoot;
+  settings;
+  backup;
+  deps;
+  stateFile;
+  branch;
+  notBefore = 0;
+  lastProblem = "";
+  last() {
+    try {
+      const at = new Date(JSON.parse(readFileSync30(this.stateFile, "utf8")).last);
+      return Number.isNaN(at.getTime()) ? null : at;
+    } catch {
+      return null;
+    }
+  }
+  markDone(at) {
+    mkdirSync17(this.settings.stateDir, { recursive: true });
+    writeFileSync12(this.stateFile, JSON.stringify({ last: at.toISOString() }));
+  }
+  /** Called on every pass; does something only when a backup is due. Never throws. */
+  async tick() {
+    const now = this.deps.now();
+    if (now.getTime() < this.notBefore || !backupDue(now, this.last(), this.backup.hour, this.backup.minute)) return;
+    try {
+      await this.run(now);
+      this.markDone(now);
+      this.lastProblem = "";
+    } catch (e) {
+      this.notBefore = now.getTime() + RETRY_MS;
+      const problem = e.message;
+      if (problem !== this.lastProblem) this.deps.log(`Sicherung der Tickets nicht m\xF6glich, neuer Versuch alle 10 Minuten: ${problem}`);
+      this.lastProblem = problem;
+    }
+  }
+  raw(args, env = {}) {
+    return this.deps.git(args, this.projectRoot, { GIT_TERMINAL_PROMPT: "0", ...env });
+  }
+  async git(args, env) {
+    const r = await this.raw(args, env);
+    if (r.status !== 0) {
+      const lines = (r.stderr || r.stdout).trim().split("\n");
+      const why = lines.find((l) => /^(error|fatal|remote: error)|rejected/.test(l.trim())) ?? lines[0];
+      throw new Error(`git ${args.find((a) => /^[a-z]+(-[a-z]+)*$/.test(a)) ?? ""}: ${why}`);
+    }
+    return r.stdout;
+  }
+  /** As the AI account (github.ts). */
+  remoteGit(args) {
+    const call = withToken(args, this.backup.tokenFile);
+    return this.git(call.args, call.env);
+  }
+  /** Moves the local main branch onto a pushed backup; the files in the folder stay, only their index entries follow. */
+  async adopt(commit, head) {
+    const paths = (await this.git(["diff", "--name-only", "--no-renames", "-z", head, commit])).split("\0").filter(Boolean);
+    await this.git(["update-ref", "-m", "kandown ki: Sicherung", `refs/heads/${this.branch}`, commit, head]);
+    const dir = mkdtempSync(join39(tmpdir2(), "ki-sicherung-"));
+    try {
+      const list = join39(dir, "pfade");
+      writeFileSync12(list, paths.join("\0"));
+      await this.git(["--literal-pathspecs", "reset", "-q", `--pathspec-from-file=${list}`, "--pathspec-file-nul", commit]);
+    } finally {
+      rmSync5(dir, { recursive: true, force: true });
+    }
+  }
+  /** Brings the local main branch to the state of GitHub, only forward. Returns its commit. */
+  async syncWithRemote(remote, remoteBranch) {
+    await this.remoteGit(["fetch", "-q", remote, `+refs/heads/${remoteBranch}:refs/remotes/${remote}/${remoteBranch}`]);
+    const upstream = (await this.git(["rev-parse", `refs/remotes/${remote}/${remoteBranch}`])).trim();
+    const head = (await this.git(["rev-parse", "HEAD"])).trim();
+    if ((await this.raw(["merge-base", "--is-ancestor", upstream, head])).status === 0) return head;
+    const [parent, subject] = (await this.git(["log", "-1", "--format=%P%n%s", upstream])).trim().split("\n");
+    if (parent === head && subject === BACKUP_MESSAGE) await this.adopt(upstream, head);
+    else await this.git(["merge", "-q", "--ff-only", upstream]);
+    return upstream;
+  }
+  /** Files of `tasks` and `.kandown` that differ from `head` in the backup's own index. */
+  async changed(head, env) {
+    return (await this.git(["diff", "--cached", "--name-only", "--no-renames", "-z", head, "--", ...BACKUP_PATHS], env)).split("\0").filter(Boolean);
+  }
+  async run(now) {
+    if (!existsSync31(this.backup.tokenFile)) throw new Error('Datei mit dem Token des KI-Kontos nicht gefunden (ki.json "sicherung", "tokenDatei")');
+    if ((await this.git(["rev-parse", "--show-prefix"])).trim()) throw new Error("der Projektordner ist nicht der oberste Ordner des Repos");
+    const current = (await this.raw(["symbolic-ref", "--short", "-q", "HEAD"])).stdout.trim();
+    if (current !== this.branch) throw new Error(`im Projektordner ist nicht ${this.branch} ausgecheckt`);
+    if ((await this.raw(["rev-parse", "-q", "--verify", "MERGE_HEAD"])).status === 0) throw new Error("im Projektordner ist ein Zusammenf\xFChren nicht abgeschlossen");
+    const remote = (await this.raw(["config", `branch.${this.branch}.remote`])).stdout.trim();
+    const remoteBranch = (await this.raw(["config", `branch.${this.branch}.merge`])).stdout.trim().replace(/^refs\/heads\//, "");
+    if (!remote || !remoteBranch) throw new Error(`${this.branch} hat keinen Zweig auf GitHub zugeordnet`);
+    const head = await this.syncWithRemote(remote, remoteBranch);
+    const latest = (await this.git(["log", "-1", "--format=%cI", "--fixed-strings", `--grep=${BACKUP_MESSAGE}`, head])).trim();
+    if (latest && !backupDue(now, new Date(latest), this.backup.hour, this.backup.minute)) return;
+    const dir = mkdtempSync(join39(tmpdir2(), "ki-sicherung-"));
+    try {
+      const env = { GIT_INDEX_FILE: join39(dir, "index") };
+      const skip = this.backup.skip.map((path) => `:(exclude,literal)${path}`);
+      const addAll = () => this.git(["add", "-A", "--", ...BACKUP_PATHS, ...skip], env);
+      await this.git(["read-tree", head], env);
+      await addAll();
+      let shortened = 0;
+      for (const path of await this.changed(head, env)) {
+        const file = join39(this.projectRoot, path);
+        if (!path.startsWith("tasks/") || !path.endsWith(".md") || !existsSync31(file)) continue;
+        if (this.deps.rewriteTicket(file, (text) => shortenHome(text, this.deps.home))) shortened++;
+      }
+      if (shortened) await addAll();
+      const changed = await this.changed(head, env);
+      const needle = this.deps.lastName.toLowerCase();
+      const grep = await this.raw(["grep", "--cached", "-l", "-z", "-i", "-a", "-F", "-e", this.deps.lastName, "--", ...BACKUP_PATHS], { ...env, LC_ALL: "C" });
+      if (grep.status !== 0 && grep.status !== 1) throw new Error("Suche nach dem Nachnamen fehlgeschlagen");
+      const hits = new Set(grep.stdout.split("\0").filter(Boolean));
+      const left = changed.filter((path) => hits.has(path) || path.toLowerCase().includes(needle));
+      if (left.length) {
+        const list = join39(dir, "pfade");
+        writeFileSync12(list, left.join("\0"));
+        await this.git(["--literal-pathspecs", "reset", "-q", `--pathspec-from-file=${list}`, "--pathspec-file-nul", head], env);
+        this.deps.log(`Sicherung: ausgelassen, weil dein Nachname darin steht: ${left.map((path) => basename14(path)).join(", ")}`);
+      }
+      const count = changed.length - left.length;
+      if (count === 0) {
+        this.deps.log("Sicherung der Tickets: nichts ge\xE4ndert, kein Commit");
+        return;
+      }
+      const tree = (await this.git(["write-tree"], env)).trim();
+      const { name, email } = this.backup;
+      const commit = (await this.git(["commit-tree", tree, "-p", head, "-m", BACKUP_MESSAGE], {
+        GIT_AUTHOR_NAME: name,
+        GIT_AUTHOR_EMAIL: email,
+        GIT_COMMITTER_NAME: name,
+        GIT_COMMITTER_EMAIL: email
+      })).trim();
+      await this.remoteGit(["push", "-q", remote, `${commit}:refs/heads/${remoteBranch}`]);
+      await this.adopt(commit, head);
+      this.deps.log(`Tickets gesichert: ${count} ${count === 1 ? "Datei" : "Dateien"}, Commit ${commit.slice(0, 7)} auf ${this.branch}, hochgeladen`);
+    } finally {
+      rmSync5(dir, { recursive: true, force: true });
+    }
+  }
+};
+
+// src/cli/lib/ki/vm.ts
+import { existsSync as existsSync32, mkdirSync as mkdirSync18, readFileSync as readFileSync31, renameSync as renameSync7, rmSync as rmSync6, writeFileSync as writeFileSync13 } from "fs";
+import { basename as basename15, join as join40 } from "path";
+var VM_SHARE_ROOT = "/Volumes/My Shared Files/ki";
+function vmFolder(path) {
+  return `${VM_SHARE_ROOT}/${basename15(path)}`;
+}
+function readServerEntry(projectRoot, name) {
+  const file = join40(projectRoot, ".mcp.json");
+  if (!existsSync32(file)) return null;
+  try {
+    const entry = (JSON.parse(readFileSync31(file, "utf8")).mcpServers ?? {})[name];
+    return entry && typeof entry.command === "string" ? entry : null;
+  } catch {
+    return null;
+  }
+}
+function vmJunk(entries, isFinished) {
+  return entries.filter((entry) => {
+    const tickets = [...basename15(entry).matchAll(/(?<![a-z0-9])t\d+/gi)].map((m) => m[0].toLowerCase());
+    return tickets.length > 0 && tickets.every(isFinished);
+  });
+}
+var LIST_COMMAND = 'cd ~ && for d in . arbeit R; do [ -d "$d" ] && ls -1 "$d" | grep -E "[tT][0-9]" | sed "s|^|$d/|"; done; true';
+var MIN_FREE_GB = 10;
+var FREE_COMMAND = "df -k / | tail -1 | awk '{print $4}'";
+var BUILD_COMMAND = `cd ~ && find . arbeit R -mindepth 1 -maxdepth 1 -iname "*t[0-9]*" -exec find {} -maxdepth 5 -type d \\( -name ModuleCache.noindex -o -name .build \\) -prune -print \\; 2>/dev/null; true`;
+function buildFolders(marks, mayGo) {
+  const folders = new Set(marks.map((mark) => mark.replace(/\/ModuleCache\.noindex$/, "")));
+  return [...folders].filter((folder) => {
+    const parts = folder.replace(/^\.\//, "").split("/");
+    const top = parts[0] === "arbeit" || parts[0] === "R" ? parts.slice(0, 2) : parts.slice(0, 1);
+    if (parts[0] === "arbeit" && parts.length <= 2) return false;
+    return vmJunk([top[top.length - 1]], mayGo).length > 0;
+  });
+}
+async function vmBash(client, command, description) {
+  const result = await client.request("tools/call", { name: "Bash", arguments: { command, description } }, 12e4);
+  const text = result?.content?.[0]?.text ?? "";
+  if (result?.isError) throw new Error(text.trim().split("\n")[0]);
+  try {
+    return String(JSON.parse(text).stdout ?? "");
+  } catch {
+    return text;
+  }
+}
+async function connectVm(files, deps, input) {
+  const { vm } = files;
+  const entry = readServerEntry(input.projectRoot, vm.server);
+  if (!entry) return null;
+  let client = await deps.connect(entry, 2e4);
+  if (client) return client;
+  if (!deps.isVmRunning(vm.name)) {
+    const dirs = [`projekt:${input.projectRoot}`, `ki:${input.worktreeRoot}`, ...vm.dirs];
+    deps.log(`${input.who}: VM ${vm.name} wird gestartet`);
+    deps.startVm(vm.name, dirs);
+    files.markStartedByScript();
+  }
+  const until = deps.now().getTime() + (input.startWaitSeconds ?? 180) * 1e3;
+  while (!client && deps.now().getTime() < until) {
+    await deps.sleep(5e3);
+    client = await deps.connect(entry, 2e4);
+  }
+  return client;
+}
+function writeJson(path, value) {
+  const tmp = `${path}.${process.pid}.tmp`;
+  writeFileSync13(tmp, JSON.stringify(value));
+  renameSync7(tmp, path);
+}
+function readJson(path) {
+  try {
+    return JSON.parse(readFileSync31(path, "utf8"));
+  } catch {
+    return null;
+  }
+}
+var VmFiles = class {
+  constructor(stateDir, vm) {
+    this.stateDir = stateDir;
+    this.vm = vm;
+  }
+  stateDir;
+  vm;
+  get lockPath() {
+    return join40(this.stateDir, `vm-${this.vm.name}.json`);
+  }
+  get toolsPath() {
+    return join40(this.stateDir, `vm-${this.vm.name}-werkzeuge.json`);
+  }
+  /** t107 Q.39: a marker file the broker writes when it started the VM; without it the VM is treated as externally used. */
+  get startedByScriptPath() {
+    return join40(this.stateDir, `vm-${this.vm.name}-gestartet-von-skript.json`);
+  }
+  reportPath(project, ticket) {
+    return join40(this.stateDir, `vm-meldung-${project}-${ticket}.json`);
+  }
+  lock() {
+    const lock = readJson(this.lockPath);
+    return lock && typeof lock.ticket === "string" ? lock : null;
+  }
+  /** Takes the VM in one step; fails when the file exists. */
+  tryCreate(lock) {
+    mkdirSync18(this.stateDir, { recursive: true });
+    try {
+      writeFileSync13(this.lockPath, JSON.stringify(lock), { flag: "wx" });
+      return true;
+    } catch (e) {
+      if (e.code === "EEXIST") return false;
+      throw e;
+    }
+  }
+  update(lock) {
+    writeJson(this.lockPath, lock);
+  }
+  free() {
+    rmSync6(this.lockPath, { force: true });
+  }
+  markStartedByScript() {
+    mkdirSync18(this.stateDir, { recursive: true });
+    writeJson(this.startedByScriptPath, { since: (/* @__PURE__ */ new Date()).toISOString() });
+  }
+  forgetStartedByScript() {
+    rmSync6(this.startedByScriptPath, { force: true });
+  }
+  startedByScript() {
+    return existsSync32(this.startedByScriptPath);
+  }
+  /** t107 Q.39: the VM is on, but neither the script started it nor does a session have it. */
+  usedByOthers(deps) {
+    return !this.lock() && !this.startedByScript() && deps.isVmRunning(this.vm.name);
+  }
+};
+var VmResource = class {
+  constructor(vm, stateDir, projectRoot, deps) {
+    this.vm = vm;
+    this.stateDir = stateDir;
+    this.projectRoot = projectRoot;
+    this.deps = deps;
+    this.files = new VmFiles(stateDir, vm);
+    this.project = claudeProjectKey(projectRoot);
+  }
+  vm;
+  stateDir;
+  projectRoot;
+  deps;
+  files;
+  project;
+  /** Tickets whose run the script stopped because the VM did not answer. */
+  crashed = /* @__PURE__ */ new Set();
+  idleSince = null;
+  lastCheck = 0;
+  /** The run whose VM was already tidied up (t123). */
+  tidiedFor = "";
+  owner() {
+    return this.files.lock();
+  }
+  /**
+   * Q.25 D: a ticket paused with "VM belegt" waits while the VM belongs to another ticket;
+   * t171 Q.1 A: also while a VM the script did not start is on ("VM in Benutzung").
+   */
+  busyFor(ticket) {
+    const lock = this.owner();
+    if (lock) return !(lock.ticket === ticket && lock.project === this.project);
+    return this.files.usedByOthers(this.deps);
+  }
+  /** The go-between as the run's VM server (same name, so the AI sees the same tools). */
+  brokerEntry(input) {
+    return {
+      command: process.execPath,
+      args: [process.argv[1] ?? "kandown", "ki", "vermittler", "--ticket", input.ticket, "--session", input.sessionId, "--path", input.kandownDir],
+      env: { KANDOWN_NO_UPDATE: "1" }
+    };
+  }
+  /** Lines for the prompt: where the run's folders are in the VM and what to do when the VM is busy. */
+  promptLines(folders, ticket) {
+    const working = folders.filter((f) => !f.readOnly);
+    const shown = (working.length ? working : folders).map((f) => vmFolder(f.path));
+    return [
+      `VM (Werkzeuge des Servers \u201E${this.vm.server}\u201C): ${shown.length ? `deine Ordner in der VM: ${shown.join("; ")}. ` : ""}Beim ersten Aufruf geh\xF6rt die VM dir bis zum Ende dieses Laufs; ist sie aus, wird sie gestartet (das dauert etwa eine Minute). Antwortet ein VM-Werkzeug \u201EVM belegt\u201C, \u201EVM in Benutzung\u201C oder \u201EVM antwortet nicht\u201C, beende den Lauf sofort, ohne das Ticket zu verschieben; das Skript setzt ihn sp\xE4ter fort.`,
+      // 📖 t123: the script deletes by ticket number, so everything the AI creates there has to carry it.
+      `Alles, was du in der VM anlegst (Testergebnisse, Bauordner, Kopien, Videos, Skripte), kommt nach ~/arbeit/${ticket}/; Auftr\xE4ge der Wache hei\xDFen \u201E${ticket}-\u2026\u201C. Ist das Ticket in \u201EDone\u201C und zusammengef\xFChrt, l\xF6scht das Skript in der VM alles mit dieser Ticketnummer. Fotos und Videos, die bleiben sollen, h\xE4ngst du vorher mit add_attachment ans Ticket.`
+    ];
+  }
+  /** At the end of a run: what the VM block noted for it; frees the VM if the run had it. */
+  endOfRun(ticket) {
+    const reportPath = this.files.reportPath(this.project, ticket);
+    const report = readJson(reportPath);
+    rmSync6(reportPath, { force: true });
+    let end = report && (report.kind === "busy" || report.kind === "crashed" || report.kind === "inUse") ? report : null;
+    if (this.crashed.delete(ticket)) end = { kind: "crashed" };
+    const lock = this.owner();
+    if (lock && lock.ticket === ticket && lock.project === this.project) {
+      this.files.free();
+      this.idleSince = this.deps.now().getTime();
+      this.deps.log(`VM ${this.vm.name} wieder frei (Lauf von ${ticket} beendet)`);
+    }
+    if (end?.kind === "crashed" && this.files.startedByScript()) {
+      this.deps.stopVm(this.vm.name);
+      this.files.forgetStartedByScript();
+      this.idleSince = null;
+    }
+    return end;
+  }
+  /**
+   * Once per pass of the control block: frees a VM whose session of this
+   * project no longer runs, checks the owner's VM (Q.24 D) and shuts an
+   * unowned VM down after the idle time (Q.26 A). `stopRun` ends a run of this script.
+   */
+  async tick(liveTickets, stopRun, isFinished = () => false, isPaused = () => false) {
+    const now = this.deps.now().getTime();
+    let lock = this.owner();
+    if (lock && lock.project === this.project && !liveTickets.has(lock.ticket) && !this.deps.isProcessAlive(lock.pid)) {
+      this.files.free();
+      this.deps.log(`VM ${this.vm.name} freigegeben (Session von ${lock.ticket} l\xE4uft nicht mehr)`);
+      lock = null;
+      this.idleSince = now;
+    }
+    if (lock) {
+      this.idleSince = null;
+      const mine = lock.project === this.project && liveTickets.has(lock.ticket);
+      if (mine && lock.ready && !this.crashed.has(lock.ticket) && now - this.lastCheck >= this.vm.checkSeconds * 1e3) {
+        this.lastCheck = now;
+        if (!await this.answers()) {
+          this.deps.log(`${lock.ticket}: VM ${this.vm.name} antwortet nicht, Lauf wird angehalten und sp\xE4ter fortgesetzt`);
+          this.crashed.add(lock.ticket);
+          stopRun(lock.ticket);
+        } else if (this.files.startedByScript() && this.tidiedFor !== `${lock.sessionId} ${lock.since}`) {
+          this.tidiedFor = `${lock.sessionId} ${lock.since}`;
+          await this.tidy(isFinished, isPaused);
+        }
+      }
+      return;
+    }
+    if (!this.deps.isVmRunning(this.vm.name)) {
+      this.idleSince = null;
+      this.files.forgetStartedByScript();
+      return;
+    }
+    if (!this.files.startedByScript()) {
+      this.idleSince = null;
+      return;
+    }
+    if (this.idleSince === null) {
+      this.idleSince = now;
+      return;
+    }
+    if (now - this.idleSince >= this.vm.idleMinutes * 6e4) {
+      this.deps.log(`VM ${this.vm.name} seit ${this.vm.idleMinutes} Minuten ohne Lauf, wird heruntergefahren`);
+      this.deps.stopVm(this.vm.name);
+      this.files.forgetStartedByScript();
+      this.idleSince = null;
+    }
+  }
+  /** t123: deletes the files of finished tickets in the VM; short of space also build folders of tickets without a run (t159). Never throws: tidying up must not disturb a run. */
+  async tidy(isFinished, isPaused = () => false) {
+    const entry = readServerEntry(this.projectRoot, this.vm.server);
+    const client = entry ? await this.deps.connect(entry, 2e4) : null;
+    if (!client) return;
+    const bash = (command) => vmBash(client, command, "Aufr\xE4umen");
+    try {
+      const lines = async (command) => (await bash(command)).split("\n").filter(Boolean);
+      const inGb = (kb) => `${(kb / 1024 ** 2).toFixed(1).replace(".", ",")} GB frei`;
+      const remove = async (entries, what) => {
+        const names = entries.map((name) => `'${name.replace(/'/g, `'\\''`)}'`).join(" ");
+        const kb = Number((await bash(`cd ~ && rm -rf -- ${names} && sync && sleep 2 && ${FREE_COMMAND}`)).trim());
+        this.deps.log(`VM ${this.vm.name} aufger\xE4umt: ${what}${entries.map((name) => name.replace(/^\.\//, "")).join(", ")} gel\xF6scht${kb ? `, ${inGb(kb)}` : ""}`);
+        return kb;
+      };
+      const junk = vmJunk(await lines(LIST_COMMAND), isFinished);
+      const free = junk.length ? await remove(junk, "") : Number((await bash(FREE_COMMAND)).trim());
+      if (!free || free >= MIN_FREE_GB * 1024 ** 2) return;
+      const builds = buildFolders(await lines(BUILD_COMMAND), isPaused);
+      const after = builds.length ? await remove(builds, `nur ${inGb(free)}, Bauordner offener Tickets: `) : free;
+      if (after && after < MIN_FREE_GB * 1024 ** 2) this.deps.log(`VM ${this.vm.name}: weiter nur ${inGb(after)}, mehr l\xF6scht das Skript nicht`);
+    } catch (e) {
+      this.deps.log(`VM ${this.vm.name} nicht aufger\xE4umt: ${e.message}`);
+    } finally {
+      client.close();
+    }
+  }
+  /**
+   * t123 Q.3: tidies up and shuts the VM down, after a finished run or when the
+   * script ends. Only a VM the script started (Q.39) and nobody has. The lock is
+   * held meanwhile, so no other run gets a VM that is going down.
+   */
+  async tidyAndClose(isFinished, isPaused = () => false) {
+    if (!this.files.startedByScript() || this.owner() || !this.deps.isVmRunning(this.vm.name)) return;
+    const since = this.deps.now().toISOString();
+    if (!this.files.tryCreate({ ticket: "Aufr\xE4umen", sessionId: "", project: this.project, pid: process.pid, since, ready: false })) return;
+    try {
+      await this.tidy(isFinished, isPaused);
+      this.deps.log(`VM ${this.vm.name} wird heruntergefahren`);
+      this.deps.stopVm(this.vm.name);
+      this.files.forgetStartedByScript();
+      this.idleSince = null;
+    } finally {
+      this.files.free();
+    }
+  }
+  /**
+   * t158: the script takes the VM for itself, as a run would. 'busy': a ticket or somebody else has it.
+   * `who` stands in for the ticket in the lock, so a run that wants the VM meanwhile reads "VM belegt durch …".
+   */
+  async borrow(who, worktreeRoot) {
+    if (this.files.usedByOthers(this.deps)) return "busy";
+    const since = this.deps.now().toISOString();
+    if (!this.files.tryCreate({ ticket: who, sessionId: "", project: this.project, pid: process.pid, since, ready: false })) return "busy";
+    const free = () => {
+      this.files.free();
+      this.idleSince = this.deps.now().getTime();
+    };
+    let client = null;
+    try {
+      client = await connectVm(this.files, this.deps, { projectRoot: this.projectRoot, worktreeRoot, who });
+    } catch (e) {
+      free();
+      throw e;
+    }
+    if (!client) {
+      free();
+      throw new Error(`VM ${this.vm.name} antwortet nicht`);
+    }
+    const connected = client;
+    return {
+      bash: (command, description) => vmBash(connected, command, description),
+      release: () => {
+        connected.close();
+        free();
+      }
+    };
+  }
+  /** One `initialize` to the VM's own server. */
+  async answers() {
+    const entry = readServerEntry(this.projectRoot, this.vm.server);
+    if (!entry) return false;
+    const client = await this.deps.connect(entry, 2e4);
+    if (!client) return false;
+    client.close();
+    return true;
+  }
+};
+var BOOTSTRAP_TOOL = {
+  name: "vm_belegen",
+  description: "Belegt die VM f\xFCr dieses Ticket (startet sie, falls sie aus ist). Danach stehen die Werkzeuge der VM bereit.",
+  inputSchema: { type: "object", properties: {} }
+};
+function textResult(text, isError = true) {
+  return { content: [{ type: "text", text }], isError };
+}
+var VmBroker = class {
+  constructor(vm, stateDir, input, deps, send) {
+    this.vm = vm;
+    this.stateDir = stateDir;
+    this.input = input;
+    this.deps = deps;
+    this.send = send;
+    this.files = new VmFiles(stateDir, vm);
+  }
+  vm;
+  stateDir;
+  input;
+  deps;
+  send;
+  files;
+  client = null;
+  /** One connection attempt at a time (Claude Code may call two VM tools at once). */
+  connecting = null;
+  clientProtocol = "2025-06-18";
+  offered = [];
+  get project() {
+    return claudeProjectKey(this.input.projectRoot);
+  }
+  cachedTools() {
+    const tools = readJson(this.files.toolsPath);
+    return Array.isArray(tools) && tools.length ? tools : null;
+  }
+  report(end) {
+    mkdirSync18(this.stateDir, { recursive: true });
+    writeJson(this.files.reportPath(this.project, this.input.ticket), end);
+  }
+  /** Takes the VM for this session. Returns the ticket that has it when that is another one. */
+  take() {
+    const mine = {
+      ticket: this.input.ticket,
+      sessionId: this.input.sessionId,
+      project: this.project,
+      pid: this.input.pid,
+      since: this.deps.now().toISOString(),
+      ready: false
+    };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (this.files.tryCreate(mine)) return null;
+      const lock = this.files.lock();
+      if (!lock) continue;
+      if (lock.ticket === this.input.ticket && lock.project === this.project) {
+        if (lock.pid !== this.input.pid) this.files.update({ ...lock, pid: this.input.pid, sessionId: this.input.sessionId });
+        return null;
+      }
+      if (this.deps.isProcessAlive(lock.pid)) return lock.ticket;
+      this.files.free();
+    }
+    return this.files.lock()?.ticket ?? "?";
+  }
+  ensureClient() {
+    if (this.client?.alive()) return Promise.resolve(true);
+    this.connecting ??= this.connect().finally(() => {
+      this.connecting = null;
+    });
+    return this.connecting;
+  }
+  /** Connects to the VM's own server, starting the VM when it does not answer. */
+  async connect() {
+    this.client = null;
+    const { projectRoot, worktreeRoot, ticket, startWaitSeconds } = this.input;
+    const client = await connectVm(this.files, this.deps, { projectRoot, worktreeRoot, who: ticket, startWaitSeconds });
+    if (!client) return false;
+    this.client = client;
+    const lock = this.files.lock();
+    if (lock && lock.ticket === this.input.ticket) this.files.update({ ...lock, ready: true });
+    try {
+      const listed = await client.request("tools/list", {}, 2e4);
+      const tools = Array.isArray(listed?.tools) ? listed.tools : [];
+      if (tools.length) {
+        writeJson(this.files.toolsPath, tools);
+        const names = tools.map((t) => String(t.name)).sort();
+        if (names.join("\n") !== [...this.offered].sort().join("\n")) {
+          this.offered = names;
+          this.send({ jsonrpc: "2.0", method: "notifications/tools/list_changed" });
+        }
+      }
+    } catch {
+    }
+    return true;
+  }
+  /** Answers one message from Claude Code; null for notifications. */
+  async handle(message) {
+    const id = message.id;
+    if (id === void 0 || id === null) return null;
+    const reply = (result) => ({ jsonrpc: "2.0", id, result });
+    switch (message.method) {
+      case "initialize": {
+        const asked = message.params?.protocolVersion;
+        if (typeof asked === "string") this.clientProtocol = asked;
+        return reply({
+          protocolVersion: this.clientProtocol,
+          capabilities: { tools: { listChanged: true } },
+          serverInfo: { name: `kandown-vm-vermittler (${this.vm.server})`, version: "1" }
+        });
+      }
+      case "ping":
+        return reply({});
+      case "tools/list": {
+        const tools = this.cachedTools() ?? [BOOTSTRAP_TOOL];
+        this.offered = tools.map((t) => String(t.name));
+        return reply({ tools });
+      }
+      case "resources/list":
+        return reply({ resources: [] });
+      case "prompts/list":
+        return reply({ prompts: [] });
+      case "tools/call":
+        return reply(await this.call(message.params ?? {}));
+      default:
+        return { jsonrpc: "2.0", id, error: { code: -32601, message: `Unbekannt: ${message.method}` } };
+    }
+  }
+  async call(params) {
+    if (this.files.usedByOthers(this.deps)) {
+      this.report({ kind: "inUse" });
+      return textResult("VM in Benutzung (von Hand oder einem anderen Skript gestartet). Beende diesen Lauf jetzt, ohne das Ticket zu verschieben; das Skript setzt ihn fort, sobald die VM wieder frei ist.");
+    }
+    const holder = this.take();
+    if (holder) {
+      this.report({ kind: "busy", holder });
+      return textResult(`VM belegt durch ${holder}. Beende diesen Lauf jetzt, ohne das Ticket zu verschieben; das Skript setzt ihn fort, sobald die VM frei ist.`);
+    }
+    if (!await this.ensureClient()) {
+      this.report({ kind: "crashed" });
+      return textResult("VM antwortet nicht. Beende diesen Lauf jetzt, ohne das Ticket zu verschieben; das Skript startet die VM neu und setzt den Lauf fort.");
+    }
+    if (params.name === BOOTSTRAP_TOOL.name) {
+      return textResult(`Die VM geh\xF6rt jetzt ${this.input.ticket}. Ihre Werkzeuge: ${this.offered.join(", ")}.`, false);
+    }
+    try {
+      return await this.client.request("tools/call", params, 24 * 36e5);
+    } catch (e) {
+      if (this.client?.alive()) return textResult(`Fehler der VM: ${e.message}`);
+      this.report({ kind: "crashed" });
+      return textResult("VM antwortet nicht. Beende diesen Lauf jetzt, ohne das Ticket zu verschieben; das Skript startet die VM neu und setzt den Lauf fort.");
+    }
+  }
+  close() {
+    this.client?.close();
+    this.client = null;
+  }
+};
+
+// src/cli/lib/ki/fulltest.ts
+var RC_BRANCH = "release-candidate";
+var FAILURE_TITLE = "Test rot:";
+var WHO = "volle Tests";
+var RETRY_MS2 = 10 * 6e4;
+var MAX_TRIES = 2;
+var POLL_MS = 2e4;
+var TIME_LIMIT_MS = 60 * 6e4;
+var VM_DIR = "$HOME/arbeit/volltest";
+var KILL_COMMAND = "pkill -f 'arbeit/[v]olltest'; true";
+function parseResults(text) {
+  return text.split("\n").flatMap((line) => {
+    const [mark, name, ...message] = line.split("	");
+    return (mark === "ok" || mark === "rot") && name?.trim() ? [{ name: name.trim(), ok: mark === "ok", message: message.join(" ").trim() }] : [];
+  });
+}
+function lastSaturday(now) {
+  const at = new Date(now);
+  at.setHours(9, 0, 0, 0);
+  at.setDate(at.getDate() - (at.getDay() + 1) % 7);
+  if (at > now) at.setDate(at.getDate() - 7);
+  return at;
+}
+function ticketsIn(subjects) {
+  return [...new Set([...subjects.matchAll(/^(?:Merge pull request #\d+ from \S+\/)?(t\d+)\b/gm)].map((m) => m[1]))];
+}
+var quote = (text) => `'${text.replace(/'/g, `'\\''`)}'`;
+var Stopped = class extends Error {
+};
+var FullTests = class {
+  constructor(projectRoot, settings, tests, deps, github, vm, tickets, onVmFree = async () => {
+  }) {
+    this.projectRoot = projectRoot;
+    this.settings = settings;
+    this.tests = tests;
+    this.deps = deps;
+    this.github = github;
+    this.vm = vm;
+    this.tickets = tickets;
+    this.onVmFree = onVmFree;
+    this.stateFile = join41(settings.stateDir, `${claudeProjectKey(projectRoot)}.volltests.json`);
+  }
+  projectRoot;
+  settings;
+  tests;
+  deps;
+  github;
+  vm;
+  tickets;
+  onVmFree;
+  stateFile;
+  work = null;
+  stopping = false;
+  notBefore = 0;
+  tries = 0;
+  lastProblem = "";
+  saidBusy = false;
+  read() {
+    try {
+      return JSON.parse(readFileSync32(this.stateFile, "utf8"));
+    } catch {
+      return {};
+    }
+  }
+  write(change) {
+    mkdirSync19(this.settings.stateDir, { recursive: true });
+    writeFileSync14(this.stateFile, JSON.stringify({ ...this.read(), ...change }));
+  }
+  /** Called on every pass; works in the background, so the runs of the tickets go on meanwhile. */
+  tick() {
+    if (this.work || this.stopping || this.deps.now().getTime() < this.notBefore) return;
+    this.work = this.pass().finally(() => {
+      this.work = null;
+    });
+  }
+  /** Something is on right now; a restart of the script (t173) waits for it. */
+  get running() {
+    return this.work !== null;
+  }
+  /** The end of what is on right now (for the tests). */
+  async idle() {
+    await this.work;
+  }
+  /** The script ends: gives the VM back; the full tests start again next time. */
+  async stop() {
+    this.stopping = true;
+    await this.work;
+  }
+  async pass() {
+    try {
+      const { last } = this.read();
+      if (backupDue(this.deps.now(), last ? new Date(last) : null, this.tests.hour, this.tests.minute) && !await this.daily()) return;
+      await this.candidate();
+      this.lastProblem = "";
+    } catch (e) {
+      if (e instanceof Stopped) return;
+      this.notBefore = this.deps.now().getTime() + RETRY_MS2;
+      const problem = e.message;
+      if (problem !== this.lastProblem) this.deps.log(`Volle Tests: ${problem}, neuer Versuch in 10 Minuten`);
+      this.lastProblem = problem;
+    }
+  }
+  git(args) {
+    return this.deps.git(args, this.tests.repo.path);
+  }
+  /** Every file in git is the same; tickets and settings of the board do not count (Q.7 A). */
+  sameCode(a, b) {
+    const without = this.tests.repo.path === this.projectRoot ? BACKUP_PATHS.map((p) => `:(exclude,top)${p}`) : [];
+    return a === b || this.git(["diff", "--quiet", a, b, "--", ":/", ...without]).status === 0;
+  }
+  /** The full tests of the day; false while they wait for the VM. */
+  async daily() {
+    const start2 = this.deps.now();
+    const commit = await this.github.fetchMain(this.tests.repo);
+    const { green, red } = this.read();
+    const main2 = this.tests.repo.mainBranch;
+    if (green && this.sameCode(green.commit, commit)) {
+      this.write({ last: start2.toISOString(), green: { ...green, commit } });
+      this.deps.log(`Volle Tests nicht wiederholt: ${main2} hat denselben Stand wie beim gr\xFCnen Lauf vom ${this.when(green.at)}`);
+      return true;
+    }
+    if (red && this.sameCode(red.commit, commit)) {
+      this.write({ last: start2.toISOString() });
+      this.deps.log(`Volle Tests nicht wiederholt: ${main2} ist unver\xE4ndert seit dem roten Lauf vom ${this.when(red.at)}`);
+      return true;
+    }
+    let vm;
+    let results;
+    try {
+      vm = await this.vm.borrow(WHO, this.settings.worktreeRoot);
+      if (vm === "busy") {
+        if (!this.saidBusy) this.deps.log("Volle Tests warten, bis die VM frei ist");
+        this.saidBusy = true;
+        return false;
+      }
+      this.saidBusy = false;
+      this.deps.log(`Volle Tests von ${main2} (${commit.slice(0, 7)}) laufen in der VM`);
+      try {
+        results = await this.runAll(vm, commit);
+      } finally {
+        vm.release();
+        await this.onVmFree();
+      }
+      this.tries = 0;
+    } catch (e) {
+      if (e instanceof Stopped || ++this.tries < MAX_TRIES) throw e;
+      this.tries = 0;
+      this.write({ last: start2.toISOString() });
+      this.deps.log(`Volle Tests heute nicht m\xF6glich, weiter am n\xE4chsten Tag: ${e.message}`);
+      return true;
+    }
+    await this.finish(commit, start2, results);
+    return true;
+  }
+  when(iso) {
+    const at = new Date(iso);
+    return `${String(at.getDate()).padStart(2, "0")}.${String(at.getMonth() + 1).padStart(2, "0")}. ${hhmm(at)} Uhr`;
+  }
+  async runAll(vm, commit) {
+    const archive = join41(this.settings.worktreeRoot, `volltest-${commit}.tar`);
+    try {
+      const made = this.git(["archive", "--format=tar", "-o", archive, commit]);
+      if (made.status !== 0 || !existsSync33(archive)) throw new Error(`git archive: ${made.stderr.trim().split("\n")[0]}`);
+      await vm.bash(KILL_COMMAND, "Reste eines fr\xFCheren Laufs beenden");
+      await vm.bash(`mkdir -p "${VM_DIR}" && cd "${VM_DIR}" && rm -rf code && mkdir code && tar -xf ${quote(`${VM_SHARE_ROOT}/${basename16(archive)}`)} -C code`, "Stand des Hauptzweigs entpacken");
+    } finally {
+      rmSync7(archive, { force: true });
+    }
+    const results = new Map((await this.runOnce(vm, [])).map((r) => [r.name, r]));
+    if (!results.size) throw new Error("das Testskript hat kein Ergebnis geliefert");
+    const repeated = /* @__PURE__ */ new Set();
+    for (; ; ) {
+      const red = [...results.values()].filter((r) => !r.ok && !repeated.has(r.name)).map((r) => r.name);
+      if (!red.length) return [...results.values()];
+      this.deps.log(`Volle Tests: ${red.length} rot, werden einmal einzeln wiederholt: ${red.join(", ")}`);
+      for (const name of red) repeated.add(name);
+      for (const r of await this.runOnce(vm, red)) results.set(r.name, r);
+    }
+  }
+  /** Starts the test script in the background and asks for its end; one long call would lose the connection. */
+  async runOnce(vm, names) {
+    const args = [`"${VM_DIR}/code"`, `"${VM_DIR}/ergebnis.txt"`, ...names.map(quote)].join(" ");
+    const script = `"${VM_DIR}/code/"${quote(this.tests.command)}`;
+    await vm.bash(`cd "${VM_DIR}" && rm -f fertig ergebnis.txt && (nohup sh -c '"$@" > lauf.log 2>&1; echo $? > fertig' sh ${script} ${args} > /dev/null 2>&1 &)`, "Volle Tests starten");
+    const until = this.deps.now().getTime() + TIME_LIMIT_MS;
+    for (; ; ) {
+      await this.deps.sleep(POLL_MS);
+      if (this.stopping) {
+        await vm.bash(KILL_COMMAND, "Volle Tests beenden").catch(() => "");
+        throw new Stopped();
+      }
+      const code = (await vm.bash(`cat "${VM_DIR}/fertig" 2>/dev/null; true`, "Sind die vollen Tests fertig?")).trim();
+      if (code === "0") return parseResults(await vm.bash(`cat "${VM_DIR}/ergebnis.txt"`, "Ergebnis lesen"));
+      if (code) {
+        const tail = (await vm.bash(`tail -n 3 "${VM_DIR}/lauf.log"`, "Fehler lesen")).trim().replace(/\s*\n\s*/g, " | ");
+        throw new Error(`das Testskript ist abgebrochen (${code}): ${tail}`);
+      }
+      if (this.deps.now().getTime() >= until) {
+        await vm.bash(KILL_COMMAND, "Volle Tests beenden");
+        throw new Error("nach 60 Minuten nicht fertig, beendet");
+      }
+    }
+  }
+  async finish(commit, start2, results) {
+    const { green, tickets = {} } = this.read();
+    const at = start2.toISOString();
+    const red = results.filter((r) => !r.ok);
+    if (!red.length) {
+      this.write({ last: at, green: { commit, at, count: results.length }, red: void 0, tickets: {} });
+      this.deps.log(`Volle Tests gr\xFCn: ${results.length} Tests, ${this.tests.repo.mainBranch} (${commit.slice(0, 7)})`);
+      return;
+    }
+    const passed = new Set(results.filter((r) => r.ok).map((r) => r.name));
+    const known = Object.fromEntries(Object.entries(tickets).filter(([name]) => !passed.has(name)));
+    this.write({ last: at, red: { commit, at }, tickets: known });
+    this.deps.log(`Volle Tests: ${red.length} von ${results.length} zweimal rot: ${red.map((r) => r.name).join(", ")}`);
+    const fresh = [];
+    const back = /* @__PURE__ */ new Map();
+    for (const test of red) {
+      const id = known[test.name] ?? this.tickets.find(test.name);
+      if (!id) {
+        fresh.push(test);
+        continue;
+      }
+      known[test.name] = id;
+      const state = this.tickets.state(id);
+      if (state === "finished") back.set(id, [...back.get(id) ?? [], test.name]);
+      else this.deps.log(`${test.name}: ${state === "open" ? `Fehler-Ticket ${id} ist noch offen` : `Fehler-Ticket ${id} hast du archiviert`}, kein neues`);
+    }
+    for (const [id, names] of back) {
+      await this.tickets.giveBack(id, `Nach dem Zusammenf\xFChren ist der Test im vollen Lauf auf ${this.tests.repo.mainBranch} (${commit.slice(0, 7)}) wieder zweimal rot: ${names.join(", ")}. Damit keine Endlosschleife entsteht, legt das Skript kein neues Ticket an. Soll die KI es noch einmal versuchen, schieb das Ticket nach \u201EIn Progress\u201C.`);
+      this.deps.log(`${id}: Test nach der Behebung wieder rot, zur\xFCck an dich`);
+    }
+    if (fresh.length) {
+      const id = await this.tickets.create(this.title(fresh), this.body(fresh, commit, green?.commit), this.tests.repo.elements === "*" ? [] : this.tests.repo.elements.slice(0, 1));
+      for (const test of fresh) known[test.name] = id;
+      this.deps.log(`${id}: Fehler-Ticket f\xFCr ${fresh.length === 1 ? "einen roten Test" : `${fresh.length} rote Tests`} angelegt`);
+    }
+    this.write({ tickets: known });
+  }
+  title(red) {
+    return `${FAILURE_TITLE} ${red[0].name}${red.length > 1 ? ` und ${red.length - 1} weitere` : ""}`;
+  }
+  body(red, commit, green) {
+    const main2 = this.tests.repo.mainBranch;
+    const subjects = green ? this.git(["log", "--format=%s", `${green}..${commit}`]).stdout : "";
+    const suspects = ticketsIn(subjects);
+    return [
+      `Im vollen Testlauf auf ${main2} (${commit.slice(0, 7)}) zweimal rot, beim zweiten Mal einzeln:`,
+      "",
+      ...red.map((r) => `- ${r.name}${r.message ? `: ${r.message.slice(0, 500)}` : ""}`),
+      "",
+      green ? `Letzter gr\xFCner Stand: ${green.slice(0, 7)}. Seitdem auf ${main2}: ${suspects.length ? suspects.join(", ") : "keine Tickets, nur andere Commits"}.` : "Einen fr\xFCheren gr\xFCnen vollen Lauf gibt es nicht.",
+      "",
+      "Dies ist ein Fehler-Ticket: Lege daf\xFCr kein weiteres Fehler-Ticket an. Gelingt die Behebung nicht, Kommentar und nach \u201ETodo\u201C.",
+      "",
+      "## Subtasks",
+      "",
+      `- [ ] ${red.length === 1 ? "Der Test ist" : "Die Tests sind"} wieder gr\xFCn, die Ursache ist behoben (nicht der Test abgeschw\xE4cht)`,
+      "  [ASSIGNEE] ki"
+    ].join("\n");
+  }
+  /** Saturday 9:00, or later when the full tests of the day are not through before. */
+  async candidate() {
+    const now = this.deps.now();
+    const { rc, green } = this.read();
+    if (!rc) {
+      this.write({ rc: now.toISOString() });
+      return;
+    }
+    if (new Date(rc) >= lastSaturday(now)) return;
+    if (!green) {
+      this.write({ rc: now.toISOString() });
+      this.deps.log(`Kein ${RC_BRANCH}: Es gibt noch keinen Stand, auf dem alle Tests gr\xFCn waren`);
+      return;
+    }
+    const moved = await this.github.advance(this.tests.repo, RC_BRANCH, green.commit);
+    this.write({ rc: now.toISOString() });
+    this.deps.log(moved ? `${RC_BRANCH} steht jetzt auf ${green.commit.slice(0, 7)}, alle ${green.count} Tests gr\xFCn am ${this.when(green.at)}` : `${RC_BRANCH} bleibt auf ${green.commit.slice(0, 7)}: seitdem kein neuer gr\xFCner Stand`);
+  }
+};
 
 // src/cli/lib/ki/states.ts
 init_ki_limit();
@@ -14575,7 +15702,7 @@ function rowOfRun(whole, rows, key, eurPerUsd) {
   return { ...share, run: key.run, last: share.last > key.run ? share.last : key.run };
 }
 function rewriteTicketText(path, change) {
-  const text = readFileSync30(path, "utf8");
+  const text = readFileSync33(path, "utf8");
   const next = change(text);
   if (next === text) return false;
   atomicWriteFileSync(path, next);
@@ -14722,6 +15849,40 @@ ${missing.map((line) => `- ${line}`).join("\n")}
 Zum Zusammenf\xFChren nach \u201EIn Progress\u201C schieben. Wird der Code nicht mehr gebraucht: Ticket archivieren, dann sichert das Skript ihn auf GitHub und r\xE4umt auf.`);
     this.deps.log(`${id}: in Done, aber nicht zusammengef\xFChrt, zur\xFCck nach ${ready}`);
   }
+  /** t158: the failure tickets of the full tests (block 9). */
+  failureTickets() {
+    const isLast = (task) => this.roleOf(task.status) === "terminal";
+    return {
+      state: (id) => {
+        const task = this.readTask(id);
+        return !task || task.archived ? "gone" : isLast(task) ? "finished" : "open";
+      },
+      find: (test) => this.readTasks().find((task) => {
+        if (task.archived || isLast(task)) return false;
+        const { frontmatter, body } = readTask(this.kandownDir, task.id);
+        const name = new RegExp(`(?<![\\w])${test.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w])`);
+        return String(frontmatter.title ?? "").startsWith(FAILURE_TITLE) && name.test(`${frontmatter.title}
+${body}`);
+      })?.id ?? null,
+      create: async (title2, text, elements) => {
+        const id = createTaskInBoard(this.kandownDir, title2, resolveColumnNameByRole(this.config(), "active"));
+        const file = readTaskFile(this.kandownDir, id);
+        if (!file) throw new Error(`Fehler-Ticket ${id} nicht lesbar`);
+        const element = elementsValue(elements);
+        const fm = { ...file.frontmatter, id, category: "BUG", ...element === void 0 ? {} : { element } };
+        atomicWriteFileSync(file.path, serializeTaskFile(fm, text));
+        return id;
+      },
+      giveBack: async (id, text) => {
+        const ready = resolveColumnNameByRole(this.config(), "ready");
+        if (ready) moveTaskToColumnDetailed(this.kandownDir, id, ready);
+        await this.changeTask(id, (fm) => {
+          fm.assignee = ASSIGNEE_HUMAN;
+        });
+        await this.addComment(id, text);
+      }
+    };
+  }
   /**
    * Writes a state of the table (states.ts): the session row with the note,
    * the assignee and, in the script's own cases, the move to Todo.
@@ -14745,18 +15906,18 @@ Zum Zusammenf\xFChren nach \u201EIn Progress\u201C schieben. Wird der Code nicht
 
 // src/cli/lib/ki/instance.ts
 init_atomic_write();
-import { existsSync as existsSync31, mkdirSync as mkdirSync17, readFileSync as readFileSync31, rmSync as rmSync5, writeFileSync as writeFileSync12 } from "fs";
-import { join as join39 } from "path";
+import { existsSync as existsSync34, mkdirSync as mkdirSync20, readFileSync as readFileSync34, rmSync as rmSync8, writeFileSync as writeFileSync15 } from "fs";
+import { join as join42 } from "path";
 var Instance = class {
   constructor(stateDir, projectRoot, deps) {
     this.deps = deps;
-    this.path = join39(stateDir, `instanz-${claudeProjectKey(projectRoot)}.json`);
+    this.path = join42(stateDir, `instanz-${claudeProjectKey(projectRoot)}.json`);
   }
   deps;
   path;
   read() {
     try {
-      const parsed = JSON.parse(readFileSync31(this.path, "utf8"));
+      const parsed = JSON.parse(readFileSync34(this.path, "utf8"));
       return typeof parsed.pid === "number" ? parsed : null;
     } catch {
       return null;
@@ -14767,17 +15928,17 @@ var Instance = class {
     return { pid: this.deps.pid, started: now, mode, status, updated: now };
   }
   acquire(mode) {
-    mkdirSync17(join39(this.path, ".."), { recursive: true });
+    mkdirSync20(join42(this.path, ".."), { recursive: true });
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        writeFileSync12(this.path, JSON.stringify(this.record(mode, { activity: "startet" })), { flag: "wx" });
+        writeFileSync15(this.path, JSON.stringify(this.record(mode, { activity: "startet" })), { flag: "wx" });
         return { ok: true };
       } catch (e) {
         if (e.code !== "EEXIST") throw e;
       }
       const other2 = this.read();
       if (other2 && other2.pid !== this.deps.pid && this.deps.isScriptAlive(other2.pid)) return { ok: false, other: other2 };
-      rmSync5(this.path, { force: true });
+      rmSync8(this.path, { force: true });
     }
     const other = this.read();
     return other ? { ok: false, other } : { ok: false, other: this.record(mode, { activity: "unbekannt" }) };
@@ -14789,7 +15950,7 @@ var Instance = class {
     this.deps.sendStop(first.other.pid);
     for (let waited = 0; waited < timeoutMs; waited += 500) {
       await this.deps.sleep(500);
-      if (!existsSync31(this.path) || !this.deps.isScriptAlive(first.other.pid)) {
+      if (!existsSync34(this.path) || !this.deps.isScriptAlive(first.other.pid)) {
         const next = this.acquire(mode);
         if (next.ok) return next;
       }
@@ -14803,7 +15964,7 @@ var Instance = class {
   }
   release() {
     const current = this.read();
-    if (current && current.pid === this.deps.pid) rmSync5(this.path, { force: true });
+    if (current && current.pid === this.deps.pid) rmSync8(this.path, { force: true });
   }
 };
 function dayTime(iso) {
@@ -14841,7 +16002,7 @@ function processCommands(pids) {
   const commands = /* @__PURE__ */ new Map();
   const valid = pids.filter((pid) => Number.isInteger(pid) && pid > 0);
   if (!valid.length) return commands;
-  const r = spawnSync3("ps", ["-p", valid.join(","), "-o", "pid=,command="], { encoding: "utf8" });
+  const r = spawnSync4("ps", ["-p", valid.join(","), "-o", "pid=,command="], { encoding: "utf8" });
   for (const line of (r.stdout ?? "").split("\n")) {
     const m = line.match(/^\s*(\d+)\s+(.*)$/);
     if (m) commands.set(Number(m[1]), m[2] ?? "");
@@ -14882,7 +16043,7 @@ function readKiLive(kandownDir, commandsOf = processCommands, settings = loadKiS
 }
 
 // src/cli/lib/agent/model-catalog.ts
-import { spawn as spawn9 } from "child_process";
+import { spawn as spawn10 } from "child_process";
 var BASELINE_MODELS = {
   claude: ["opus", "sonnet", "haiku"],
   codex: ["gpt-5.6", "gpt-5.5"],
@@ -15004,7 +16165,7 @@ function mergeModels(baseline, discovered) {
 }
 async function discoverAcpModels(binPath, protocolArgs) {
   return new Promise((resolve18) => {
-    const child = spawn9(binPath, [...protocolArgs], {
+    const child = spawn10(binPath, [...protocolArgs], {
       cwd: process.cwd(),
       stdio: ["pipe", "pipe", "ignore"]
     });
@@ -15134,7 +16295,7 @@ function buildMentionSections(kandownDir, mentionedTaskIds) {
     const taskPath = findTaskPath(kandownDir, id);
     if (!taskPath) continue;
     try {
-      const content = readFileSync32(taskPath, "utf8");
+      const content = readFileSync35(taskPath, "utf8");
       const title2 = parseTaskFile(content).frontmatter.title || `Task ${id}`;
       sections += `## Task ${id}: ${title2}
 
@@ -15228,7 +16389,7 @@ var execFileAsync2 = promisify3(execFile3);
 async function isGitWorkTree(projectRoot) {
   const cached2 = gitWorkTreeCache.get(projectRoot);
   if (cached2 !== void 0) return cached2;
-  let inside = existsSync32(join40(projectRoot, ".git"));
+  let inside = existsSync35(join43(projectRoot, ".git"));
   if (!inside) {
     try {
       const { stdout } = await execFileAsync2("git", ["rev-parse", "--is-inside-work-tree"], {
@@ -15251,7 +16412,7 @@ function handleCors(res) {
   res.writeHead(204, corsHeaders(localPort(res)));
   res.end();
 }
-function writeJson(res, status, data) {
+function writeJson2(res, status, data) {
   res.writeHead(status, {
     "Content-Type": "application/json",
     ...corsHeaders(localPort(res))
@@ -15278,15 +16439,15 @@ function readRequestBody(req) {
 }
 function syncProjectKandownHtml(kandownDir) {
   try {
-    const projectHtml = join40(kandownDir, "kandown.html");
-    const distHtml = join40(PKG_ROOT, "dist", "index.html");
-    if (!existsSync32(distHtml)) return false;
-    if (!existsSync32(projectHtml)) {
+    const projectHtml = join43(kandownDir, "kandown.html");
+    const distHtml = join43(PKG_ROOT, "dist", "index.html");
+    if (!existsSync35(distHtml)) return false;
+    if (!existsSync35(projectHtml)) {
       copyFileSync3(distHtml, projectHtml);
       return true;
     }
-    const currentContent = readFileSync32(projectHtml, "utf8");
-    const newContent = readFileSync32(distHtml, "utf8");
+    const currentContent = readFileSync35(projectHtml, "utf8");
+    const newContent = readFileSync35(distHtml, "utf8");
     if (currentContent !== newContent) {
       atomicWriteFileSync(projectHtml, newContent);
       return true;
@@ -15297,7 +16458,7 @@ function syncProjectKandownHtml(kandownDir) {
 }
 function readDaemonPort(kandownDir) {
   try {
-    const raw = JSON.parse(readFileSync32(join40(kandownDir, "daemon.json"), "utf8"));
+    const raw = JSON.parse(readFileSync35(join43(kandownDir, "daemon.json"), "utf8"));
     return typeof raw.port === "number" && Number.isInteger(raw.port) ? raw.port : null;
   } catch {
     return null;
@@ -15322,7 +16483,7 @@ setTimeout(() => {
 }, 350);
 `;
   res.on("finish", () => {
-    const child = spawn10(process.execPath, ["-e", launcher, process.execPath, cliPath, ...args], {
+    const child = spawn11(process.execPath, ["-e", launcher, process.execPath, cliPath, ...args], {
       detached: true,
       stdio: "ignore",
       env: { ...process.env, KANDOWN_DAEMON: "1" }
@@ -15335,7 +16496,7 @@ async function handleApi(req, res, url, kandownDir) {
   const path = url.pathname;
   const method = req.method || "GET";
   if (path === "/api/daemon" && method === "GET") {
-    return writeJson(res, 200, {
+    return writeJson2(res, 200, {
       ok: true,
       pid: process.pid,
       kandownDir,
@@ -15346,14 +16507,14 @@ async function handleApi(req, res, url, kandownDir) {
   }
   if (!authenticateHttp(req, url, res)) return;
   if (path === "/api/version" && method === "GET") {
-    return writeJson(res, 200, {
+    return writeJson2(res, 200, {
       version: getCurrentVersion()
     });
   }
   if (path === "/api/git" && method === "GET") {
     const projectRoot = getProjectRoot(kandownDir);
     const inside = await isGitWorkTree(projectRoot);
-    if (!inside) return writeJson(res, 200, { branch: null, worktree: false });
+    if (!inside) return writeJson2(res, 200, { branch: null, worktree: false });
     let branch = null;
     let worktree = false;
     try {
@@ -15367,16 +16528,16 @@ async function handleApi(req, res, url, kandownDir) {
       branch = null;
     }
     try {
-      worktree = statSync13(join40(projectRoot, ".git")).isFile();
+      worktree = statSync13(join43(projectRoot, ".git")).isFile();
     } catch {
       worktree = false;
     }
-    return writeJson(res, 200, { branch, worktree });
+    return writeJson2(res, 200, { branch, worktree });
   }
   if (path === "/api/update/check" && method === "GET") {
     const current = getCurrentVersion();
     const latest = await new Promise((resolve18) => {
-      const child = spawn10("npm", ["view", "kandown", "version"], {
+      const child = spawn11("npm", ["view", "kandown", "version"], {
         timeout: 4e3,
         stdio: ["pipe", "pipe", "pipe"],
         env: { ...process.env },
@@ -15397,7 +16558,7 @@ async function handleApi(req, res, url, kandownDir) {
     const installed = getInstalledVersion() ?? current;
     const updateAvailable = latest ? semverGt(latest, installed) > 0 : false;
     const restartRequired = semverGt(installed, current) > 0;
-    return writeJson(res, 200, {
+    return writeJson2(res, 200, {
       current: installed,
       running: current,
       latest: latest || installed,
@@ -15408,7 +16569,7 @@ async function handleApi(req, res, url, kandownDir) {
   if (path === "/api/update/apply" && method === "POST") {
     const current = getCurrentVersion();
     const latest = await new Promise((resolve18) => {
-      const child = spawn10("npm", ["view", "kandown", "version"], {
+      const child = spawn11("npm", ["view", "kandown", "version"], {
         timeout: 4e3,
         stdio: ["pipe", "pipe", "pipe"],
         env: { ...process.env },
@@ -15426,10 +16587,10 @@ async function handleApi(req, res, url, kandownDir) {
     syncProjectKandownHtml(kandownDir);
     if (ok) {
       restartDaemonAfterUpdateResponse(res, kandownDir);
-      writeJson(res, 200, { ok: true, version: targetVersion, message: "Update installed successfully; daemon is restarting" });
+      writeJson2(res, 200, { ok: true, version: targetVersion, message: "Update installed successfully; daemon is restarting" });
       broadcastSseEvent({ type: "update", version: targetVersion });
     } else {
-      writeJson(res, 500, { ok: false, message: "Global package installation failed" });
+      writeJson2(res, 500, { ok: false, message: "Global package installation failed" });
     }
     return;
   }
@@ -15451,8 +16612,8 @@ async function handleApi(req, res, url, kandownDir) {
   if (path === "/api/board") {
     if (method === "GET") {
       const tasksDir = getTasksDir(kandownDir);
-      const boardPath = join40(tasksDir, "board.md");
-      const text = existsSync32(boardPath) ? readFileSync32(boardPath, "utf8") : "";
+      const boardPath = join43(tasksDir, "board.md");
+      const text = existsSync35(boardPath) ? readFileSync35(boardPath, "utf8") : "";
       return writeText(res, 200, text);
     }
     if (method === "PUT") {
@@ -15462,17 +16623,17 @@ async function handleApi(req, res, url, kandownDir) {
       });
       req.on("end", () => {
         const tasksDir = getTasksDir(kandownDir);
-        if (!existsSync32(tasksDir)) mkdirSync18(tasksDir, { recursive: true });
-        atomicWriteFileSync(join40(tasksDir, "board.md"), body);
+        if (!existsSync35(tasksDir)) mkdirSync21(tasksDir, { recursive: true });
+        atomicWriteFileSync(join43(tasksDir, "board.md"), body);
         broadcastSseEvent({ type: "board" });
-        writeJson(res, 200, { ok: true });
+        writeJson2(res, 200, { ok: true });
       });
       return;
     }
   }
   if (path === "/api/config") {
     if (method === "GET") {
-      return writeJson(res, 200, loadConfig(kandownDir));
+      return writeJson2(res, 200, loadConfig(kandownDir));
     }
     if (method === "PUT") {
       let body = "";
@@ -15488,9 +16649,9 @@ async function handleApi(req, res, url, kandownDir) {
             extensionHostDir = null;
           }
           broadcastSseEvent({ type: "config" });
-          writeJson(res, 200, { ok: true });
+          writeJson2(res, 200, { ok: true });
         } catch (error) {
-          writeJson(res, 400, { error: error instanceof Error ? error.message : String(error) });
+          writeJson2(res, 400, { error: error instanceof Error ? error.message : String(error) });
         }
       });
       return;
@@ -15498,21 +16659,21 @@ async function handleApi(req, res, url, kandownDir) {
   }
   if (path === "/api/ki/limit" && method === "GET") {
     try {
-      return writeJson(res, 200, { eur: loadKiSettings(kandownDir).eurLimit });
+      return writeJson2(res, 200, { eur: loadKiSettings(kandownDir).eurLimit });
     } catch (error) {
-      return writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) });
+      return writeJson2(res, 500, { error: error instanceof Error ? error.message : String(error) });
     }
   }
   if (path === "/api/instructions") {
-    const instructionsPath = join40(kandownDir, "kandown_work.md");
-    if (method === "GET") return writeText(res, 200, existsSync32(instructionsPath) ? readFileSync32(instructionsPath, "utf8") : "");
+    const instructionsPath = join43(kandownDir, "kandown_work.md");
+    if (method === "GET") return writeText(res, 200, existsSync35(instructionsPath) ? readFileSync35(instructionsPath, "utf8") : "");
     if (method === "PUT") {
       try {
         atomicWriteFileSync(instructionsPath, await readRequestBody(req));
         broadcastSseEvent({ type: "instructions" });
-        return writeJson(res, 200, { ok: true });
+        return writeJson2(res, 200, { ok: true });
       } catch (error) {
-        return writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) });
+        return writeJson2(res, 500, { error: error instanceof Error ? error.message : String(error) });
       }
     }
   }
@@ -15526,14 +16687,14 @@ async function handleApi(req, res, url, kandownDir) {
       const reason = !skill.valid ? skill.errors.join("; ") : wrongWorkflow ? `Compatible with: ${skill.compatibleWorkflows?.join(", ")}` : missingRole ? `Requires column role: ${missingRole}` : void 0;
       return { ...skill, active: active.has(skill.id), compatible: !reason, ...reason ? { compatibilityReason: reason } : {} };
     });
-    return writeJson(res, 200, { skills });
+    return writeJson2(res, 200, { skills });
   }
   if (path === "/api/workflows" && method === "GET") {
     try {
       const config = loadConfig(kandownDir);
       const selected = loadWorkflowById(kandownDir, config.workflow.active);
       const compiled = compileProjectKandownWork(kandownDir);
-      return writeJson(res, 200, {
+      return writeJson2(res, 200, {
         workflows: listWorkflowPackages(kandownDir),
         selected,
         preview: compiled.markdown,
@@ -15542,33 +16703,33 @@ async function handleApi(req, res, url, kandownDir) {
         boardPresetPreview: selected.boardPreset ? previewBoardPreset(kandownDir, selected.manifest.id) : null
       });
     } catch (error) {
-      return writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) });
+      return writeJson2(res, 500, { error: error instanceof Error ? error.message : String(error) });
     }
   }
   if (path === "/api/workflows/registry" && method === "GET") {
-    return writeJson(res, 200, await fetchWorkflowRegistry());
+    return writeJson2(res, 200, await fetchWorkflowRegistry());
   }
   if (path === "/api/workflows/install" && method === "POST") {
     try {
       const body = JSON.parse(await readRequestBody(req));
-      if (!body.entry) return writeJson(res, 400, { ok: false, error: "Registry entry is required." });
+      if (!body.entry) return writeJson2(res, 400, { ok: false, error: "Registry entry is required." });
       const result = await installStoreWorkflow(kandownDir, body.entry);
       broadcastSseEvent({ type: "workflows" });
-      return writeJson(res, result.ok ? 200 : 400, result);
+      return writeJson2(res, result.ok ? 200 : 400, result);
     } catch (error) {
-      return writeJson(res, 400, { ok: false, error: error instanceof Error ? error.message : String(error) });
+      return writeJson2(res, 400, { ok: false, error: error instanceof Error ? error.message : String(error) });
     }
   }
   if (path === "/api/workflows/update" && method === "POST") {
     try {
       const body = JSON.parse(await readRequestBody(req));
-      if (!body.entry) return writeJson(res, 400, { ok: false, error: "Registry entry is required." });
-      if (body.confirm !== true) return writeJson(res, 200, { ok: true, preview: await previewWorkflowUpdate(kandownDir, body.entry) });
+      if (!body.entry) return writeJson2(res, 400, { ok: false, error: "Registry entry is required." });
+      if (body.confirm !== true) return writeJson2(res, 200, { ok: true, preview: await previewWorkflowUpdate(kandownDir, body.entry) });
       const result = await applyWorkflowUpdate(kandownDir, body.entry, true);
       broadcastSseEvent({ type: "workflows" });
-      return writeJson(res, result.ok ? 200 : 400, result);
+      return writeJson2(res, result.ok ? 200 : 400, result);
     } catch (error) {
-      return writeJson(res, 400, { ok: false, error: error instanceof Error ? error.message : String(error) });
+      return writeJson2(res, 400, { ok: false, error: error instanceof Error ? error.message : String(error) });
     }
   }
   if (path.startsWith("/api/workflows/") && method === "POST") {
@@ -15577,80 +16738,80 @@ async function handleApi(req, res, url, kandownDir) {
     try {
       body = JSON.parse(await readRequestBody(req));
     } catch (error) {
-      return writeJson(res, 400, { error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}` });
+      return writeJson2(res, 400, { error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}` });
     }
-    if (typeof body.id !== "string") return writeJson(res, 400, { error: "Workflow id is required." });
+    if (typeof body.id !== "string") return writeJson2(res, 400, { error: "Workflow id is required." });
     try {
       if (action === "use") {
         const workflow = loadWorkflowById(kandownDir, body.id);
         const missing = missingWorkflowRoles(kandownDir, workflow);
-        if (missing.length > 0) return writeJson(res, 409, { error: `Missing required column roles: ${missing.join(", ")}.`, missing, boardPresetPreview: workflow.boardPreset ? previewBoardPreset(kandownDir, body.id) : null });
+        if (missing.length > 0) return writeJson2(res, 409, { error: `Missing required column roles: ${missing.join(", ")}.`, missing, boardPresetPreview: workflow.boardPreset ? previewBoardPreset(kandownDir, body.id) : null });
         const config = loadConfig(kandownDir);
         config.workflow.active = workflow.manifest.id;
         saveConfig(kandownDir, config);
         broadcastSseEvent({ type: "config" });
-        return writeJson(res, 200, { ok: true });
+        return writeJson2(res, 200, { ok: true });
       }
       if (action === "fork") {
         const workflow = forkWorkflow(kandownDir, body.id);
         broadcastSseEvent({ type: "workflows" });
-        return writeJson(res, 200, { ok: true, workflow });
+        return writeJson2(res, 200, { ok: true, workflow });
       }
       if (action === "edit") {
-        if (typeof body.path !== "string" || typeof body.content !== "string") return writeJson(res, 400, { error: "path and content are required." });
+        if (typeof body.path !== "string" || typeof body.content !== "string") return writeJson2(res, 400, { error: "path and content are required." });
         const workflow = updateLocalWorkflowFile(kandownDir, body.id, body.path, body.content);
         broadcastSseEvent({ type: "workflows" });
-        return writeJson(res, 200, { ok: true, workflow });
+        return writeJson2(res, 200, { ok: true, workflow });
       }
       if (action === "apply-preset") {
         const preview = previewBoardPreset(kandownDir, body.id);
-        if (body.confirm !== true) return writeJson(res, 409, { error: "Explicit confirmation is required.", preview });
+        if (body.confirm !== true) return writeJson2(res, 409, { error: "Explicit confirmation is required.", preview });
         const applied = applyBoardPreset(kandownDir, body.id);
         broadcastSseEvent({ type: "config" });
         broadcastSseEvent({ type: "board" });
-        return writeJson(res, 200, { ok: true, preview: applied });
+        return writeJson2(res, 200, { ok: true, preview: applied });
       }
-      return writeJson(res, 404, { error: "Unknown workflow action." });
+      return writeJson2(res, 404, { error: "Unknown workflow action." });
     } catch (error) {
-      return writeJson(res, 400, { error: error instanceof Error ? error.message : String(error) });
+      return writeJson2(res, 400, { error: error instanceof Error ? error.message : String(error) });
     }
   }
   if (path === "/api/tasks" && method === "GET") {
-    return writeJson(res, 200, listTaskIds(kandownDir));
+    return writeJson2(res, 200, listTaskIds(kandownDir));
   }
   if (path === "/api/agents" && method === "GET") {
-    return writeJson(res, 200, detectCatalogJSON(kandownDir));
+    return writeJson2(res, 200, detectCatalogJSON(kandownDir));
   }
   if (path === "/api/agent/harnesses" && method === "GET") {
-    return writeJson(res, 200, detectHarnessesJSON());
+    return writeJson2(res, 200, detectHarnessesJSON());
   }
   if (path === "/api/agent/runners" && method === "GET") {
-    return writeJson(res, 200, { runners: getRunnerRegistry(kandownDir).describe() });
+    return writeJson2(res, 200, { runners: getRunnerRegistry(kandownDir).describe() });
   }
   if (path === "/api/agent/runs" && method === "GET") {
-    return writeJson(res, 200, { runs: await getRunnerRegistry(kandownDir).runs() });
+    return writeJson2(res, 200, { runs: await getRunnerRegistry(kandownDir).runs() });
   }
   if (path === "/api/agent/runs" && method === "POST") {
     let body;
     try {
       body = JSON.parse(await readRequestBody(req));
     } catch (error) {
-      return writeJson(res, 400, { error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}` });
+      return writeJson2(res, 400, { error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}` });
     }
     if (typeof body.taskId !== "string" || !body.taskId.trim()) {
-      return writeJson(res, 400, { error: "taskId is required" });
+      return writeJson2(res, 400, { error: "taskId is required" });
     }
     if (typeof body.agentId !== "string" || !body.agentId.trim()) {
-      return writeJson(res, 400, { error: "agentId is required" });
+      return writeJson2(res, 400, { error: "agentId is required" });
     }
     const runnerId = typeof body.runner === "string" && body.runner.trim() ? body.runner.trim() : "default";
     const runner = getRunnerRegistry(kandownDir).get(runnerId);
-    if (!runner) return writeJson(res, 400, { error: `Unknown runner: ${runnerId}` });
+    if (!runner) return writeJson2(res, 400, { error: `Unknown runner: ${runnerId}` });
     try {
       const run2 = await runner.start({ taskId: body.taskId.trim(), agentId: body.agentId.trim() });
-      return writeJson(res, 200, { run: run2 });
+      return writeJson2(res, 200, { run: run2 });
     } catch (error) {
-      return writeJson(res, 400, { error: error instanceof Error ? error.message : String(error) });
+      return writeJson2(res, 400, { error: error instanceof Error ? error.message : String(error) });
     }
   }
   if (path === "/api/agent/runs/output" && method === "GET") {
@@ -15658,12 +16819,12 @@ async function handleApi(req, res, url, kandownDir) {
     const runId = url.searchParams.get("runId") ?? "";
     const lines = Math.min(Math.max(Number.parseInt(url.searchParams.get("lines") ?? "400", 10) || 400, 1), 2e3);
     const runner = getRunnerRegistry(kandownDir).get(runnerId);
-    if (!runner) return writeJson(res, 400, { error: `Unknown runner: ${runnerId}` });
-    if (!runId) return writeJson(res, 400, { error: "runId is required" });
+    if (!runner) return writeJson2(res, 400, { error: `Unknown runner: ${runnerId}` });
+    if (!runId) return writeJson2(res, 400, { error: "runId is required" });
     try {
-      return writeJson(res, 200, { output: await runner.read(runId, lines) });
+      return writeJson2(res, 200, { output: await runner.read(runId, lines) });
     } catch (error) {
-      return writeJson(res, 400, { error: error instanceof Error ? error.message : String(error) });
+      return writeJson2(res, 400, { error: error instanceof Error ? error.message : String(error) });
     }
   }
   if (path === "/api/agent/runs/stop" && method === "POST") {
@@ -15671,43 +16832,43 @@ async function handleApi(req, res, url, kandownDir) {
     try {
       body = JSON.parse(await readRequestBody(req));
     } catch (error) {
-      return writeJson(res, 400, { error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}` });
+      return writeJson2(res, 400, { error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}` });
     }
     const runnerId = typeof body.runner === "string" && body.runner.trim() ? body.runner.trim() : "default";
     if (typeof body.runId !== "string" || !body.runId.trim()) {
-      return writeJson(res, 400, { error: "runId is required" });
+      return writeJson2(res, 400, { error: "runId is required" });
     }
     const runner = getRunnerRegistry(kandownDir).get(runnerId);
-    if (!runner) return writeJson(res, 400, { error: `Unknown runner: ${runnerId}` });
+    if (!runner) return writeJson2(res, 400, { error: `Unknown runner: ${runnerId}` });
     try {
       await runner.stop(body.runId.trim());
-      return writeJson(res, 200, { ok: true });
+      return writeJson2(res, 200, { ok: true });
     } catch (error) {
-      return writeJson(res, 400, { error: error instanceof Error ? error.message : String(error) });
+      return writeJson2(res, 400, { error: error instanceof Error ? error.message : String(error) });
     }
   }
   if (path === "/api/agent/models" && method === "GET") {
     const harnessId = url.searchParams.get("harness") ?? "";
-    return writeJson(res, 200, await listHarnessModels(harnessId));
+    return writeJson2(res, 200, await listHarnessModels(harnessId));
   }
   if (path === "/api/agent/sessions" && method === "GET") {
-    return writeJson(res, 200, { sessions: listAgentSessions() });
+    return writeJson2(res, 200, { sessions: listAgentSessions() });
   }
   if (path === "/api/agent/sessions" && method === "POST") {
     let body;
     try {
       body = JSON.parse(await readRequestBody(req));
     } catch (error) {
-      return writeJson(res, 400, { error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}` });
+      return writeJson2(res, 400, { error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}` });
     }
     if (typeof body.harnessId !== "string" || !body.harnessId.trim()) {
-      return writeJson(res, 400, { error: "harnessId is required" });
+      return writeJson2(res, 400, { error: "harnessId is required" });
     }
     let model;
     if (typeof body.model === "string" && body.model.trim()) {
       model = body.model.trim();
       if (model.length > 80 || !/^[A-Za-z0-9._:\/-]+$/.test(model)) {
-        return writeJson(res, 400, { error: "Invalid model: use at most 80 characters of letters, digits, dot, underscore, colon, slash or dash" });
+        return writeJson2(res, 400, { error: "Invalid model: use at most 80 characters of letters, digits, dot, underscore, colon, slash or dash" });
       }
     }
     const taskId = typeof body.taskId === "string" && body.taskId.trim() ? body.taskId.trim() : void 0;
@@ -15716,14 +16877,14 @@ async function handleApi(req, res, url, kandownDir) {
     try {
       compiled = compileProjectKandownWork(kandownDir, taskId);
     } catch {
-      return writeJson(res, 404, { error: `Task not found: ${taskId}` });
+      return writeJson2(res, 404, { error: `Task not found: ${taskId}` });
     }
     const config = loadConfig(kandownDir);
     let prompt = compiled.markdown;
     let skillAutoApply = false;
     if (skillId) {
       const skill = findSessionSkill(kandownDir, skillId, config.workflow.skills);
-      if (!skill) return writeJson(res, 400, { error: `Unknown or inactive skill: ${skillId}` });
+      if (!skill) return writeJson2(res, 400, { error: `Unknown or inactive skill: ${skillId}` });
       prompt = buildSkillSessionPrompt(prompt, skill);
       skillAutoApply = skill.chat?.autoApply === true;
     }
@@ -15806,29 +16967,29 @@ ${message}`;
       });
       const responseBody = { session };
       if (!await isGitWorkTree(projectRoot)) responseBody.gitWarning = "not-a-git-repo";
-      return writeJson(res, 201, responseBody);
+      return writeJson2(res, 201, responseBody);
     } catch (error) {
-      return writeJson(res, 400, { error: error instanceof Error ? error.message : String(error) });
+      return writeJson2(res, 400, { error: error instanceof Error ? error.message : String(error) });
     }
   }
   if (path === "/api/agent/sessions-index" && method === "GET") {
-    return writeJson(res, 200, { sessions: listSessionIndexEntries(getProjectRoot(kandownDir)) });
+    return writeJson2(res, 200, { sessions: listSessionIndexEntries(getProjectRoot(kandownDir)) });
   }
   if (path.startsWith("/api/agent/sessions-index/") && method === "DELETE") {
     let entryId;
     try {
       entryId = decodeURIComponent(path.slice("/api/agent/sessions-index/".length).split("?")[0] ?? "");
     } catch {
-      return writeJson(res, 400, { error: "Invalid session id" });
+      return writeJson2(res, 400, { error: "Invalid session id" });
     }
     const projectRoot = getProjectRoot(kandownDir);
     const known = listSessionIndexEntries(projectRoot).some((entry) => entry.id === entryId);
-    if (!known) return writeJson(res, 404, { error: "Session not found" });
+    if (!known) return writeJson2(res, 404, { error: "Session not found" });
     forgetSessionIndexEntry(projectRoot, entryId);
-    return writeJson(res, 200, { ok: true });
+    return writeJson2(res, 200, { ok: true });
   }
   if (path === "/api/agent/autopilot" && method === "GET") {
-    return writeJson(res, 200, getAutopilotOrchestrator(kandownDir).snapshot());
+    return writeJson2(res, 200, getAutopilotOrchestrator(kandownDir).snapshot());
   }
   if (path === "/api/agent/autopilot/start" && method === "POST") {
     let body = {};
@@ -15838,43 +16999,43 @@ ${message}`;
     }
     const override = typeof body.harnessId === "string" && body.harnessId.trim() ? body.harnessId.trim() : void 0;
     try {
-      return writeJson(res, 200, getAutopilotOrchestrator(kandownDir).start(override));
+      return writeJson2(res, 200, getAutopilotOrchestrator(kandownDir).start(override));
     } catch (error) {
-      return writeJson(res, 400, { error: error instanceof Error ? error.message : String(error) });
+      return writeJson2(res, 400, { error: error instanceof Error ? error.message : String(error) });
     }
   }
   if (path === "/api/agent/autopilot/stop" && method === "POST") {
-    return writeJson(res, 200, getAutopilotOrchestrator(kandownDir).stop());
+    return writeJson2(res, 200, getAutopilotOrchestrator(kandownDir).stop());
   }
   if (path === "/api/agent/active-edits" && method === "GET") {
     const edits = agentEditRuntime && agentEditRuntimeDir === kandownDir ? agentEditRuntime.tracker.pendingPairs() : [];
-    return writeJson(res, 200, { edits });
+    return writeJson2(res, 200, { edits });
   }
   if (path === "/api/agent/ki-live" && method === "GET") {
     try {
-      return writeJson(res, 200, readKiLive(kandownDir));
+      return writeJson2(res, 200, readKiLive(kandownDir));
     } catch (error) {
-      return writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) });
+      return writeJson2(res, 500, { error: error instanceof Error ? error.message : String(error) });
     }
   }
   const pendingMatch = path.match(/^\/api\/agent\/sessions\/([^/]+)\/pending$/);
   if (pendingMatch && method === "GET") {
     const sessionId = decodeURIComponent(pendingMatch[1]);
-    if (!getAgentSession(sessionId)) return writeJson(res, 404, { error: "Session not found" });
-    return writeJson(res, 200, { permissions: permissionQueue.listPending(sessionId) });
+    if (!getAgentSession(sessionId)) return writeJson2(res, 404, { error: "Session not found" });
+    return writeJson2(res, 200, { permissions: permissionQueue.listPending(sessionId) });
   }
   const resolveMatch = path.match(/^\/api\/agent\/sessions\/([^/]+)\/permissions\/([^/]+)\/resolve$/);
   if (resolveMatch && method === "POST") {
     const sessionId = decodeURIComponent(resolveMatch[1]);
     const permissionId = decodeURIComponent(resolveMatch[2]);
-    if (!getAgentSession(sessionId)) return writeJson(res, 404, { error: "Session not found" });
+    if (!getAgentSession(sessionId)) return writeJson2(res, 404, { error: "Session not found" });
     let body = {};
     try {
       body = JSON.parse(await readRequestBody(req));
     } catch {
     }
     const resolved = permissionQueue.resolve(sessionId, permissionId, body.approve === true);
-    return resolved ? writeJson(res, 200, { ok: true }) : writeJson(res, 404, { error: "Permission not found" });
+    return resolved ? writeJson2(res, 200, { ok: true }) : writeJson2(res, 404, { error: "Permission not found" });
   }
   const agentSessionMatch = path.match(/^\/api\/agent\/sessions\/([^/]+)(\/events|\/stop|\/send)?$/);
   if (agentSessionMatch) {
@@ -15882,7 +17043,7 @@ ${message}`;
     const sub = agentSessionMatch[2];
     if (!sub && method === "GET") {
       const session = listAgentSessions().find((entry) => entry.id === sessionId);
-      return session ? writeJson(res, 200, { session }) : writeJson(res, 404, { error: "Session not found" });
+      return session ? writeJson2(res, 200, { session }) : writeJson2(res, 404, { error: "Session not found" });
     }
     if (sub === "/events" && method === "GET") {
       const unsubscribe = subscribeAgentSession(sessionId, (event) => {
@@ -15890,7 +17051,7 @@ ${message}`;
 
 `);
       });
-      if (!unsubscribe) return writeJson(res, 404, { error: "Session not found" });
+      if (!unsubscribe) return writeJson2(res, 404, { error: "Session not found" });
       res.writeHead(200, {
         "Content-Type": "text/event-stream",
         "Cache-Control": "no-cache",
@@ -15904,17 +17065,17 @@ ${message}`;
     if (sub === "/stop" && method === "POST") {
       const stopped = stopAgentSession(sessionId);
       if (stopped) patchSessionIndexEntry(getProjectRoot(kandownDir), sessionId, { updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
-      return stopped ? writeJson(res, 200, { ok: true }) : writeJson(res, 404, { error: "Session not found" });
+      return stopped ? writeJson2(res, 200, { ok: true }) : writeJson2(res, 404, { error: "Session not found" });
     }
     if (sub === "/send" && method === "POST") {
       let body;
       try {
         body = JSON.parse(await readRequestBody(req));
       } catch (error) {
-        return writeJson(res, 400, { error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}` });
+        return writeJson2(res, 400, { error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}` });
       }
       if (typeof body.message !== "string" || !body.message.trim()) {
-        return writeJson(res, 400, { error: "message is required" });
+        return writeJson2(res, 400, { error: "message is required" });
       }
       const deliveryMode = body.deliveryMode === "steer" || body.deliveryMode === "queue" ? body.deliveryMode : void 0;
       const mentionSections = buildMentionSections(kandownDir, body.mentionedTaskIds);
@@ -15922,20 +17083,20 @@ ${message}`;
 
 ${body.message}` : body.message;
       const result = sendToSession(sessionId, delivered, deliveryMode);
-      return result.ok ? writeJson(res, 200, { ok: true }) : writeJson(res, 400, { ok: false, error: result.error ?? "Send failed" });
+      return result.ok ? writeJson2(res, 200, { ok: true }) : writeJson2(res, 400, { ok: false, error: result.error ?? "Send failed" });
     }
   }
   if (path === "/api/extensions" && method === "GET") {
     const host = await getExtensionHost(kandownDir);
     const badges = await host.renderBadges();
-    return writeJson(res, 200, { extensions: host.installedSummary(), badges });
+    return writeJson2(res, 200, { extensions: host.installedSummary(), badges });
   }
   if (path === "/api/extensions/reload" && method === "POST") {
     extensionHost = null;
     extensionHostDir = null;
     await getExtensionHost(kandownDir);
     broadcastSseEvent({ type: "extensions" });
-    return writeJson(res, 200, { ok: true });
+    return writeJson2(res, 200, { ok: true });
   }
   if (path.startsWith("/api/extensions/")) {
     const parts = path.slice("/api/extensions/".length).split("/").filter(Boolean);
@@ -15943,34 +17104,34 @@ ${body.message}` : body.message;
     try {
       id = decodeURIComponent(parts[0] ?? "");
     } catch {
-      return writeJson(res, 400, { error: "Invalid extension id" });
+      return writeJson2(res, 400, { error: "Invalid extension id" });
     }
-    if (!/^[a-z][a-z0-9-]{0,63}$/.test(id)) return writeJson(res, 400, { error: "Invalid extension id" });
+    if (!/^[a-z][a-z0-9-]{0,63}$/.test(id)) return writeJson2(res, 400, { error: "Invalid extension id" });
     const host = await getExtensionHost(kandownDir);
     if (parts.length === 2 && parts[1] === "enable" && method === "POST") {
       const ok = await host.enable(id);
       broadcastSseEvent({ type: "extensions" });
-      return writeJson(res, 200, { ok, summary: host.installedSummary() });
+      return writeJson2(res, 200, { ok, summary: host.installedSummary() });
     }
     if (parts.length === 2 && parts[1] === "disable" && method === "POST") {
       const ok = host.disable(id);
       broadcastSseEvent({ type: "extensions" });
-      return writeJson(res, 200, { ok });
+      return writeJson2(res, 200, { ok });
     }
     if (parts.length === 2 && parts[1] === "health" && method === "POST") {
       let body;
       try {
         body = JSON.parse(await readRequestBody(req));
       } catch (error) {
-        return writeJson(res, 400, { error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}` });
+        return writeJson2(res, 400, { error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}` });
       }
       if (body.outcome !== "success" && body.outcome !== "failure") {
-        return writeJson(res, 400, { error: "outcome must be success or failure" });
+        return writeJson2(res, 400, { error: "outcome must be success or failure" });
       }
       const ext = body.outcome === "success" ? host.reportSuccess(id) : host.reportFailure(id, typeof body.message === "string" ? body.message : "web panel failed");
-      if (!ext) return writeJson(res, 404, { error: "Extension not found" });
+      if (!ext) return writeJson2(res, 404, { error: "Extension not found" });
       if (ext.health === "quarantined") broadcastSseEvent({ type: "extensions" });
-      return writeJson(res, 200, {
+      return writeJson2(res, 200, {
         health: ext.health,
         failures: ext.failures,
         error: ext.error
@@ -15981,14 +17142,14 @@ ${body.message}` : body.message;
       if (!ext) return writeText(res, 404, "Extension not found");
       const rel = parts.slice(2).join("/");
       if (!/^[a-zA-Z0-9._\/-]+$/.test(rel) || rel.includes("..")) return writeText(res, 400, "Bad path");
-      const file = join40(ext.dir, rel);
-      if (!existsSync32(file)) return writeText(res, 404, "File not found");
-      return writeText(res, 200, readFileSync32(file, "utf8"));
+      const file = join43(ext.dir, rel);
+      if (!existsSync35(file)) return writeText(res, 404, "File not found");
+      return writeText(res, 200, readFileSync35(file, "utf8"));
     }
   }
   if (path === "/api/extensions/registry" && method === "GET") {
     const result = await fetchRegistry();
-    return writeJson(res, 200, result);
+    return writeJson2(res, 200, result);
   }
   if (path === "/api/extensions/install" && method === "POST") {
     try {
@@ -15997,19 +17158,19 @@ ${body.message}` : body.message;
       const result = await installExtension2(projectDir, { entry: body.entry, url: body.url });
       if (result.ok) await (await getExtensionHost(kandownDir)).loadAll();
       broadcastSseEvent({ type: "extensions" });
-      return writeJson(res, result.ok ? 200 : 400, result);
+      return writeJson2(res, result.ok ? 200 : 400, result);
     } catch (e) {
-      return writeJson(res, 500, { ok: false, error: e instanceof Error ? e.message : String(e) });
+      return writeJson2(res, 500, { ok: false, error: e instanceof Error ? e.message : String(e) });
     }
   }
   if (path === "/api/themes" && method === "GET") {
     const projectDir = getProjectRoot(kandownDir);
     const themes = listInstalledThemes(projectDir);
-    return writeJson(res, 200, { themes });
+    return writeJson2(res, 200, { themes });
   }
   if (path === "/api/themes/registry" && method === "GET") {
     const result = await fetchRegistry2();
-    return writeJson(res, 200, result);
+    return writeJson2(res, 200, result);
   }
   if (path === "/api/themes/install" && method === "POST") {
     try {
@@ -16017,24 +17178,24 @@ ${body.message}` : body.message;
       const projectDir = getProjectRoot(kandownDir);
       const result = await installTheme(projectDir, { entry: body.entry, url: body.url });
       broadcastSseEvent({ type: "themes" });
-      return writeJson(res, result.ok ? 200 : 400, result);
+      return writeJson2(res, result.ok ? 200 : 400, result);
     } catch (e) {
-      return writeJson(res, 500, { ok: false, error: e instanceof Error ? e.message : String(e) });
+      return writeJson2(res, 500, { ok: false, error: e instanceof Error ? e.message : String(e) });
     }
   }
   if (path.startsWith("/api/themes/") && method === "DELETE") {
     const rawId = decodeURIComponent(path.slice("/api/themes/".length).split("?")[0] ?? "");
-    if (!/^[a-z][a-z0-9-]{0,63}$/.test(rawId)) return writeJson(res, 400, { error: "Invalid theme id" });
-    const { unlinkSync: unlinkSync10, existsSync: existsSync45 } = await import("fs");
-    const { join: join53 } = await import("path");
-    const file = join53(getProjectRoot(kandownDir), ".kandown", "themes", `${rawId}.json`);
-    if (!existsSync45(file)) return writeJson(res, 404, { error: "Theme not installed" });
+    if (!/^[a-z][a-z0-9-]{0,63}$/.test(rawId)) return writeJson2(res, 400, { error: "Invalid theme id" });
+    const { unlinkSync: unlinkSync10, existsSync: existsSync46 } = await import("fs");
+    const { join: join54 } = await import("path");
+    const file = join54(getProjectRoot(kandownDir), ".kandown", "themes", `${rawId}.json`);
+    if (!existsSync46(file)) return writeJson2(res, 404, { error: "Theme not installed" });
     try {
       unlinkSync10(file);
       broadcastSseEvent({ type: "themes" });
-      return writeJson(res, 200, { ok: true, id: rawId });
+      return writeJson2(res, 200, { ok: true, id: rawId });
     } catch (e) {
-      return writeJson(res, 500, { ok: false, error: e instanceof Error ? e.message : String(e) });
+      return writeJson2(res, 500, { ok: false, error: e instanceof Error ? e.message : String(e) });
     }
   }
   if (path.startsWith("/api/tasks/") && path.endsWith("/field") && method === "POST") {
@@ -16046,24 +17207,24 @@ ${body.message}` : body.message;
     try {
       body = JSON.parse(await readRequestBody(req));
     } catch (error) {
-      return writeJson(res, 400, { error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}` });
+      return writeJson2(res, 400, { error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}` });
     }
     if (typeof body.extId !== "string" || typeof body.key !== "string") {
-      return writeJson(res, 400, { error: "extId and key required" });
+      return writeJson2(res, 400, { error: "extId and key required" });
     }
     try {
       const host = await getExtensionHost(kandownDir);
       await host.setFieldValue(taskId, body.extId, body.key, body.value);
       const updated = readTask(kandownDir, taskId).frontmatter;
       broadcastSseEvent({ type: "task", id: taskId });
-      return writeJson(res, 200, {
+      return writeJson2(res, 200, {
         ok: true,
         plugins: updated.plugins && typeof updated.plugins === "object" ? updated.plugins : void 0
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       const status = message.startsWith("permission denied") ? 403 : message.startsWith("extension is not enabled") ? 409 : 400;
-      return writeJson(res, status, { error: message });
+      return writeJson2(res, status, { error: message });
     }
   }
   const projectRoute = path.match(/^\/api\/tasks\/([a-zA-Z0-9_-]+)\/projects$/);
@@ -16071,28 +17232,28 @@ ${body.message}` : body.message;
     try {
       const projects = ticketProjects(kandownDir, projectRoute[1]);
       if (method === "GET") {
-        return writeJson(res, 200, { projects: projects.map(({ key, name, testBoard }) => ({ key, name, ...testBoard ? { testBoard } : {} })) });
+        return writeJson2(res, 200, { projects: projects.map(({ key, name, testBoard }) => ({ key, name, ...testBoard ? { testBoard } : {} })) });
       }
       let input;
       try {
         input = JSON.parse(await readRequestBody(req));
       } catch {
-        return writeJson(res, 400, { ok: false, error: "Invalid JSON" });
+        return writeJson2(res, 400, { ok: false, error: "Invalid JSON" });
       }
       const project = projects.find((entry) => entry.key === input?.key);
-      if (!project) return writeJson(res, 404, { ok: false, error: "No project to open" });
+      if (!project) return writeJson2(res, 404, { ok: false, error: "No project to open" });
       await openTicketProject(project);
-      return writeJson(res, 200, { ok: true });
+      return writeJson2(res, 200, { ok: true });
     } catch (error) {
-      return writeJson(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) });
+      return writeJson2(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) });
     }
   }
   const runRoute = path.match(/^\/api\/tasks\/([a-zA-Z0-9_-]+)\/run$/);
   if (runRoute && method === "GET") {
     try {
-      return writeJson(res, 200, { run: liveRun(kandownDir, runRoute[1]) });
+      return writeJson2(res, 200, { run: liveRun(kandownDir, runRoute[1]) });
     } catch (error) {
-      return writeJson(res, 500, { run: null, error: error instanceof Error ? error.message : String(error) });
+      return writeJson2(res, 500, { run: null, error: error instanceof Error ? error.message : String(error) });
     }
   }
   if (path.startsWith("/api/tasks/") && path.endsWith("/agent") && method === "POST") {
@@ -16102,9 +17263,9 @@ ${body.message}` : body.message;
     if (!taskPath) return writeText(res, 404, "Task not found");
     const hookUrl = process.env.KANDOWN_AGENT_HOOK_URL?.trim();
     if (!hookUrl) {
-      return writeJson(res, 400, { ok: false, error: "No agent hook is configured on this daemon (KANDOWN_AGENT_HOOK_URL is not set)." });
+      return writeJson2(res, 400, { ok: false, error: "No agent hook is configured on this daemon (KANDOWN_AGENT_HOOK_URL is not set)." });
     }
-    const content = readFileSync32(taskPath, "utf8");
+    const content = readFileSync35(taskPath, "utf8");
     const parsed = parseTaskFile(content);
     const fm = parsed.frontmatter;
     const payload = {
@@ -16132,21 +17293,21 @@ ${body.message}` : body.message;
       }
       if (!hookResponse.ok) {
         const message = forwarded !== null && typeof forwarded === "object" && "error" in forwarded ? String(forwarded.error) : raw.slice(0, 500);
-        return writeJson(res, 502, { ok: false, error: message || `Agent hook responded ${hookResponse.status}` });
+        return writeJson2(res, 502, { ok: false, error: message || `Agent hook responded ${hookResponse.status}` });
       }
-      return writeJson(res, 200, typeof forwarded === "object" && forwarded !== null ? { ok: true, ...forwarded } : { ok: true, forwarded: raw });
+      return writeJson2(res, 200, typeof forwarded === "object" && forwarded !== null ? { ok: true, ...forwarded } : { ok: true, forwarded: raw });
     } catch (error) {
-      return writeJson(res, 502, { ok: false, error: `Agent hook unreachable: ${error instanceof Error ? error.message : String(error)}` });
+      return writeJson2(res, 502, { ok: false, error: `Agent hook unreachable: ${error instanceof Error ? error.message : String(error)}` });
     }
   }
   if (path === "/api/attachments" && method === "POST") {
     const name = url.searchParams.get("name") ?? "";
-    if (!name.trim()) return writeJson(res, 400, { ok: false, error: "name is required" });
+    if (!name.trim()) return writeJson2(res, 400, { ok: false, error: "name is required" });
     try {
       const stored = await storeAttachment(getTasksDir(kandownDir), name, req);
-      return writeJson(res, 200, { ok: true, path: stored });
+      return writeJson2(res, 200, { ok: true, path: stored });
     } catch (error) {
-      return writeJson(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) });
+      return writeJson2(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) });
     }
   }
   if (path === "/api/attachments/cleanup" && method === "POST") {
@@ -16154,20 +17315,20 @@ ${body.message}` : body.message;
     try {
       input = JSON.parse(await readRequestBody(req));
     } catch {
-      return writeJson(res, 400, { ok: false, error: "Invalid JSON" });
+      return writeJson2(res, 400, { ok: false, error: "Invalid JSON" });
     }
     const paths = Array.isArray(input.paths) ? input.paths : [];
     const deleted = cleanupAttachments(getTasksDir(kandownDir), paths);
-    return writeJson(res, 200, { ok: true, deleted });
+    return writeJson2(res, 200, { ok: true, deleted });
   }
   if (path === "/api/attachments/from-downloads" && method === "POST") {
     const file = latestDownload(process.env.KANDOWN_DOWNLOADS_DIR || void 0);
-    if (!file) return writeJson(res, 404, { ok: false, error: "No file in Downloads" });
+    if (!file) return writeJson2(res, 404, { ok: false, error: "No file in Downloads" });
     try {
-      const stored = await storeAttachment(getTasksDir(kandownDir), basename14(file), createReadStream4(file));
-      return writeJson(res, 200, { ok: true, path: stored, source: basename14(file) });
+      const stored = await storeAttachment(getTasksDir(kandownDir), basename17(file), createReadStream4(file));
+      return writeJson2(res, 200, { ok: true, path: stored, source: basename17(file) });
     } catch (error) {
-      return writeJson(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) });
+      return writeJson2(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) });
     }
   }
   if (path === "/api/attachments/open" && method === "POST") {
@@ -16175,12 +17336,12 @@ ${body.message}` : body.message;
     try {
       input = JSON.parse(await readRequestBody(req));
     } catch {
-      return writeJson(res, 400, { ok: false, error: "Invalid JSON" });
+      return writeJson2(res, 400, { ok: false, error: "Invalid JSON" });
     }
     const file = typeof input.path === "string" ? attachmentFile(getTasksDir(kandownDir), input.path) : null;
-    if (!file) return writeJson(res, 404, { ok: false, error: "Attachment not found" });
-    if (process.env.KANDOWN_NO_OPEN === "1") return writeJson(res, 200, { ok: true, revealed: isRunnableFile(file), skipped: true });
-    return writeJson(res, 200, { ok: true, ...openAttachment(file) });
+    if (!file) return writeJson2(res, 404, { ok: false, error: "Attachment not found" });
+    if (process.env.KANDOWN_NO_OPEN === "1") return writeJson2(res, 200, { ok: true, revealed: isRunnableFile(file), skipped: true });
+    return writeJson2(res, 200, { ok: true, ...openAttachment(file) });
   }
   if (path.startsWith("/api/attachments/") && method === "GET") {
     let name;
@@ -16212,10 +17373,10 @@ ${body.message}` : body.message;
     }
     if (!/^[a-zA-Z0-9_-]+$/.test(taskId)) return writeText(res, 400, "Invalid task id");
     const tasksDir = getTasksDir(kandownDir);
-    const archiveDir = join40(tasksDir, "archive");
+    const archiveDir = join43(tasksDir, "archive");
     const resolveIn = (directory) => {
       const match = resolveTaskFilename(taskId, listTaskFilenames(directory));
-      return match ? join40(directory, match.filename) : null;
+      return match ? join43(directory, match.filename) : null;
     };
     const activePath = resolveIn(tasksDir);
     const archivedPath = resolveIn(archiveDir);
@@ -16226,21 +17387,21 @@ ${body.message}` : body.message;
       try {
         input = JSON.parse(await readRequestBody(req));
       } catch (error) {
-        return writeJson(res, 400, {
+        return writeJson2(res, 400, {
           ok: false,
           kind: "invalid-target",
           reason: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}`
         });
       }
       if (typeof input.to !== "string" || !input.to.trim()) {
-        return writeJson(res, 400, {
+        return writeJson2(res, 400, {
           ok: false,
           kind: "invalid-target",
           reason: "Move target is required"
         });
       }
       if (input.toIndex !== void 0 && (typeof input.toIndex !== "number" || !Number.isFinite(input.toIndex))) {
-        return writeJson(res, 400, {
+        return writeJson2(res, 400, {
           ok: false,
           kind: "invalid-target",
           reason: "Move target index must be a finite number"
@@ -16257,9 +17418,9 @@ ${body.message}` : body.message;
         );
         const status = result.ok ? 200 : result.kind === "not-found" ? 404 : result.kind === "invalid-target" ? 400 : result.kind === "write" ? 500 : 409;
         if (result.ok || result.returnedTo) broadcastSseEvent({ type: "task", id: taskId });
-        return writeJson(res, status, result);
+        return writeJson2(res, status, result);
       } catch (error) {
-        return writeJson(res, 500, {
+        return writeJson2(res, 500, {
           ok: false,
           kind: "write",
           reason: `Move failed: ${error instanceof Error ? error.message : String(error)}`
@@ -16275,17 +17436,17 @@ ${body.message}` : body.message;
         return writeText(res, 404, "Task not found");
       }
       const destinationDir = archiving ? archiveDir : tasksDir;
-      const destination = existingDestination ?? join40(destinationDir, basename14(source));
+      const destination = existingDestination ?? join43(destinationDir, basename17(source));
       try {
-        if (!existsSync32(tasksDir)) mkdirSync18(tasksDir, { recursive: true });
-        if (!existsSync32(archiveDir)) mkdirSync18(archiveDir, { recursive: true });
+        if (!existsSync35(tasksDir)) mkdirSync21(tasksDir, { recursive: true });
+        if (!existsSync35(archiveDir)) mkdirSync21(archiveDir, { recursive: true });
         const body = await readRequestBody(req);
         atomicWriteFileSync(destination, body);
-        if (source && source !== destination && existsSync32(source)) unlinkSync9(source);
+        if (source && source !== destination && existsSync35(source)) unlinkSync9(source);
         broadcastSseEvent({ type: "task", id: taskId });
-        return writeJson(res, 200, { ok: true });
+        return writeJson2(res, 200, { ok: true });
       } catch (error) {
-        return writeJson(res, 500, {
+        return writeJson2(res, 500, {
           error: `Failed to ${action} task: ${error instanceof Error ? error.message : String(error)}`
         });
       }
@@ -16294,53 +17455,53 @@ ${body.message}` : body.message;
     if (method === "GET") {
       const taskPath = findTaskPath(kandownDir, taskId);
       if (!taskPath) return writeText(res, 404, "Task not found");
-      return writeText(res, 200, readFileSync32(taskPath, "utf8"));
+      return writeText(res, 200, readFileSync35(taskPath, "utf8"));
     }
     if (method === "PUT") {
       try {
-        if (!existsSync32(tasksDir)) mkdirSync18(tasksDir, { recursive: true });
+        if (!existsSync35(tasksDir)) mkdirSync21(tasksDir, { recursive: true });
         const body = await readRequestBody(req);
         const rawBaseHash = req.headers["x-kandown-base-hash"];
         const baseHash = Array.isArray(rawBaseHash) ? rawBaseHash[0] : rawBaseHash;
         if (typeof baseHash === "string" && baseHash.trim()) {
           const currentPath = activePath ?? archivedPath;
-          if (currentPath && existsSync32(currentPath)) {
+          if (currentPath && existsSync35(currentPath)) {
             let currentContent = "";
             try {
-              currentContent = readFileSync32(currentPath, "utf8");
+              currentContent = readFileSync35(currentPath, "utf8");
             } catch (readError) {
-              return writeJson(res, 500, {
+              return writeJson2(res, 500, {
                 error: `Failed to read current task before write: ${readError instanceof Error ? readError.message : String(readError)}`
               });
             }
             if (contentHash(currentContent) !== baseHash.trim()) {
-              return writeJson(res, 409, { error: "conflict", currentContent });
+              return writeJson2(res, 409, { error: "conflict", currentContent });
             }
           }
         }
         writeTaskContent(kandownDir, taskId, body, { useGit: false });
         broadcastSseEvent({ type: "task", id: taskId });
-        return writeJson(res, 200, { ok: true });
+        return writeJson2(res, 200, { ok: true });
       } catch (error) {
-        return writeJson(res, 500, {
+        return writeJson2(res, 500, {
           error: `Failed to write task: ${error instanceof Error ? error.message : String(error)}`
         });
       }
     }
     if (method === "DELETE") {
       try {
-        if (activePath && existsSync32(activePath)) unlinkSync9(activePath);
-        if (archivedPath && existsSync32(archivedPath)) unlinkSync9(archivedPath);
+        if (activePath && existsSync35(activePath)) unlinkSync9(activePath);
+        if (archivedPath && existsSync35(archivedPath)) unlinkSync9(archivedPath);
         broadcastSseEvent({ type: "task_delete", id: taskId });
-        return writeJson(res, 200, { ok: true });
+        return writeJson2(res, 200, { ok: true });
       } catch (error) {
-        return writeJson(res, 500, {
+        return writeJson2(res, 500, {
           error: `Failed to delete task: ${error instanceof Error ? error.message : String(error)}`
         });
       }
     }
   }
-  writeJson(res, 404, { error: "Route not found" });
+  writeJson2(res, 404, { error: "Route not found" });
 }
 function injectServerRoot(html, kandownDir) {
   const marker = "</head>";
@@ -16355,9 +17516,9 @@ window.__KANDOWN_TOKEN__ = ${tokenLiteral};</script>
 }
 function serveApp(res, kandownDir) {
   syncProjectKandownHtml(kandownDir);
-  const htmlPath = join40(kandownDir, "kandown.html");
-  if (existsSync32(htmlPath)) {
-    const html = readFileSync32(htmlPath, "utf8");
+  const htmlPath = join43(kandownDir, "kandown.html");
+  if (existsSync35(htmlPath)) {
+    const html = readFileSync35(htmlPath, "utf8");
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
     res.end(injectServerRoot(html, kandownDir));
   } else {
@@ -16429,7 +17590,7 @@ async function cmdDaemon(rest) {
     setActiveToken(token);
     const { port } = await listenOnAvailablePort(kandownDir, Number.isInteger(preferredPort) ? preferredPort : null);
     const url = `http://localhost:${port}`;
-    const metadataPath2 = join41(kandownDir, "daemon.json");
+    const metadataPath2 = join44(kandownDir, "daemon.json");
     atomicWriteFileSync(metadataPath2, JSON.stringify({
       pid: process.pid,
       port,
@@ -16829,16 +17990,16 @@ async function cmdRun(rawArgs) {
 
 // src/cli/commands/agents.ts
 init_cli_shared();
-import { existsSync as existsSync33 } from "fs";
-import { join as join42 } from "path";
+import { existsSync as existsSync36 } from "fs";
+import { join as join45 } from "path";
 init_agents_config();
 function cmdAgents(rawArgs) {
   const args = parseArgs(rawArgs);
   const kandownDir = resolveKandownDir(args.path, process.cwd());
   const sub = args.positional[0];
   if (sub === "init") {
-    const target = join42(kandownDir, "agents.json");
-    if (existsSync33(target)) {
+    const target = join45(kandownDir, "agents.json");
+    if (existsSync36(target)) {
       info(`${c.bold}agents.json${c.reset} already exists at ${target}`);
       return;
     }
@@ -16851,10 +18012,10 @@ function cmdAgents(rawArgs) {
   const catalog = loadCatalog(kandownDir);
   const installed = detectInstalledAgents(kandownDir);
   const cascade = getCascadeConfig(kandownDir);
-  const agentsFile = join42(kandownDir, "agents.json");
+  const agentsFile = join45(kandownDir, "agents.json");
   log("");
   log(`${c.bold}Agent catalog${c.reset} ${c.dim}(${installed.length}/${catalog.length} installed)${c.reset}`);
-  log(`${c.dim}catalog: ${existsSync33(agentsFile) ? agentsFile : "built-in defaults (run `kandown agents init` to commit one)"}${c.reset}`);
+  log(`${c.dim}catalog: ${existsSync36(agentsFile) ? agentsFile : "built-in defaults (run `kandown agents init` to commit one)"}${c.reset}`);
   log("");
   for (const a of catalog) {
     const ok = isAgentInstalled(a.bin);
@@ -16875,7 +18036,7 @@ function cmdAgents(rawArgs) {
 
 // src/cli/commands/ki.ts
 import { spawn as spawn12, spawnSync as spawnSync6 } from "child_process";
-import { existsSync as existsSync37 } from "fs";
+import { existsSync as existsSync38 } from "fs";
 import { randomUUID as randomUUID3 } from "crypto";
 import { resolve as resolve16 } from "path";
 import { createInterface } from "readline";
@@ -16928,307 +18089,6 @@ var StatusLine = class {
   }
 };
 
-// src/cli/lib/ki/backup.ts
-import { spawnSync as spawnSync4 } from "child_process";
-import { existsSync as existsSync34, mkdirSync as mkdirSync19, mkdtempSync, readFileSync as readFileSync33, rmSync as rmSync6, writeFileSync as writeFileSync13 } from "fs";
-import { homedir as homedir17, tmpdir as tmpdir2 } from "os";
-import { basename as basename15, join as join43 } from "path";
-
-// src/cli/lib/ki/github.ts
-import { spawn as spawn11 } from "child_process";
-var GIT_TIMEOUT_MS = 10 * 6e4;
-var spawnGit = (args, cwd, env) => new Promise((done) => {
-  const child = spawn11("git", args, { cwd, env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"], timeout: GIT_TIMEOUT_MS });
-  let stdout = "";
-  let stderr = "";
-  child.stdout.setEncoding("utf8").on("data", (chunk) => {
-    stdout += chunk;
-  });
-  child.stderr.setEncoding("utf8").on("data", (chunk) => {
-    stderr += chunk;
-  });
-  child.on("error", (e) => done({ status: null, stdout, stderr: String(e) }));
-  child.on("close", (status) => done({ status, stdout, stderr }));
-});
-function withToken(args, tokenFile) {
-  const helper = '!f() { [ "$1" = get ] || exit 0; echo username=x-access-token; printf "password=%s\\n" "$(tr -d "[:space:]" < "$KANDOWN_TOKEN_FILE")"; }; f';
-  return {
-    args: ["-c", "credential.helper=", "-c", `credential.helper=${helper}`, "-c", "http.postBuffer=157286400", ...args],
-    env: { KANDOWN_TOKEN_FILE: tokenFile }
-  };
-}
-function firstError(r) {
-  const lines = (r.stderr || r.stdout).trim().split("\n");
-  return lines.find((l) => /^(error|fatal|remote: error)|rejected/.test(l.trim())) ?? lines[0];
-}
-var Github = class {
-  constructor(deps, tokenFile) {
-    this.deps = deps;
-    this.tokenFile = tokenFile;
-  }
-  deps;
-  tokenFile;
-  remote(args, repo) {
-    const call = this.tokenFile ? withToken(args, this.tokenFile) : { args, env: {} };
-    if (!this.deps.gitRemote) return Promise.resolve(this.deps.git(args, repo.path));
-    return this.deps.gitRemote(call.args, repo.path, { GIT_TERMINAL_PROMPT: "0", ...call.env });
-  }
-  /** Remote and branch the main branch belongs to; null when it has none. */
-  upstream(repo) {
-    const read = (key) => this.deps.git(["config", `branch.${repo.mainBranch}.${key}`], repo.path).stdout.trim();
-    const [name, branch] = [read("remote"), read("merge").replace(/^refs\/heads\//, "")];
-    return name && branch ? { name, branch } : null;
-  }
-  isAncestor(repo, commit, of) {
-    return this.deps.git(["merge-base", "--is-ancestor", commit, of], repo.path).status === 0;
-  }
-  /** The commit itself, or every one of its changes, is in the main branch as this Mac knows it. */
-  inMain(repo, commit) {
-    return [repo.mainBranch, `${repo.mainBranch}@{upstream}`].some((main2) => {
-      if (this.isAncestor(repo, commit, main2)) return true;
-      const merges = this.deps.git(["rev-list", "--merges", "--count", `${main2}..${commit}`], repo.path);
-      if (merges.status !== 0 || merges.stdout.trim() !== "0") return false;
-      const cherry = this.deps.git(["cherry", main2, commit], repo.path);
-      const lines = cherry.stdout.split("\n").filter(Boolean);
-      return cherry.status === 0 && lines.length > 0 && lines.every((line) => line.startsWith("- "));
-    });
-  }
-  /** Is this commit in the main branch? Asks GitHub before it says no. */
-  async merged(repo, commit) {
-    if (this.inMain(repo, commit)) return "merged";
-    const upstream = this.upstream(repo);
-    if (!upstream) return "open";
-    if ((await this.remote(["fetch", "-q", upstream.name, upstream.branch], repo)).status !== 0) return "unclear";
-    if (this.inMain(repo, commit)) return "merged";
-    const main2 = `${repo.mainBranch}@{upstream}`;
-    const log2 = this.deps.git(["log", "--format=%s", `${commit}..${main2}`], repo.path);
-    if (log2.status !== 0) return "unclear";
-    const numbers = new Set([...log2.stdout.matchAll(/\(#(\d+)\)$/gm)].map((m) => m[1]));
-    if (!numbers.size) return "open";
-    const heads = await this.remote(["ls-remote", upstream.name, ...[...numbers].map((n2) => `refs/pull/${n2}/head`)], repo);
-    if (heads.status !== 0) return "unclear";
-    return this.holds(repo, heads.stdout, commit) ? "merged" : "open";
-  }
-  /** One of the listed branches (output of ls-remote) contains the commit. */
-  holds(repo, listed, commit) {
-    return listed.split("\n").map((line) => line.split("	")[0]).filter(Boolean).some((head) => head === commit || this.isAncestor(repo, commit, head));
-  }
-  /**
-   * The commit is on GitHub afterwards: in a branch there already, or uploaded
-   * to the ticket's branch. 📖 After a rebase that branch has another history;
-   * forcing would throw commits away, so it gets a branch of its own then.
-   * Returns the branch it was uploaded to, or null when it was there.
-   */
-  async upload(repo, commit, branch) {
-    const upstream = this.upstream(repo);
-    if (!upstream) throw new Error(`${repo.mainBranch} hat keinen Zweig auf GitHub zugeordnet`);
-    const heads = await this.remote(["ls-remote", "--heads", upstream.name], repo);
-    if (heads.status !== 0) throw new Error(firstError(heads));
-    if (this.holds(repo, heads.stdout, commit)) return null;
-    const push = (to) => this.remote(["push", "-q", upstream.name, `${commit}:refs/heads/${to}`], repo);
-    const first = await push(branch);
-    if (first.status === 0) return branch;
-    if (!/rejected/.test(first.stderr)) throw new Error(firstError(first));
-    const own = `${branch}-sicherung-${commit.slice(0, 7)}`;
-    const second = await push(own);
-    if (second.status !== 0) throw new Error(firstError(second));
-    return own;
-  }
-  /**
-   * The ticket's branch on GitHub, as this Mac last saw it, when it holds work
-   * that is not in the main branch. For a ticket that comes back from the archive.
-   */
-  openBranch(repo, id) {
-    const upstream = this.upstream(repo);
-    if (!upstream) return null;
-    const ref = `refs/remotes/${upstream.name}/${id}`;
-    if (this.deps.git(["rev-parse", "--verify", "--quiet", ref], repo.path).status !== 0 || this.inMain(repo, ref)) return null;
-    const log2 = this.deps.git(["log", "--format=%s", `${ref}..${repo.mainBranch}`], repo.path);
-    return new RegExp(`^${id}\\b.*\\(#\\d+\\)$`, "m").test(log2.stdout) ? null : ref;
-  }
-};
-
-// src/cli/lib/ki/backup.ts
-var BACKUP_MESSAGE = "updating organisational tickets and todos by ki-kandown-skript";
-var RETRY_MS = 10 * 6e4;
-function userLastName() {
-  const words = (spawnSync4("id", ["-F"], { encoding: "utf8" }).stdout ?? "").trim().split(/\s+/).filter(Boolean);
-  return words.length > 1 ? words[words.length - 1] : basename15(homedir17());
-}
-function realBackupDeps(now, log2, rewriteTicket) {
-  return {
-    now,
-    log: log2,
-    rewriteTicket,
-    home: homedir17(),
-    lastName: userLastName(),
-    git: spawnGit
-  };
-}
-function dayOf(date) {
-  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
-}
-function backupDue(now, last, hour, minute) {
-  if (!last) return true;
-  if (dayOf(last) === dayOf(now)) return false;
-  const slot = new Date(now);
-  slot.setHours(hour, minute, 0, 0);
-  if (now < slot) slot.setDate(slot.getDate() - 1);
-  return last < slot;
-}
-function shortenHome(text, home) {
-  const escaped = home.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return text.replace(new RegExp(`${escaped}(?![\\w-]|\\.\\w)`, "g"), "~");
-}
-var DailyBackup = class {
-  constructor(projectRoot, settings, backup, deps) {
-    this.projectRoot = projectRoot;
-    this.settings = settings;
-    this.backup = backup;
-    this.deps = deps;
-    this.stateFile = join43(settings.stateDir, `${claudeProjectKey(projectRoot)}.sicherung.json`);
-    this.branch = settings.repos.find((r) => r.path === projectRoot)?.mainBranch ?? "main";
-  }
-  projectRoot;
-  settings;
-  backup;
-  deps;
-  stateFile;
-  branch;
-  notBefore = 0;
-  lastProblem = "";
-  last() {
-    try {
-      const at = new Date(JSON.parse(readFileSync33(this.stateFile, "utf8")).last);
-      return Number.isNaN(at.getTime()) ? null : at;
-    } catch {
-      return null;
-    }
-  }
-  markDone(at) {
-    mkdirSync19(this.settings.stateDir, { recursive: true });
-    writeFileSync13(this.stateFile, JSON.stringify({ last: at.toISOString() }));
-  }
-  /** Called on every pass; does something only when a backup is due. Never throws. */
-  async tick() {
-    const now = this.deps.now();
-    if (now.getTime() < this.notBefore || !backupDue(now, this.last(), this.backup.hour, this.backup.minute)) return;
-    try {
-      await this.run(now);
-      this.markDone(now);
-      this.lastProblem = "";
-    } catch (e) {
-      this.notBefore = now.getTime() + RETRY_MS;
-      const problem = e.message;
-      if (problem !== this.lastProblem) this.deps.log(`Sicherung der Tickets nicht m\xF6glich, neuer Versuch alle 10 Minuten: ${problem}`);
-      this.lastProblem = problem;
-    }
-  }
-  raw(args, env = {}) {
-    return this.deps.git(args, this.projectRoot, { GIT_TERMINAL_PROMPT: "0", ...env });
-  }
-  async git(args, env) {
-    const r = await this.raw(args, env);
-    if (r.status !== 0) {
-      const lines = (r.stderr || r.stdout).trim().split("\n");
-      const why = lines.find((l) => /^(error|fatal|remote: error)|rejected/.test(l.trim())) ?? lines[0];
-      throw new Error(`git ${args.find((a) => /^[a-z]+(-[a-z]+)*$/.test(a)) ?? ""}: ${why}`);
-    }
-    return r.stdout;
-  }
-  /** As the AI account (github.ts). */
-  remoteGit(args) {
-    const call = withToken(args, this.backup.tokenFile);
-    return this.git(call.args, call.env);
-  }
-  /** Moves the local main branch onto a pushed backup; the files in the folder stay, only their index entries follow. */
-  async adopt(commit, head) {
-    const paths = (await this.git(["diff", "--name-only", "--no-renames", "-z", head, commit])).split("\0").filter(Boolean);
-    await this.git(["update-ref", "-m", "kandown ki: Sicherung", `refs/heads/${this.branch}`, commit, head]);
-    const dir = mkdtempSync(join43(tmpdir2(), "ki-sicherung-"));
-    try {
-      const list = join43(dir, "pfade");
-      writeFileSync13(list, paths.join("\0"));
-      await this.git(["--literal-pathspecs", "reset", "-q", `--pathspec-from-file=${list}`, "--pathspec-file-nul", commit]);
-    } finally {
-      rmSync6(dir, { recursive: true, force: true });
-    }
-  }
-  /** Brings the local main branch to the state of GitHub, only forward. Returns its commit. */
-  async syncWithRemote(remote, remoteBranch) {
-    await this.remoteGit(["fetch", "-q", remote, `+refs/heads/${remoteBranch}:refs/remotes/${remote}/${remoteBranch}`]);
-    const upstream = (await this.git(["rev-parse", `refs/remotes/${remote}/${remoteBranch}`])).trim();
-    const head = (await this.git(["rev-parse", "HEAD"])).trim();
-    if ((await this.raw(["merge-base", "--is-ancestor", upstream, head])).status === 0) return head;
-    const [parent, subject] = (await this.git(["log", "-1", "--format=%P%n%s", upstream])).trim().split("\n");
-    if (parent === head && subject === BACKUP_MESSAGE) await this.adopt(upstream, head);
-    else await this.git(["merge", "-q", "--ff-only", upstream]);
-    return upstream;
-  }
-  /** Files of `tasks` and `.kandown` that differ from `head` in the backup's own index. */
-  async changed(head, env) {
-    return (await this.git(["diff", "--cached", "--name-only", "--no-renames", "-z", head, "--", ...BACKUP_PATHS], env)).split("\0").filter(Boolean);
-  }
-  async run(now) {
-    if (!existsSync34(this.backup.tokenFile)) throw new Error('Datei mit dem Token des KI-Kontos nicht gefunden (ki.json "sicherung", "tokenDatei")');
-    if ((await this.git(["rev-parse", "--show-prefix"])).trim()) throw new Error("der Projektordner ist nicht der oberste Ordner des Repos");
-    const current = (await this.raw(["symbolic-ref", "--short", "-q", "HEAD"])).stdout.trim();
-    if (current !== this.branch) throw new Error(`im Projektordner ist nicht ${this.branch} ausgecheckt`);
-    if ((await this.raw(["rev-parse", "-q", "--verify", "MERGE_HEAD"])).status === 0) throw new Error("im Projektordner ist ein Zusammenf\xFChren nicht abgeschlossen");
-    const remote = (await this.raw(["config", `branch.${this.branch}.remote`])).stdout.trim();
-    const remoteBranch = (await this.raw(["config", `branch.${this.branch}.merge`])).stdout.trim().replace(/^refs\/heads\//, "");
-    if (!remote || !remoteBranch) throw new Error(`${this.branch} hat keinen Zweig auf GitHub zugeordnet`);
-    const head = await this.syncWithRemote(remote, remoteBranch);
-    const latest = (await this.git(["log", "-1", "--format=%cI", "--fixed-strings", `--grep=${BACKUP_MESSAGE}`, head])).trim();
-    if (latest && !backupDue(now, new Date(latest), this.backup.hour, this.backup.minute)) return;
-    const dir = mkdtempSync(join43(tmpdir2(), "ki-sicherung-"));
-    try {
-      const env = { GIT_INDEX_FILE: join43(dir, "index") };
-      const skip = this.backup.skip.map((path) => `:(exclude,literal)${path}`);
-      const addAll = () => this.git(["add", "-A", "--", ...BACKUP_PATHS, ...skip], env);
-      await this.git(["read-tree", head], env);
-      await addAll();
-      let shortened = 0;
-      for (const path of await this.changed(head, env)) {
-        const file = join43(this.projectRoot, path);
-        if (!path.startsWith("tasks/") || !path.endsWith(".md") || !existsSync34(file)) continue;
-        if (this.deps.rewriteTicket(file, (text) => shortenHome(text, this.deps.home))) shortened++;
-      }
-      if (shortened) await addAll();
-      const changed = await this.changed(head, env);
-      const needle = this.deps.lastName.toLowerCase();
-      const grep = await this.raw(["grep", "--cached", "-l", "-z", "-i", "-a", "-F", "-e", this.deps.lastName, "--", ...BACKUP_PATHS], { ...env, LC_ALL: "C" });
-      if (grep.status !== 0 && grep.status !== 1) throw new Error("Suche nach dem Nachnamen fehlgeschlagen");
-      const hits = new Set(grep.stdout.split("\0").filter(Boolean));
-      const left = changed.filter((path) => hits.has(path) || path.toLowerCase().includes(needle));
-      if (left.length) {
-        const list = join43(dir, "pfade");
-        writeFileSync13(list, left.join("\0"));
-        await this.git(["--literal-pathspecs", "reset", "-q", `--pathspec-from-file=${list}`, "--pathspec-file-nul", head], env);
-        this.deps.log(`Sicherung: ausgelassen, weil dein Nachname darin steht: ${left.map((path) => basename15(path)).join(", ")}`);
-      }
-      const count = changed.length - left.length;
-      if (count === 0) {
-        this.deps.log("Sicherung der Tickets: nichts ge\xE4ndert, kein Commit");
-        return;
-      }
-      const tree = (await this.git(["write-tree"], env)).trim();
-      const { name, email } = this.backup;
-      const commit = (await this.git(["commit-tree", tree, "-p", head, "-m", BACKUP_MESSAGE], {
-        GIT_AUTHOR_NAME: name,
-        GIT_AUTHOR_EMAIL: email,
-        GIT_COMMITTER_NAME: name,
-        GIT_COMMITTER_EMAIL: email
-      })).trim();
-      await this.remoteGit(["push", "-q", remote, `${commit}:refs/heads/${remoteBranch}`]);
-      await this.adopt(commit, head);
-      this.deps.log(`Tickets gesichert: ${count} ${count === 1 ? "Datei" : "Dateien"}, Commit ${commit.slice(0, 7)} auf ${this.branch}, hochgeladen`);
-    } finally {
-      rmSync6(dir, { recursive: true, force: true });
-    }
-  }
-};
-
 // src/cli/lib/ki/control.ts
 import { resolve as resolve15 } from "path";
 init_ki_limit();
@@ -17245,9 +18105,9 @@ function checkStart(task, generalLimit, eurPerUsd) {
 }
 
 // src/cli/lib/ki/folders.ts
-import { existsSync as existsSync35, lstatSync, mkdirSync as mkdirSync20, readdirSync as readdirSync15, readFileSync as readFileSync34, realpathSync as realpathSync3, renameSync as renameSync7, rmdirSync, rmSync as rmSync7, symlinkSync, writeFileSync as writeFileSync14 } from "fs";
-import { join as join44, sep as sep3 } from "path";
-var RETRY_MS2 = 10 * 6e4;
+import { existsSync as existsSync37, lstatSync, mkdirSync as mkdirSync22, readdirSync as readdirSync15, readFileSync as readFileSync36, realpathSync as realpathSync3, renameSync as renameSync8, rmdirSync, rmSync as rmSync9, symlinkSync, writeFileSync as writeFileSync16 } from "fs";
+import { join as join46, sep as sep3 } from "path";
+var RETRY_MS3 = 10 * 6e4;
 var Folders = class {
   constructor(projectRoot, settings, deps) {
     this.projectRoot = projectRoot;
@@ -17263,7 +18123,7 @@ var Folders = class {
   github;
   cleaning = Promise.resolve();
   worktreePath(repo, id) {
-    return join44(this.settings.worktreeRoot, `${repo.key}-${id}`);
+    return join46(this.settings.worktreeRoot, `${repo.key}-${id}`);
   }
   gitIdentity() {
     const args = [];
@@ -17274,9 +18134,9 @@ var Folders = class {
   /** t107 Q.17 A: the folder's memory points to the project's memory folder. */
   linkMemory(folder) {
     const projects = this.settings.claudeProjectsDir;
-    const target = join44(projects, claudeProjectKey(this.projectRoot), "memory");
-    const link = join44(projects, claudeProjectKey(folder), "memory");
-    if (!existsSync35(target)) mkdirSync20(target, { recursive: true });
+    const target = join46(projects, claudeProjectKey(this.projectRoot), "memory");
+    const link = join46(projects, claudeProjectKey(folder), "memory");
+    if (!existsSync37(target)) mkdirSync22(target, { recursive: true });
     let stat4 = null;
     try {
       stat4 = lstatSync(link);
@@ -17291,7 +18151,7 @@ var Folders = class {
       }
       rmdirSync(link);
     }
-    mkdirSync20(join44(projects, claudeProjectKey(folder)), { recursive: true });
+    mkdirSync22(join46(projects, claudeProjectKey(folder)), { recursive: true });
     symlinkSync(target, link);
   }
   /**
@@ -17300,9 +18160,9 @@ var Folders = class {
    * this way lists the files in `.githooks/generated-files`; only those are reset.
    */
   dropGenerated(path) {
-    const list = join44(path, ".githooks", "generated-files");
-    if (!existsSync35(list)) return;
-    const files = readFileSync34(list, "utf8").split("\n").map((l) => l.trim()).filter(Boolean);
+    const list = join46(path, ".githooks", "generated-files");
+    if (!existsSync37(list)) return;
+    const files = readFileSync36(list, "utf8").split("\n").map((l) => l.trim()).filter(Boolean);
     if (!files.length) return;
     const tracked = this.deps.git(["ls-files", "--", ...files], path).stdout.split("\n").filter(Boolean);
     if (tracked.length) this.deps.git(["checkout", "HEAD", "--", ...tracked], path);
@@ -17334,14 +18194,14 @@ var Folders = class {
     const out = [];
     for (const repo of reposForElements(this.settings.repos, task.elements)) {
       const path = this.worktreePath(repo, task.id);
-      if (existsSync35(path) && !this.isWorktree(path)) {
+      if (existsSync37(path) && !this.isWorktree(path)) {
         const rest = `${path}-rest-${Date.now()}`;
-        renameSync7(path, rest);
+        renameSync8(path, rest);
         this.deps.log(`${task.id}: Ordner ${path} war nur noch ein Rest ohne Git, verschoben nach ${rest}`);
         this.deps.git(["worktree", "prune"], repo.path);
       }
-      if (!existsSync35(path)) {
-        mkdirSync20(this.settings.worktreeRoot, { recursive: true });
+      if (!existsSync37(path)) {
+        mkdirSync22(this.settings.worktreeRoot, { recursive: true });
         const branchExists = this.deps.git(["rev-parse", "--verify", "--quiet", `refs/heads/${task.id}`], repo.path).status === 0;
         const start2 = branchExists ? null : this.github.openBranch(repo, task.id);
         if (start2) this.deps.log(`${task.id}: Zweig ${task.id} in ${repo.key} vom gesicherten Stand auf GitHub geholt`);
@@ -17369,9 +18229,9 @@ var Folders = class {
     const out = [];
     for (const repo of reposForElements(this.settings.repos, task.elements)) {
       const name = slot > 1 ? `${repo.key}-main-${slot}` : `${repo.key}-main`;
-      const path = join44(this.settings.worktreeRoot, name);
-      if (!existsSync35(path)) {
-        mkdirSync20(this.settings.worktreeRoot, { recursive: true });
+      const path = join46(this.settings.worktreeRoot, name);
+      if (!existsSync37(path)) {
+        mkdirSync22(this.settings.worktreeRoot, { recursive: true });
         const add = this.deps.git(["worktree", "add", "--detach", path, repo.mainBranch], repo.path);
         if (add.status !== 0) {
           throw new Error(`Lese-Ordner ${name} nicht angelegt: ${(add.stderr || add.stdout).trim().split("\n")[0]}`);
@@ -17420,7 +18280,7 @@ var Folders = class {
     if (!task.archived && (!done || (task.checklist?.open ?? 0) > 0)) return false;
     return this.settings.repos.every((repo) => {
       const tip = this.branchTip(repo, task.id);
-      if (!tip) return done || !existsSync35(this.worktreePath(repo, task.id));
+      if (!tip) return done || !existsSync37(this.worktreePath(repo, task.id));
       return done && [repo.mainBranch, `${repo.mainBranch}@{upstream}`].some((main2) => this.deps.git(["merge-base", "--is-ancestor", tip, main2], repo.path).status === 0);
     });
   }
@@ -17436,7 +18296,7 @@ var Folders = class {
   }
   /** False when git no longer knows the folder: its entry under .git/worktrees is gone. */
   isWorktree(path) {
-    return existsSync35(join44(path, ".git")) && this.deps.git(["rev-parse", "--git-dir"], path).status === 0;
+    return existsSync37(join46(path, ".git")) && this.deps.git(["rev-parse", "--git-dir"], path).status === 0;
   }
   /**
    * t123: the script was started from this ticket folder (28.12.2026: kandown-t152).
@@ -17464,9 +18324,9 @@ var Folders = class {
   }
   ignoring(repo) {
     const ignore = this.deps.git(["show", `${repo.mainBranch}:.gitignore`], repo.path);
-    const file = join44(this.settings.stateDir, `ignoriert-${repo.key}`);
-    mkdirSync20(this.settings.stateDir, { recursive: true });
-    writeFileSync14(file, `${ignore.status === 0 ? ignore.stdout : ""}
+    const file = join46(this.settings.stateDir, `ignoriert-${repo.key}`);
+    mkdirSync22(this.settings.stateDir, { recursive: true });
+    writeFileSync16(file, `${ignore.status === 0 ? ignore.stdout : ""}
 .DS_Store
 .vm-austausch/
 `);
@@ -17507,7 +18367,7 @@ var Folders = class {
       if (this.isWorktree(path)) return false;
     } else if (!force) return false;
     try {
-      rmSync7(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      rmSync9(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
       return true;
     } catch {
       return false;
@@ -17530,7 +18390,7 @@ var Folders = class {
   async cleanupPass(tasks, roleOf, tickets) {
     const branches = this.settings.repos.map((repo) => new Set(this.deps.git(["for-each-ref", "--format=%(refname:short)", "refs/heads/"], repo.path).stdout.split("\n")));
     for (const task of tasks) {
-      const places = this.settings.repos.map((repo, i) => ({ repo, path: this.worktreePath(repo, task.id), branch: branches[i].has(task.id) })).map((p) => ({ ...p, folder: existsSync35(p.path) })).filter((p) => p.folder || p.branch);
+      const places = this.settings.repos.map((repo, i) => ({ repo, path: this.worktreePath(repo, task.id), branch: branches[i].has(task.id) })).map((p) => ({ ...p, folder: existsSync37(p.path) })).filter((p) => p.folder || p.branch);
       if (!places.length) continue;
       const terminal = roleOf(task.status) === "terminal";
       if (!task.archived && !terminal) {
@@ -17555,7 +18415,7 @@ var Folders = class {
           }
         }
       } catch (e) {
-        this.retryAfter.set(task.id, Date.now() + RETRY_MS2);
+        this.retryAfter.set(task.id, Date.now() + RETRY_MS3);
         this.logOnce(`${task.id}: nichts gel\xF6scht, neuer Versuch alle 10 Minuten: ${e.message}`);
         continue;
       }
@@ -17700,466 +18560,6 @@ function crossingRun(id, running2, tasks, config) {
   return null;
 }
 
-// src/cli/lib/ki/vm.ts
-import { existsSync as existsSync36, mkdirSync as mkdirSync21, readFileSync as readFileSync35, renameSync as renameSync8, rmSync as rmSync8, writeFileSync as writeFileSync15 } from "fs";
-import { basename as basename16, join as join45 } from "path";
-var VM_SHARE_ROOT = "/Volumes/My Shared Files/ki";
-function vmFolder(path) {
-  return `${VM_SHARE_ROOT}/${basename16(path)}`;
-}
-function readServerEntry(projectRoot, name) {
-  const file = join45(projectRoot, ".mcp.json");
-  if (!existsSync36(file)) return null;
-  try {
-    const entry = (JSON.parse(readFileSync35(file, "utf8")).mcpServers ?? {})[name];
-    return entry && typeof entry.command === "string" ? entry : null;
-  } catch {
-    return null;
-  }
-}
-function vmJunk(entries, isFinished) {
-  return entries.filter((entry) => {
-    const tickets = [...basename16(entry).matchAll(/(?<![a-z0-9])t\d+/gi)].map((m) => m[0].toLowerCase());
-    return tickets.length > 0 && tickets.every(isFinished);
-  });
-}
-var LIST_COMMAND = 'cd ~ && for d in . arbeit R; do [ -d "$d" ] && ls -1 "$d" | grep -E "[tT][0-9]" | sed "s|^|$d/|"; done; true';
-var MIN_FREE_GB = 10;
-var FREE_COMMAND = "df -k / | tail -1 | awk '{print $4}'";
-var BUILD_COMMAND = `cd ~ && find . arbeit R -mindepth 1 -maxdepth 1 -iname "*t[0-9]*" -exec find {} -maxdepth 5 -type d \\( -name ModuleCache.noindex -o -name .build \\) -prune -print \\; 2>/dev/null; true`;
-function buildFolders(marks, mayGo) {
-  const folders = new Set(marks.map((mark) => mark.replace(/\/ModuleCache\.noindex$/, "")));
-  return [...folders].filter((folder) => {
-    const parts = folder.replace(/^\.\//, "").split("/");
-    const top = parts[0] === "arbeit" || parts[0] === "R" ? parts.slice(0, 2) : parts.slice(0, 1);
-    if (parts[0] === "arbeit" && parts.length <= 2) return false;
-    return vmJunk([top[top.length - 1]], mayGo).length > 0;
-  });
-}
-function writeJson2(path, value) {
-  const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync15(tmp, JSON.stringify(value));
-  renameSync8(tmp, path);
-}
-function readJson(path) {
-  try {
-    return JSON.parse(readFileSync35(path, "utf8"));
-  } catch {
-    return null;
-  }
-}
-var VmFiles = class {
-  constructor(stateDir, vm) {
-    this.stateDir = stateDir;
-    this.vm = vm;
-  }
-  stateDir;
-  vm;
-  get lockPath() {
-    return join45(this.stateDir, `vm-${this.vm.name}.json`);
-  }
-  get toolsPath() {
-    return join45(this.stateDir, `vm-${this.vm.name}-werkzeuge.json`);
-  }
-  /** t107 Q.39: a marker file the broker writes when it started the VM; without it the VM is treated as externally used. */
-  get startedByScriptPath() {
-    return join45(this.stateDir, `vm-${this.vm.name}-gestartet-von-skript.json`);
-  }
-  reportPath(project, ticket) {
-    return join45(this.stateDir, `vm-meldung-${project}-${ticket}.json`);
-  }
-  lock() {
-    const lock = readJson(this.lockPath);
-    return lock && typeof lock.ticket === "string" ? lock : null;
-  }
-  /** Takes the VM in one step; fails when the file exists. */
-  tryCreate(lock) {
-    mkdirSync21(this.stateDir, { recursive: true });
-    try {
-      writeFileSync15(this.lockPath, JSON.stringify(lock), { flag: "wx" });
-      return true;
-    } catch (e) {
-      if (e.code === "EEXIST") return false;
-      throw e;
-    }
-  }
-  update(lock) {
-    writeJson2(this.lockPath, lock);
-  }
-  free() {
-    rmSync8(this.lockPath, { force: true });
-  }
-  markStartedByScript() {
-    mkdirSync21(this.stateDir, { recursive: true });
-    writeJson2(this.startedByScriptPath, { since: (/* @__PURE__ */ new Date()).toISOString() });
-  }
-  forgetStartedByScript() {
-    rmSync8(this.startedByScriptPath, { force: true });
-  }
-  startedByScript() {
-    return existsSync36(this.startedByScriptPath);
-  }
-  /** t107 Q.39: the VM is on, but neither the script started it nor does a session have it. */
-  usedByOthers(deps) {
-    return !this.lock() && !this.startedByScript() && deps.isVmRunning(this.vm.name);
-  }
-};
-var VmResource = class {
-  constructor(vm, stateDir, projectRoot, deps) {
-    this.vm = vm;
-    this.stateDir = stateDir;
-    this.projectRoot = projectRoot;
-    this.deps = deps;
-    this.files = new VmFiles(stateDir, vm);
-    this.project = claudeProjectKey(projectRoot);
-  }
-  vm;
-  stateDir;
-  projectRoot;
-  deps;
-  files;
-  project;
-  /** Tickets whose run the script stopped because the VM did not answer. */
-  crashed = /* @__PURE__ */ new Set();
-  idleSince = null;
-  lastCheck = 0;
-  /** The run whose VM was already tidied up (t123). */
-  tidiedFor = "";
-  owner() {
-    return this.files.lock();
-  }
-  /**
-   * Q.25 D: a ticket paused with "VM belegt" waits while the VM belongs to another ticket;
-   * t171 Q.1 A: also while a VM the script did not start is on ("VM in Benutzung").
-   */
-  busyFor(ticket) {
-    const lock = this.owner();
-    if (lock) return !(lock.ticket === ticket && lock.project === this.project);
-    return this.files.usedByOthers(this.deps);
-  }
-  /** The go-between as the run's VM server (same name, so the AI sees the same tools). */
-  brokerEntry(input) {
-    return {
-      command: process.execPath,
-      args: [process.argv[1] ?? "kandown", "ki", "vermittler", "--ticket", input.ticket, "--session", input.sessionId, "--path", input.kandownDir],
-      env: { KANDOWN_NO_UPDATE: "1" }
-    };
-  }
-  /** Lines for the prompt: where the run's folders are in the VM and what to do when the VM is busy. */
-  promptLines(folders, ticket) {
-    const working = folders.filter((f) => !f.readOnly);
-    const shown = (working.length ? working : folders).map((f) => vmFolder(f.path));
-    return [
-      `VM (Werkzeuge des Servers \u201E${this.vm.server}\u201C): ${shown.length ? `deine Ordner in der VM: ${shown.join("; ")}. ` : ""}Beim ersten Aufruf geh\xF6rt die VM dir bis zum Ende dieses Laufs; ist sie aus, wird sie gestartet (das dauert etwa eine Minute). Antwortet ein VM-Werkzeug \u201EVM belegt\u201C, \u201EVM in Benutzung\u201C oder \u201EVM antwortet nicht\u201C, beende den Lauf sofort, ohne das Ticket zu verschieben; das Skript setzt ihn sp\xE4ter fort.`,
-      // 📖 t123: the script deletes by ticket number, so everything the AI creates there has to carry it.
-      `Alles, was du in der VM anlegst (Testergebnisse, Bauordner, Kopien, Videos, Skripte), kommt nach ~/arbeit/${ticket}/; Auftr\xE4ge der Wache hei\xDFen \u201E${ticket}-\u2026\u201C. Ist das Ticket in \u201EDone\u201C und zusammengef\xFChrt, l\xF6scht das Skript in der VM alles mit dieser Ticketnummer. Fotos und Videos, die bleiben sollen, h\xE4ngst du vorher mit add_attachment ans Ticket.`
-    ];
-  }
-  /** At the end of a run: what the VM block noted for it; frees the VM if the run had it. */
-  endOfRun(ticket) {
-    const reportPath = this.files.reportPath(this.project, ticket);
-    const report = readJson(reportPath);
-    rmSync8(reportPath, { force: true });
-    let end = report && (report.kind === "busy" || report.kind === "crashed" || report.kind === "inUse") ? report : null;
-    if (this.crashed.delete(ticket)) end = { kind: "crashed" };
-    const lock = this.owner();
-    if (lock && lock.ticket === ticket && lock.project === this.project) {
-      this.files.free();
-      this.idleSince = this.deps.now().getTime();
-      this.deps.log(`VM ${this.vm.name} wieder frei (Lauf von ${ticket} beendet)`);
-    }
-    if (end?.kind === "crashed" && this.files.startedByScript()) {
-      this.deps.stopVm(this.vm.name);
-      this.files.forgetStartedByScript();
-      this.idleSince = null;
-    }
-    return end;
-  }
-  /**
-   * Once per pass of the control block: frees a VM whose session of this
-   * project no longer runs, checks the owner's VM (Q.24 D) and shuts an
-   * unowned VM down after the idle time (Q.26 A). `stopRun` ends a run of this script.
-   */
-  async tick(liveTickets, stopRun, isFinished = () => false, isPaused = () => false) {
-    const now = this.deps.now().getTime();
-    let lock = this.owner();
-    if (lock && lock.project === this.project && !liveTickets.has(lock.ticket) && !this.deps.isProcessAlive(lock.pid)) {
-      this.files.free();
-      this.deps.log(`VM ${this.vm.name} freigegeben (Session von ${lock.ticket} l\xE4uft nicht mehr)`);
-      lock = null;
-      this.idleSince = now;
-    }
-    if (lock) {
-      this.idleSince = null;
-      const mine = lock.project === this.project && liveTickets.has(lock.ticket);
-      if (mine && lock.ready && !this.crashed.has(lock.ticket) && now - this.lastCheck >= this.vm.checkSeconds * 1e3) {
-        this.lastCheck = now;
-        if (!await this.answers()) {
-          this.deps.log(`${lock.ticket}: VM ${this.vm.name} antwortet nicht, Lauf wird angehalten und sp\xE4ter fortgesetzt`);
-          this.crashed.add(lock.ticket);
-          stopRun(lock.ticket);
-        } else if (this.files.startedByScript() && this.tidiedFor !== `${lock.sessionId} ${lock.since}`) {
-          this.tidiedFor = `${lock.sessionId} ${lock.since}`;
-          await this.tidy(isFinished, isPaused);
-        }
-      }
-      return;
-    }
-    if (!this.deps.isVmRunning(this.vm.name)) {
-      this.idleSince = null;
-      this.files.forgetStartedByScript();
-      return;
-    }
-    if (!this.files.startedByScript()) {
-      this.idleSince = null;
-      return;
-    }
-    if (this.idleSince === null) {
-      this.idleSince = now;
-      return;
-    }
-    if (now - this.idleSince >= this.vm.idleMinutes * 6e4) {
-      this.deps.log(`VM ${this.vm.name} seit ${this.vm.idleMinutes} Minuten ohne Lauf, wird heruntergefahren`);
-      this.deps.stopVm(this.vm.name);
-      this.files.forgetStartedByScript();
-      this.idleSince = null;
-    }
-  }
-  /** t123: deletes the files of finished tickets in the VM; short of space also build folders of tickets without a run (t159). Never throws: tidying up must not disturb a run. */
-  async tidy(isFinished, isPaused = () => false) {
-    const entry = readServerEntry(this.projectRoot, this.vm.server);
-    const client = entry ? await this.deps.connect(entry, 2e4) : null;
-    if (!client) return;
-    const bash = async (command) => {
-      const result = await client.request("tools/call", { name: "Bash", arguments: { command, description: "Aufr\xE4umen" } }, 12e4);
-      const text = result?.content?.[0]?.text ?? "";
-      if (result?.isError) throw new Error(text.trim().split("\n")[0]);
-      try {
-        return String(JSON.parse(text).stdout ?? "");
-      } catch {
-        return text;
-      }
-    };
-    try {
-      const lines = async (command) => (await bash(command)).split("\n").filter(Boolean);
-      const inGb = (kb) => `${(kb / 1024 ** 2).toFixed(1).replace(".", ",")} GB frei`;
-      const remove = async (entries, what) => {
-        const names = entries.map((name) => `'${name.replace(/'/g, `'\\''`)}'`).join(" ");
-        const kb = Number((await bash(`cd ~ && rm -rf -- ${names} && sync && sleep 2 && ${FREE_COMMAND}`)).trim());
-        this.deps.log(`VM ${this.vm.name} aufger\xE4umt: ${what}${entries.map((name) => name.replace(/^\.\//, "")).join(", ")} gel\xF6scht${kb ? `, ${inGb(kb)}` : ""}`);
-        return kb;
-      };
-      const junk = vmJunk(await lines(LIST_COMMAND), isFinished);
-      const free = junk.length ? await remove(junk, "") : Number((await bash(FREE_COMMAND)).trim());
-      if (!free || free >= MIN_FREE_GB * 1024 ** 2) return;
-      const builds = buildFolders(await lines(BUILD_COMMAND), isPaused);
-      const after = builds.length ? await remove(builds, `nur ${inGb(free)}, Bauordner offener Tickets: `) : free;
-      if (after && after < MIN_FREE_GB * 1024 ** 2) this.deps.log(`VM ${this.vm.name}: weiter nur ${inGb(after)}, mehr l\xF6scht das Skript nicht`);
-    } catch (e) {
-      this.deps.log(`VM ${this.vm.name} nicht aufger\xE4umt: ${e.message}`);
-    } finally {
-      client.close();
-    }
-  }
-  /**
-   * t123 Q.3: tidies up and shuts the VM down, after a finished run or when the
-   * script ends. Only a VM the script started (Q.39) and nobody has. The lock is
-   * held meanwhile, so no other run gets a VM that is going down.
-   */
-  async tidyAndClose(isFinished, isPaused = () => false) {
-    if (!this.files.startedByScript() || this.owner() || !this.deps.isVmRunning(this.vm.name)) return;
-    const since = this.deps.now().toISOString();
-    if (!this.files.tryCreate({ ticket: "Aufr\xE4umen", sessionId: "", project: this.project, pid: process.pid, since, ready: false })) return;
-    try {
-      await this.tidy(isFinished, isPaused);
-      this.deps.log(`VM ${this.vm.name} wird heruntergefahren`);
-      this.deps.stopVm(this.vm.name);
-      this.files.forgetStartedByScript();
-      this.idleSince = null;
-    } finally {
-      this.files.free();
-    }
-  }
-  /** One `initialize` to the VM's own server. */
-  async answers() {
-    const entry = readServerEntry(this.projectRoot, this.vm.server);
-    if (!entry) return false;
-    const client = await this.deps.connect(entry, 2e4);
-    if (!client) return false;
-    client.close();
-    return true;
-  }
-};
-var BOOTSTRAP_TOOL = {
-  name: "vm_belegen",
-  description: "Belegt die VM f\xFCr dieses Ticket (startet sie, falls sie aus ist). Danach stehen die Werkzeuge der VM bereit.",
-  inputSchema: { type: "object", properties: {} }
-};
-function textResult(text, isError = true) {
-  return { content: [{ type: "text", text }], isError };
-}
-var VmBroker = class {
-  constructor(vm, stateDir, input, deps, send) {
-    this.vm = vm;
-    this.stateDir = stateDir;
-    this.input = input;
-    this.deps = deps;
-    this.send = send;
-    this.files = new VmFiles(stateDir, vm);
-  }
-  vm;
-  stateDir;
-  input;
-  deps;
-  send;
-  files;
-  client = null;
-  /** One connection attempt at a time (Claude Code may call two VM tools at once). */
-  connecting = null;
-  clientProtocol = "2025-06-18";
-  offered = [];
-  get project() {
-    return claudeProjectKey(this.input.projectRoot);
-  }
-  cachedTools() {
-    const tools = readJson(this.files.toolsPath);
-    return Array.isArray(tools) && tools.length ? tools : null;
-  }
-  report(end) {
-    mkdirSync21(this.stateDir, { recursive: true });
-    writeJson2(this.files.reportPath(this.project, this.input.ticket), end);
-  }
-  /** Takes the VM for this session. Returns the ticket that has it when that is another one. */
-  take() {
-    const mine = {
-      ticket: this.input.ticket,
-      sessionId: this.input.sessionId,
-      project: this.project,
-      pid: this.input.pid,
-      since: this.deps.now().toISOString(),
-      ready: false
-    };
-    for (let attempt = 0; attempt < 2; attempt++) {
-      if (this.files.tryCreate(mine)) return null;
-      const lock = this.files.lock();
-      if (!lock) continue;
-      if (lock.ticket === this.input.ticket && lock.project === this.project) {
-        if (lock.pid !== this.input.pid) this.files.update({ ...lock, pid: this.input.pid, sessionId: this.input.sessionId });
-        return null;
-      }
-      if (this.deps.isProcessAlive(lock.pid)) return lock.ticket;
-      this.files.free();
-    }
-    return this.files.lock()?.ticket ?? "?";
-  }
-  ensureClient() {
-    if (this.client?.alive()) return Promise.resolve(true);
-    this.connecting ??= this.connect().finally(() => {
-      this.connecting = null;
-    });
-    return this.connecting;
-  }
-  /** Connects to the VM's own server, starting the VM when it does not answer. */
-  async connect() {
-    this.client = null;
-    const entry = readServerEntry(this.input.projectRoot, this.vm.server);
-    if (!entry) return false;
-    let client = await this.deps.connect(entry, 2e4);
-    if (!client) {
-      if (!this.deps.isVmRunning(this.vm.name)) {
-        const dirs = [`projekt:${this.input.projectRoot}`, `ki:${this.input.worktreeRoot}`, ...this.vm.dirs];
-        this.deps.log(`${this.input.ticket}: VM ${this.vm.name} wird gestartet`);
-        this.deps.startVm(this.vm.name, dirs);
-        this.files.markStartedByScript();
-      }
-      const until = this.deps.now().getTime() + (this.input.startWaitSeconds ?? 180) * 1e3;
-      while (!client && this.deps.now().getTime() < until) {
-        await this.deps.sleep(5e3);
-        client = await this.deps.connect(entry, 2e4);
-      }
-    }
-    if (!client) return false;
-    this.client = client;
-    const lock = this.files.lock();
-    if (lock && lock.ticket === this.input.ticket) this.files.update({ ...lock, ready: true });
-    try {
-      const listed = await client.request("tools/list", {}, 2e4);
-      const tools = Array.isArray(listed?.tools) ? listed.tools : [];
-      if (tools.length) {
-        writeJson2(this.files.toolsPath, tools);
-        const names = tools.map((t) => String(t.name)).sort();
-        if (names.join("\n") !== [...this.offered].sort().join("\n")) {
-          this.offered = names;
-          this.send({ jsonrpc: "2.0", method: "notifications/tools/list_changed" });
-        }
-      }
-    } catch {
-    }
-    return true;
-  }
-  /** Answers one message from Claude Code; null for notifications. */
-  async handle(message) {
-    const id = message.id;
-    if (id === void 0 || id === null) return null;
-    const reply = (result) => ({ jsonrpc: "2.0", id, result });
-    switch (message.method) {
-      case "initialize": {
-        const asked = message.params?.protocolVersion;
-        if (typeof asked === "string") this.clientProtocol = asked;
-        return reply({
-          protocolVersion: this.clientProtocol,
-          capabilities: { tools: { listChanged: true } },
-          serverInfo: { name: `kandown-vm-vermittler (${this.vm.server})`, version: "1" }
-        });
-      }
-      case "ping":
-        return reply({});
-      case "tools/list": {
-        const tools = this.cachedTools() ?? [BOOTSTRAP_TOOL];
-        this.offered = tools.map((t) => String(t.name));
-        return reply({ tools });
-      }
-      case "resources/list":
-        return reply({ resources: [] });
-      case "prompts/list":
-        return reply({ prompts: [] });
-      case "tools/call":
-        return reply(await this.call(message.params ?? {}));
-      default:
-        return { jsonrpc: "2.0", id, error: { code: -32601, message: `Unbekannt: ${message.method}` } };
-    }
-  }
-  async call(params) {
-    if (this.files.usedByOthers(this.deps)) {
-      this.report({ kind: "inUse" });
-      return textResult("VM in Benutzung (von Hand oder einem anderen Skript gestartet). Beende diesen Lauf jetzt, ohne das Ticket zu verschieben; das Skript setzt ihn fort, sobald die VM wieder frei ist.");
-    }
-    const holder = this.take();
-    if (holder) {
-      this.report({ kind: "busy", holder });
-      return textResult(`VM belegt durch ${holder}. Beende diesen Lauf jetzt, ohne das Ticket zu verschieben; das Skript setzt ihn fort, sobald die VM frei ist.`);
-    }
-    if (!await this.ensureClient()) {
-      this.report({ kind: "crashed" });
-      return textResult("VM antwortet nicht. Beende diesen Lauf jetzt, ohne das Ticket zu verschieben; das Skript startet die VM neu und setzt den Lauf fort.");
-    }
-    if (params.name === BOOTSTRAP_TOOL.name) {
-      return textResult(`Die VM geh\xF6rt jetzt ${this.input.ticket}. Ihre Werkzeuge: ${this.offered.join(", ")}.`, false);
-    }
-    try {
-      return await this.client.request("tools/call", params, 24 * 36e5);
-    } catch (e) {
-      if (this.client?.alive()) return textResult(`Fehler der VM: ${e.message}`);
-      this.report({ kind: "crashed" });
-      return textResult("VM antwortet nicht. Beende diesen Lauf jetzt, ohne das Ticket zu verschieben; das Skript startet die VM neu und setzt den Lauf fort.");
-    }
-  }
-  close() {
-    this.client?.close();
-    this.client = null;
-  }
-};
-
 // src/cli/lib/ki/control.ts
 var LIMIT_GRACE_MS = 2 * 6e4;
 var KiRunner = class {
@@ -18176,6 +18576,7 @@ var KiRunner = class {
     this.registry = new RunRegistry(settings.stateDir, claudeProjectKey(this.projectRoot));
     this.progress = new ProgressFile(settings.stateDir, claudeProjectKey(this.projectRoot));
     this.vm = settings.vm && vmDeps ? new VmResource(settings.vm, settings.stateDir, this.projectRoot, vmDeps) : null;
+    this.fullTests = settings.fullTests && this.vm ? new FullTests(this.projectRoot, settings, settings.fullTests, deps, new Github(deps, settings.backup?.tokenFile), this.vm, this.board.failureTickets(), () => this.closeVm()) : null;
     this.sources = settings.sources ?? { claude: 1 };
     this.maxParallel = settings.maxParallelSessions ?? Object.values(this.sources).reduce((sum, n2) => sum + n2, 0);
   }
@@ -18191,6 +18592,8 @@ var KiRunner = class {
   registry;
   progress;
   vm;
+  /** t158: null = off (no "volltests" in ki.json or no VM). */
+  fullTests;
   /** Runs at the same time per source (t107 Q.31). */
   sources;
   /** Runs at the same time over all sources (t130 Q.1). */
@@ -18570,8 +18973,9 @@ var KiRunner = class {
       await this.vmTick();
       this.endHungRuns();
       let newer = this.upgrade?.pending() ?? null;
+      if (!newer) this.fullTests?.tick();
       const limited = Object.keys(this.sources).some((source) => (this.pausedUntil.get(source) ?? 0) > this.deps.now().getTime());
-      if (newer && this.unfinished.size === 0 && !limited) {
+      if (newer && this.unfinished.size === 0 && !this.fullTests?.running && !limited) {
         newer = this.upgrade?.pending(true) ?? null;
         if (newer) return newer;
       }
@@ -18606,6 +19010,7 @@ var KiRunner = class {
       if (this.vm) wait = Math.min(wait, this.vm.vm.checkSeconds * 1e3);
       await Promise.race([...[...this.active.values()].map((a) => a.done.catch((e) => this.deps.log(`${a.info.ticket}: Fehler am Ende des Laufs: ${e.message}`))), this.deps.sleep(wait)]);
     }
+    await this.fullTests?.stop();
     await Promise.all([...this.active.values()].map((a) => a.done.catch(() => void 0)));
     return null;
   }
@@ -18694,7 +19099,7 @@ function realKiDeps(claudeBin, terminal = new StatusLine(process.stderr)) {
     now: () => /* @__PURE__ */ new Date(),
     sleep,
     spawnClaude(args, cwd, env, onLine) {
-      if (!existsSync37(claudeBin)) claudeBin = findClaudeBin(resolveBinPath("claude"), void 0, claudeVersion) ?? claudeBin;
+      if (!existsSync38(claudeBin)) claudeBin = findClaudeBin(resolveBinPath("claude"), void 0, claudeVersion) ?? claudeBin;
       const child = spawn12(claudeBin, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
       createInterface({ input: child.stdout }).on("line", onLine);
       createInterface({ input: child.stderr }).on("line", (line) => terminal.print(() => console.error(line)));
@@ -18942,6 +19347,7 @@ async function cmdKi(rawArgs) {
   const vmOk = settings.vm && readServerEntry(resolve16(kandownDir, ".."), settings.vm.server);
   const backup = settings.backup ? new DailyBackup(resolve16(kandownDir, ".."), settings, settings.backup, realBackupDeps(kiDeps.now, kiDeps.log, rewriteTicketText)) : void 0;
   info(settings.backup ? `T\xE4gliche Sicherung der Tickets: ${String(settings.backup.hour).padStart(2, "0")}:${String(settings.backup.minute).padStart(2, "0")} Uhr oder beim n\xE4chsten Start danach.` : "T\xE4gliche Sicherung der Tickets: aus (\u201Esicherung\u201C mit name, email und tokenDatei fehlt in ki.json).");
+  info(settings.fullTests ? `Volle Tests von ${settings.fullTests.repo.key}: ${String(settings.fullTests.hour).padStart(2, "0")}:${String(settings.fullTests.minute).padStart(2, "0")} Uhr oder beim n\xE4chsten Start danach, nur bei ge\xE4ndertem Code; release-candidate samstags 09:00 Uhr.` : "Volle Tests: aus (\u201Evolltests\u201C mit befehl oder die VM fehlt in ki.json).");
   const runner = new KiRunner(kandownDir, mode, settings, kiDeps, vmOk ? realVmDeps(kiDeps.log) : void 0, backup, new Upgrade(realUpgradeDeps(kiDeps.log)));
   const showStatus = () => {
     if (!process.stderr.isTTY) return;
@@ -18995,20 +19401,20 @@ async function cmdKi(rawArgs) {
 
 // src/cli/lib/plugin-cli.ts
 import { spawn as spawn13 } from "child_process";
-import { existsSync as existsSync42, readFileSync as readFileSync38 } from "fs";
-import { basename as basename20, join as join50 } from "path";
+import { existsSync as existsSync43, readFileSync as readFileSync39 } from "fs";
+import { basename as basename21, join as join51 } from "path";
 
 // src/lib/extensions/agent-brief.ts
 var EXTENSION_AGENT_BRIEF = "# Kandown plugin brief (for coding agents)\n\n<!-- Generated by scripts/build-extension-brief.js from src/lib/extensions/types.ts.\n     Do not edit by hand: run `pnpm extension-brief`. -->\n\nYou are writing a **kandown plugin**. This document is the complete contract.\nEverything below is extracted from the shipped type definitions, so it matches\nthe runtime you will be loaded into. Read it once, write the code, then run the\nloop at the bottom until it is green.\n\n## 1. What a plugin is\n\nA directory under `.kandown/extensions/<id>/` containing:\n\n| File | Required | Purpose |\n|---|---|---|\n| `manifest.json` | yes | identity, permissions, display hints |\n| `index.ts` | yes | the Node entry, loaded with jiti (no build step in dev) |\n| `index.js` | to ship | bundled entry, the only thing the browser can execute |\n| `web.tsx` / `web.js` | panels only | the panel module, bundled the same way |\n| `README.md` | no | human documentation |\n\n`index.ts` default-exports a factory. It is called once at load, it registers\ncontributions, and it must not do slow or throwing work at module scope.\n\n```typescript\nimport type { KandownExtensionAPI } from 'kandown';\n\nexport default function (kd: KandownExtensionAPI) {\n  // register here\n}\n```\n\n## 2. The API you are handed\n\n```typescript\nexport interface KandownExtensionAPI {\n  readonly id: string;\n  contributeField(def: FieldContribution): void;\n  contributeWebPanel(def: WebPanelContribution): void;\n  contributeCommand(name: string, def: CommandContribution): void;\n  contributeGate(def: GateContribution): void;\n  contributeSync(def: SyncContribution): void;\n  on(event: 'task:afterCreate' | 'task:afterMove' | 'task:afterArchive' | 'board:load', handler: LifecycleHandler): void;\n}\n```\n\nContribution shapes, verbatim:\n\n```typescript\nexport interface FieldContribution {\n  key: string;\n  label: string;\n  type: FieldType;\n  options?: { value: string; label: string }[];\n  badge?: (value: unknown, task: TaskLike) => string | null;\n  editorComponentId?: string;\n}\n\nexport interface WebPanelContribution {\n  id: string;\n  title: string;\n  entry: string;\n  icon?: string;\n}\n\nexport interface CommandContribution {\n  name: string;\n  description?: string;\n  handler: (args: string, ctx: ExtensionCommandContext) => void | Promise<void>;\n}\n\nexport interface GateContribution {\n  id?: string;\n  on: 'task:beforeMove' | 'task:beforeCreate' | 'task:beforeArchive' | 'task:beforeDelete';\n  to?: string;\n  handler: (event: GateEvent, ctx: ExtensionContext) => void | Promise<void | GateVerdict>;\n}\n\nexport interface SyncContribution {\n  id?: string;\n  on: 'task:afterMove' | 'task:afterCreate' | 'task:afterArchive';\n  to?: string;\n  handler: (event: TaskEvent, ctx: ExtensionContext) => void | Promise<void>;\n}\n\nexport interface GateVerdict {\n  block?: boolean;\n  reason?: string;\n}\n```\n\n## 3. The context handlers receive\n\n```typescript\nexport interface ExtensionContext {\n  extId: string;\n  signal?: AbortSignal;\n  board: {\n    readAll(): Promise<TaskLike[]>;\n    read(taskId: string): Promise<TaskLike | null>;\n  };\n  setField(taskId: string, key: string, value: unknown): Promise<void>;\n  log: {\n    info(msg: string): void;\n    warn(msg: string): void;\n    error(msg: string): void;\n  };\n  fetch?: typeof fetch;\n}\n\nexport interface TaskLike {\n  id: string;\n  frontmatter: Record<string, unknown>;\n  plugins?: Record<string, unknown>;\n}\n```\n\n`ctx.fetch` is present **only** when a `net:` permission is declared. `ctx.board`\nthrows without `read:tasks`. `ctx.setField` throws without\n`write:field:plugins.<id>.<key>` (a trailing `*` covers every key).\n\n## 4. Events\n\n| Kind | Names | Semantics |\n|---|---|---|\n| Gates (`contributeGate`) | `task:beforeMove`, `task:beforeCreate`, `task:beforeArchive`, `task:beforeDelete` | may veto by returning `{ block: true, reason }`; a throw is treated as no objection |\n| Syncs (`contributeSync`) | `task:afterMove`, `task:afterCreate`, `task:afterArchive` | fire and forget, after the file is written |\n| Lifecycle (`kd.on`) | `task:afterCreate`, `task:afterMove`, `task:afterArchive`, `board:load` | observation only, never blocks |\n\nBoth gates and syncs accept an optional `to` to restrict them to one target\ncolumn. A move is allowed only when **every** gate abstains or permits.\n\n## 5. Field types\n\n`string`, `number`, `boolean`, `date`, `select`. Scalars are persisted as strings and coerced back on read,\nso a `number` field reads back as a number. A `select` field must declare\n`options: [{ value, label }]`, and a value outside that list is rejected.\n\n## 6. Where your data lives\n\nOnly under `plugins.<id>.*` in the task frontmatter, opaque to the core:\n\n```yaml\n---\ntitle: Ship the thing\nstatus: Done\nplugins:\n  my-plugin:\n    points: 5\n---\n```\n\nRead it from `event.task.plugins`, write it with `ctx.setField(taskId, key, value)`.\n**Never** write a core field (`title`, `status`, `depends_on`, `created`, ...),\nnever write a second file, never call the serializer.\n\n## 7. Permissions\n\n| Declare | Unlocks |\n|---|---|\n| `read:tasks` | `ctx.board.readAll()`, `ctx.board.read(id)` |\n| `write:field:plugins.<id>.*` | `ctx.setField(...)` for your namespace |\n| `net:*` or `net:<url-prefix>` | `ctx.fetch` |\n| `*` | everything, avoid it |\n\nUndeclared calls throw at runtime. Declare exactly what you use, nothing more:\n`kandown plugin check` reports both missing and unused permissions.\n\n## 8. Web panels\n\nDeclare the panel in `index.ts`, implement it in `web.tsx`:\n\n```typescript\nkd.contributeWebPanel({ id: 'chart', title: 'Burndown', entry: './web.js' });\n```\n\n```javascript\nfunction Chart({ task, api, ui }) {\n  const [tasks, setTasks] = ui.useState([]);\n  ui.useEffect(() => { void api.readAllTasks().then(setTasks); }, [api]);\n  return ui.createElement('div', null, tasks.length + ' tasks');\n}\n\nexport const panels = { chart: Chart };\n```\n\nHard rules for panel modules:\n\n- **Never import React.** The host React runtime arrives as the `ui` prop\n  (`ui.createElement`, `ui.useState`, `ui.useEffect`, `ui.Fragment`). A second\n  React copy in the bundle breaks hooks.\n- The module must be self-contained: it is imported through a Blob URL and\n  cannot resolve sibling files. `kandown plugin build` bundles it for you.\n- Props are exactly `{ task, api, ui }` where `api` is\n  `{ readField(key), readAllTasks(), setField(key, value), refresh() }`.\n- Three consecutive render failures quarantine the plugin.\n\n## 9. The build and verify loop\n\n```bash\nkandown plugin build <id>          # index.ts -> index.js, web.tsx -> web.js\nkandown plugin check <id> --json   # structured verdict, exit code 1 on failure\nkandown plugin enable <id>         # trust + enable\nkandown plugin dev <id>            # watch: rebuild, recheck, hot reload the web UI\n```\n\n`check --json` returns `{ ok, id, checks: [{ id, status, message, fix }] }`.\nRead `fix` on any failing check, apply it, run again. Do not stop until `ok`\nis `true`.\n\n## 10. Failure table\n\n| Symptom from `plugin check` | Fix |\n|---|---|\n| `manifest` invalid id | id must match `^[a-z][a-z0-9-]{0,63}$` |\n| `entry` default export is not a function | export the factory as `export default function (kd) {}` |\n| `permissions` missing | add the exact permission string the check names to `manifest.json` |\n| `bundle` missing index.js | run `kandown plugin build <id>` |\n| `panel` module exports nothing | export `panels` (a map) or a `default` component |\n| `panel` imports react | drop the import, use the `ui` prop |\n| `namespace` write outside plugins.\\<id\\> | only `ctx.setField` may write, and only your own keys |\n| `roundtrip` frontmatter drift | store plain JSON values, no class instances, no `undefined` |\n| quarantined | fix the throw, then `kandown plugin enable <id>` clears the counter |\n\n## 11. Style rules for this codebase\n\n- Never use an em dash or an en dash in any string, comment or document you write.\n- Comment the why, not the what, and open explanatory comments with `\u{1F4D6}`.\n- Keep the factory synchronous unless you genuinely need to await something.\n- Handle your own errors: a throw inside a gate is silently fail-open, which\n  hides bugs. Log with `ctx.log.warn` instead of throwing.\n";
 
 // src/cli/lib/plugin-build.ts
-import { existsSync as existsSync38, readdirSync as readdirSync16, readFileSync as readFileSync36 } from "fs";
-import { basename as basename17, extname as extname3, join as join46 } from "path";
+import { existsSync as existsSync39, readdirSync as readdirSync16, readFileSync as readFileSync37 } from "fs";
+import { basename as basename18, extname as extname3, join as join47 } from "path";
 var SOURCE_EXTENSIONS = [".ts", ".tsx", ".jsx", ".mts"];
 function findSource(dir, stem) {
   for (const extension of SOURCE_EXTENSIONS) {
-    const candidate = join46(dir, `${stem}${extension}`);
-    if (existsSync38(candidate)) return candidate;
+    const candidate = join47(dir, `${stem}${extension}`);
+    if (existsSync39(candidate)) return candidate;
   }
   return null;
 }
@@ -19025,10 +19431,10 @@ function discoverEntries(dir) {
   for (const name of names.sort()) {
     const extension = extname3(name);
     if (!SOURCE_EXTENSIONS.includes(extension)) continue;
-    const stem = basename17(name, extension);
+    const stem = basename18(name, extension);
     if (!stem.startsWith("web")) continue;
     if (entries.some((entry) => entry.stem === stem)) continue;
-    entries.push({ stem, source: join46(dir, name) });
+    entries.push({ stem, source: join47(dir, name) });
   }
   return entries;
 }
@@ -19054,7 +19460,7 @@ async function buildPlugin(dir) {
     };
   }
   for (const entry of entries) {
-    const out = join46(dir, `${entry.stem}.js`);
+    const out = join47(dir, `${entry.stem}.js`);
     try {
       const built = await esbuild.build({
         entryPoints: [entry.source],
@@ -19072,7 +19478,7 @@ async function buildPlugin(dir) {
         write: true
       });
       for (const warning of built.warnings) result.warnings.push(`${entry.stem}: ${warning.text}`);
-      const source = readFileSync36(out, "utf8");
+      const source = readFileSync37(out, "utf8");
       if (/from\s*["']react(?:-dom|\/jsx-runtime)?["']/.test(source)) {
         result.errors.push(
           `${entry.stem}: bundle imports react; panels must use the "ui" prop instead of importing React`
@@ -19090,8 +19496,8 @@ async function buildPlugin(dir) {
 }
 
 // src/cli/lib/plugin-check.ts
-import { existsSync as existsSync39, readFileSync as readFileSync37, statSync as statSync14 } from "fs";
-import { basename as basename18, extname as extname4, join as join47 } from "path";
+import { existsSync as existsSync40, readFileSync as readFileSync38, statSync as statSync14 } from "fs";
+import { basename as basename19, extname as extname4, join as join48 } from "path";
 init_parser();
 init_serializer();
 init_updater();
@@ -19163,7 +19569,7 @@ function scanPermissionUsage(source) {
 async function checkPlugin(kandownDir, projectDir, id) {
   const checks = [];
   const discovered = discoverExtensions(projectDir);
-  const found = discovered.find((entry) => entry.manifestResult.ok ? entry.manifestResult.manifest.id === id : basename18(entry.dir) === id);
+  const found = discovered.find((entry) => entry.manifestResult.ok ? entry.manifestResult.manifest.id === id : basename19(entry.dir) === id);
   if (!found) {
     return {
       ok: false,
@@ -19193,11 +19599,11 @@ async function checkPlugin(kandownDir, projectDir, id) {
   }
   const manifest = found.manifestResult.manifest;
   checks.push(check("manifest", "pass", `manifest.json is valid (v${manifest.version}, apiVersion ${manifest.apiVersion})`));
-  if (basename18(dir) !== manifest.id) {
+  if (basename19(dir) !== manifest.id) {
     checks.push(check(
       "manifest-dir",
       "warn",
-      `directory is "${basename18(dir)}" but the manifest id is "${manifest.id}"`,
+      `directory is "${basename19(dir)}" but the manifest id is "${manifest.id}"`,
       `Rename the directory to "${manifest.id}" so install and purge target the same namespace.`
     ));
   }
@@ -19256,8 +19662,8 @@ async function checkPlugin(kandownDir, projectDir, id) {
       `${counts.fields} field(s), ${counts.panels} panel(s), ${counts.commands} command(s), ${counts.gates} gate(s), ${counts.syncs} sync(s)`
     ));
   }
-  const sources = ["index.ts", "index.tsx", "index.js", "index.mjs"].map((name) => join47(dir, name)).filter((path) => existsSync39(path));
-  const sourceText = sources.map((path) => readFileSync37(path, "utf8")).join("\n");
+  const sources = ["index.ts", "index.tsx", "index.js", "index.mjs"].map((name) => join48(dir, name)).filter((path) => existsSync40(path));
+  const sourceText = sources.map((path) => readFileSync38(path, "utf8")).join("\n");
   const declared = manifest.permissions ?? [];
   const usage = scanPermissionUsage(sourceText);
   const missing = [];
@@ -19301,18 +19707,18 @@ async function checkPlugin(kandownDir, projectDir, id) {
   }
   const bundleTargets = [{ stem: "index", sources: sources.filter((path) => extname4(path) === ".ts" || extname4(path) === ".tsx") }];
   for (const panel of summary?.panels ?? []) {
-    const stem = basename18(panel.entry.replace(/^\.\//, ""), ".js");
+    const stem = basename19(panel.entry.replace(/^\.\//, ""), ".js");
     if (bundleTargets.some((target) => target.stem === stem)) continue;
     bundleTargets.push({
       stem,
-      sources: [".tsx", ".ts", ".jsx"].map((extension) => join47(dir, `${stem}${extension}`)).filter((path) => existsSync39(path))
+      sources: [".tsx", ".ts", ".jsx"].map((extension) => join48(dir, `${stem}${extension}`)).filter((path) => existsSync40(path))
     });
   }
   const staleBundles = [];
   const missingBundles = [];
   for (const target of bundleTargets) {
-    const out = join47(dir, `${target.stem}.js`);
-    if (!existsSync39(out)) {
+    const out = join48(dir, `${target.stem}.js`);
+    if (!existsSync40(out)) {
       if (target.sources.length > 0 || target.stem !== "index") missingBundles.push(`${target.stem}.js`);
       continue;
     }
@@ -19342,8 +19748,8 @@ async function checkPlugin(kandownDir, projectDir, id) {
   } else {
     for (const panel of summary?.panels ?? []) {
       const entry = panel.entry.replace(/^\.\//, "");
-      const out = join47(dir, entry);
-      if (!existsSync39(out)) {
+      const out = join48(dir, entry);
+      if (!existsSync40(out)) {
         checks.push(check(
           `panel:${panel.id}`,
           "fail",
@@ -19352,7 +19758,7 @@ async function checkPlugin(kandownDir, projectDir, id) {
         ));
         continue;
       }
-      const source = readFileSync37(out, "utf8");
+      const source = readFileSync38(out, "utf8");
       if (/from\s*["']react["']/.test(source)) {
         checks.push(check(
           `panel:${panel.id}`,
@@ -19496,14 +19902,14 @@ function formatCheckReport(report) {
 }
 
 // src/cli/lib/plugin-dev.ts
-import { existsSync as existsSync40 } from "fs";
-import { basename as basename19, dirname as dirname9, extname as extname5, join as join48, sep as sep4 } from "path";
+import { existsSync as existsSync41 } from "fs";
+import { basename as basename20, dirname as dirname9, extname as extname5, join as join49, sep as sep4 } from "path";
 init_cli_shared();
 function isGeneratedBundle(dir, path) {
-  if (path.includes(`${sep4}node_modules${sep4}`) || basename19(path).startsWith(".")) return true;
+  if (path.includes(`${sep4}node_modules${sep4}`) || basename20(path).startsWith(".")) return true;
   if (extname5(path) !== ".js") return false;
-  const stem = basename19(path, ".js");
-  return [".ts", ".tsx", ".jsx", ".mts"].some((extension) => existsSync40(join48(dirname9(path) || dir, `${stem}${extension}`)));
+  const stem = basename20(path, ".js");
+  return [".ts", ".tsx", ".jsx", ".mts"].some((extension) => existsSync41(join49(dirname9(path) || dir, `${stem}${extension}`)));
 }
 async function requestDaemonReload(kandownDir) {
   try {
@@ -19584,8 +19990,8 @@ async function runPluginDev(kandownDir, projectDir, id, dir) {
 }
 
 // src/cli/lib/plugin-scaffold.ts
-import { existsSync as existsSync41, mkdirSync as mkdirSync22, writeFileSync as writeFileSync16 } from "fs";
-import { join as join49 } from "path";
+import { existsSync as existsSync42, mkdirSync as mkdirSync23, writeFileSync as writeFileSync17 } from "fs";
+import { join as join50 } from "path";
 var PLUGIN_KINDS = ["field", "panel", "gate", "sync", "command", "full"];
 function isValidPluginId(id) {
   return /^[a-z][a-z0-9-]{0,63}$/.test(id);
@@ -19826,10 +20232,10 @@ function scaffoldPlugin(projectDir, id, kind) {
   if (!isValidPluginId(id)) {
     throw new Error("plugin id must be kebab-case (lowercase letters, digits, hyphens)");
   }
-  const dir = join49(projectDir, ".kandown", "extensions", id);
-  if (existsSync41(dir)) throw new Error(`already exists: ${dir}`);
+  const dir = join50(projectDir, ".kandown", "extensions", id);
+  if (existsSync42(dir)) throw new Error(`already exists: ${dir}`);
   const parts = partsFor(kind, id);
-  mkdirSync22(dir, { recursive: true });
+  mkdirSync23(dir, { recursive: true });
   const manifest = {
     id,
     name: title(id),
@@ -19845,7 +20251,7 @@ function scaffoldPlugin(projectDir, id, kind) {
   };
   const files = [];
   const write = (name, content) => {
-    writeFileSync16(join49(dir, name), content, "utf8");
+    writeFileSync17(join50(dir, name), content, "utf8");
     files.push(name);
   };
   write("manifest.json", `${JSON.stringify(manifest, null, 2)}
@@ -19874,7 +20280,7 @@ var USAGE = `${c.cyan}kandown plugin${c.reset} ${c.dim}<create|build|check|dev|b
   ${c.bold}brief${c.reset}                  print the full authoring contract
   ${c.bold}publish${c.reset} <id>           verify, then print the store entry`;
 function resolvePluginDir(projectDir, id) {
-  const found = discoverExtensions(projectDir).find((entry) => entry.manifestResult.ok ? entry.manifestResult.manifest.id === id : basename20(entry.dir) === id);
+  const found = discoverExtensions(projectDir).find((entry) => entry.manifestResult.ok ? entry.manifestResult.manifest.id === id : basename21(entry.dir) === id);
   return found?.dir ?? null;
 }
 function buildAgentPrompt(id, dir, kind, description) {
@@ -19988,7 +20394,7 @@ async function cmdPlugin(rawArgs) {
         for (const file of created.files) log(`  ${c.dim}+${c.reset} ${file}`);
         log("");
         log(`${c.bold}Next${c.reset}`);
-        log(`  1. edit ${join50(created.dir, "index.ts")}`);
+        log(`  1. edit ${join51(created.dir, "index.ts")}`);
         log(`  2. ${c.cyan}kandown plugin build ${id}${c.reset}`);
         log(`  3. ${c.cyan}kandown plugin check ${id} --json${c.reset}   ${c.dim}fix every "fail", repeat${c.reset}`);
         log(`  4. ${c.cyan}kandown plugin dev ${id}${c.reset}            ${c.dim}watch and hot reload the board${c.reset}`);
@@ -20019,7 +20425,7 @@ async function cmdPlugin(rawArgs) {
       } else {
         for (const warning of result.warnings) info(warning);
         for (const output of result.outputs) {
-          success(`${basename20(output.out)} ${c.dim}${(output.bytes / 1024).toFixed(1)}kb${c.reset}`);
+          success(`${basename21(output.out)} ${c.dim}${(output.bytes / 1024).toFixed(1)}kb${c.reset}`);
         }
         for (const error of result.errors) err(error);
       }
@@ -20076,8 +20482,8 @@ async function cmdPlugin(rawArgs) {
         process.exitCode = 1;
         return;
       }
-      const manifestPath = join50(dir, "manifest.json");
-      const manifest = existsSync42(manifestPath) ? JSON.parse(readFileSync38(manifestPath, "utf8")) : {};
+      const manifestPath = join51(dir, "manifest.json");
+      const manifest = existsSync43(manifestPath) ? JSON.parse(readFileSync39(manifestPath, "utf8")) : {};
       const entry = {
         id: manifest.id ?? id,
         name: manifest.name ?? id,
@@ -20110,8 +20516,8 @@ async function cmdPlugin(rawArgs) {
 }
 
 // src/cli/lib/themes-cli.ts
-import { existsSync as existsSync43, mkdirSync as mkdirSync23, readFileSync as readFileSync39, readdirSync as readdirSync17, writeFileSync as writeFileSync17 } from "fs";
-import { join as join51, resolve as resolve17 } from "path";
+import { existsSync as existsSync44, mkdirSync as mkdirSync24, readFileSync as readFileSync40, readdirSync as readdirSync17, writeFileSync as writeFileSync18 } from "fs";
+import { join as join52, resolve as resolve17 } from "path";
 init_board_reader();
 init_cli_shared();
 
@@ -20191,25 +20597,25 @@ async function cmdTheme(rawArgs) {
 }
 async function installFromTarget(projectDir, target) {
   const src = resolve17(target);
-  if (existsSync43(src) && src.endsWith(".json")) {
-    const text = readFileSync39(src, "utf8");
+  if (existsSync44(src) && src.endsWith(".json")) {
+    const text = readFileSync40(src, "utf8");
     const parsed = JSON.parse(text);
     if (!parsed.id) return { ok: false, error: "theme JSON is missing id" };
-    const destDir = join51(projectDir, ".kandown", "themes");
-    mkdirSync23(destDir, { recursive: true });
-    writeFileSync17(join51(destDir, `${parsed.id}.json`), text, "utf8");
+    const destDir = join52(projectDir, ".kandown", "themes");
+    mkdirSync24(destDir, { recursive: true });
+    writeFileSync18(join52(destDir, `${parsed.id}.json`), text, "utf8");
     return { ok: true, id: parsed.id };
   }
   return installTheme(projectDir, { url: target });
 }
 function listInstalledThemesForCli(projectDir) {
-  const dir = join51(projectDir, ".kandown", "themes");
-  if (!existsSync43(dir)) return [];
+  const dir = join52(projectDir, ".kandown", "themes");
+  if (!existsSync44(dir)) return [];
   const out = [];
   for (const file of readdirSync17(dir)) {
     if (!file.endsWith(".json")) continue;
     try {
-      const raw = readFileSync39(join51(dir, file), "utf8");
+      const raw = readFileSync40(join52(dir, file), "utf8");
       const parsed = JSON.parse(raw);
       if (parsed.id) out.push({ id: parsed.id, name: parsed.name ?? parsed.id, author: parsed.author, description: parsed.description, version: parsed.version });
     } catch {
@@ -20218,10 +20624,10 @@ function listInstalledThemesForCli(projectDir) {
   return out;
 }
 function scaffoldTheme(projectDir, name) {
-  const destDir = join51(projectDir, ".kandown", "themes");
-  mkdirSync23(destDir, { recursive: true });
-  const dest = join51(destDir, `${name}.json`);
-  if (existsSync43(dest)) {
+  const destDir = join52(projectDir, ".kandown", "themes");
+  mkdirSync24(destDir, { recursive: true });
+  const dest = join52(destDir, `${name}.json`);
+  if (existsSync44(dest)) {
     err(`Already exists: ${dest}`);
     process.exit(1);
   }
@@ -20298,16 +20704,16 @@ function scaffoldTheme(projectDir, name) {
     version: "0.1.0",
     created: today
   };
-  writeFileSync17(dest, `${JSON.stringify(starter, null, 2)}
+  writeFileSync18(dest, `${JSON.stringify(starter, null, 2)}
 `, "utf8");
 }
 function publishTheme(file, githubUser) {
   const resolved = resolve17(file);
-  if (!existsSync43(resolved)) {
+  if (!existsSync44(resolved)) {
     err(`Theme file not found: ${file}`);
     process.exit(1);
   }
-  const raw = readFileSync39(resolved, "utf8");
+  const raw = readFileSync40(resolved, "utf8");
   let theme;
   try {
     theme = JSON.parse(raw);
@@ -20325,12 +20731,12 @@ function publishTheme(file, githubUser) {
       updated.author = githubUser;
       const updatedRaw = `${JSON.stringify(updated, null, 2)}
 `;
-      writeFileSync17(resolved, updatedRaw, "utf8");
+      writeFileSync18(resolved, updatedRaw, "utf8");
       info(`Set author to @${githubUser} in ${file}.`);
     } catch {
     }
   }
-  const json = existsSync43(resolved) ? readFileSync39(resolved, "utf8") : raw;
+  const json = existsSync44(resolved) ? readFileSync40(resolved, "utf8") : raw;
   const url = buildProposeUrl({
     githubOwner: KANDOWN_THEME_REPO_OWNER,
     githubRepo: KANDOWN_THEME_REPO_NAME,
@@ -20476,13 +20882,13 @@ async function main() {
     case void 0: {
       const parsed = parseArgs(rest);
       const kandownDir = resolveKandownDir(parsed.path, process.cwd());
-      if (existsSync44(join52(kandownDir, "kandown.json"))) {
+      if (existsSync45(join53(kandownDir, "kandown.json"))) {
         let status = await getDaemonStatus(kandownDir);
         if (!status.running) {
           status = await startProjectDaemon(kandownDir);
         }
         if (!parsed.flags["no-open"]) {
-          const urlToOpen = status.metadata?.url || join52(kandownDir, "kandown.html");
+          const urlToOpen = status.metadata?.url || join53(kandownDir, "kandown.html");
           openBrowser(urlToOpen);
         }
       } else if (!process.stdin.isTTY) {
@@ -20499,7 +20905,7 @@ async function main() {
       }
       const parsed = parseArgs(rest);
       const kandownDir = resolveKandownDir(parsed.path, process.cwd());
-      if (existsSync44(join52(kandownDir, "kandown.json"))) {
+      if (existsSync45(join53(kandownDir, "kandown.json"))) {
         const positional = rest.filter((a) => !a.startsWith("-") && !a.startsWith("--path"));
         const ran = await dispatchContributedCommand(kandownDir, cmd, positional.join(" "));
         if (ran) break;

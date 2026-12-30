@@ -196,7 +196,7 @@
     },
     {
       "path": "src/cli/commands/ki.ts",
-      "lines": 334,
+      "lines": 337,
       "title": "kandown ki — the script of t107",
       "summary": "`kandown ki --modus vorsichtig|auto|alles [--ersetzen] [--path .kandown]`.",
       "exports": "cmdKi, realKiDeps, realVmDeps, tartRunArgs, spawnMcpClient"
@@ -489,6 +489,12 @@
       "lines": 325,
       "title": "Done and archived tickets take no space, the VM does not fill up (t159)",
       "summary": "Real git with a bare repo in place of GitHub (pull requests are its refs/pull/<n>/head) and real board files."
+    },
+    {
+      "path": "src/cli/lib/__tests__/ki-fulltest-t158.spec.ts",
+      "lines": 389,
+      "title": "Full tests, release candidate and test rules of `kandown ki` (t158)",
+      "summary": "Real git with a bare repo as \"GitHub\" and real board files; the VM is a stand-in that answers the shell commands of the block with the results the test asks for."
     },
     {
       "path": "src/cli/lib/__tests__/ki-limit-t121.spec.ts",
@@ -1515,7 +1521,7 @@
     },
     {
       "path": "src/cli/lib/ki/board.ts",
-      "lines": 224,
+      "lines": 258,
       "title": "Board (building block 7 of `kandown ki`, t107): the only place of the script that writes into a ticket",
       "summary": "Reads the tickets and writes what the script itself is responsible for: the assignee (\"KI\"/\"Human\"/\"Money\"), the session row with its note (numbers from the Claude Code log, t102) and the column, only in the script's own cases (table in…",
       "exports": "RunKey, rowOfRun, Board, rewriteTicketText"
@@ -1529,7 +1535,7 @@
     },
     {
       "path": "src/cli/lib/ki/control.ts",
-      "lines": 603,
+      "lines": 614,
       "title": "Steuerung (building block 1 of `kandown ki`, t107): starts the runs and turns their ends into states",
       "summary": "The only block that knows the others (picture t107-bausteine.png).",
       "exports": "RunInfo, RunnerStatus, StepResult, KiRunner"
@@ -1542,8 +1548,29 @@
       "exports": "TicketAccess, Folders"
     },
     {
+      "path": "src/cli/lib/ki/fulltest.ts",
+      "lines": 364,
+      "title": "Volle Tests und Release-Candidate (building block 9 of `kandown ki`, t158)",
+      "summary": "A ticket only runs the fast tests and the slow ones that belong to it (rules: run.ts, testLines).",
+      "functions": [
+        {
+          "name": "parseResults: the lines of the result file",
+          "summary": null
+        },
+        {
+          "name": "lastSaturday: the latest Saturday 9:00",
+          "summary": null
+        },
+        {
+          "name": "ticketsIn: ticket numbers in the subjects of merges",
+          "summary": null
+        }
+      ],
+      "exports": "RC_BRANCH, FAILURE_TITLE, FullTestDeps, FailureTickets, FullTests, parseResults, lastSaturday, ticketsIn"
+    },
+    {
       "path": "src/cli/lib/ki/github.ts",
-      "lines": 157,
+      "lines": 180,
       "title": "GitHub access of the script `kandown ki` (t152, t159)",
       "summary": "Two questions the clean-up asks before it deletes a ticket's code (folders.ts): is it in the main branch, and if not, is it on GitHub?",
       "functions": [
@@ -1604,7 +1631,7 @@
     },
     {
       "path": "src/cli/lib/ki/run.ts",
-      "lines": 514,
+      "lines": 532,
       "title": "Lauf (building block 6 of `kandown ki`, t107): one run of Claude Code",
       "summary": "Starts or resumes the session of a ticket (`-p`, stream-json), with the board's MCP server pointed at this board and the permission mode of the script (Q.3).",
       "exports": "findClaudeBin, buildPrompt, parseLimitReset, isLimitText, writeMcpConfig, RunRegistry, PidFile, RunRequest, RunEvents, RunResult, startRun"
@@ -1639,10 +1666,10 @@
     },
     {
       "path": "src/cli/lib/ki/settings.ts",
-      "lines": 236,
+      "lines": 263,
       "title": "Settings of the script `kandown ki` (t107)",
       "summary": "Read from `.kandown/ki.json` next to kandown.json.",
-      "exports": "KiRepo, KiVm, KiBackup, KiSettings, SUPPORTED_SOURCES, DEFAULT_BACKLOG_SINCE, BACKUP_PATHS, expandHome, loadKiSettings, reposForElements"
+      "exports": "KiRepo, KiVm, KiBackup, KiFullTests, KiSettings, SUPPORTED_SOURCES, DEFAULT_BACKLOG_SINCE, BACKUP_PATHS, expandHome, loadKiSettings, reposForElements"
     },
     {
       "path": "src/cli/lib/ki/states.ts",
@@ -1678,7 +1705,7 @@
     },
     {
       "path": "src/cli/lib/ki/types.ts",
-      "lines": 107,
+      "lines": 108,
       "title": "Shared types of the script `kandown ki` (t107)",
       "summary": "Used by every building block (t107 Q.27, picture t107-bausteine.png): 1 control.ts Steuerung: one pass after the other, the only block that knows the others 2 selection.ts Auswahl: which ticket next 3 checks.ts Prüfungen vor dem Start:…",
       "exports": "KiMode, PERMISSION_MODE, ASSIGNEE_KI, ASSIGNEE_HUMAN, ASSIGNEE_MONEY, SpawnedRun, KiDeps, KiTask, KiFolder, claudeProjectKey, hhmm"
@@ -1692,10 +1719,10 @@
     },
     {
       "path": "src/cli/lib/ki/vm.ts",
-      "lines": 574,
+      "lines": 622,
       "title": "Betriebsmittel VM (building block 4 of `kandown ki`, t107 Q.23 to Q.26, Q.32)",
       "summary": "The one VM the AI tests in.",
-      "exports": "McpServerEntry, VmLock, VmDeps, McpClient, VmResource, VmBroker, readServerEntry, vmFolder, vmJunk, buildFolders, MIN_FREE_GB, VM_SHARE_ROOT, BOOTSTRAP_TOOL"
+      "exports": "McpServerEntry, VmLock, VmDeps, McpClient, BorrowedVm, VmResource, VmBroker, readServerEntry, vmBash, vmFolder, vmJunk, buildFolders, MIN_FREE_GB, VM_SHARE_ROOT, BOOTSTRAP_TOOL"
     },
     {
       "path": "src/cli/lib/ki/workspace.ts",

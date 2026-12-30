@@ -4,5 +4,5 @@
  * Do not edit manually — it is overwritten every build.
  */
 
-export const KANDOWN_VERSION = "0.59.102";
-export const KANDOWN_BUILD_TIME = "2026-12-30T09:17:23.676Z";
+export const KANDOWN_VERSION = "0.59.103";
+export const KANDOWN_BUILD_TIME = "2026-12-30T14:35:10.265Z";
