@@ -14,6 +14,9 @@
  * 📖 t162: the time the question was asked stands below its text, written as in
  * a comment; older questions have none and show none.
  *
+ * 📖 t219: an answered question has a blue frame and shimmer around the whole
+ * card, built like the green one of a checked DOD (SubtaskItem).
+ *
  * @functions
  *  → QuestionCard: the card
  * @exports QuestionCard, QuestionFiles
@@ -94,7 +97,16 @@ export function QuestionCard({ question, files, onChange, onRemove }: QuestionCa
   };
 
   return (
-    <div data-question={label} className="kd-text-field group/question rounded-[9px] border border-border bg-bg/30 px-3.5 py-3">
+    <div
+      data-question={label}
+      data-question-done={question.done || undefined}
+      // 📖 The shimmer is an image, not a color: the text-field rule of a tinted card sets the background color.
+      className={`kd-text-field group/question rounded-[9px] border px-3.5 py-3 transition-colors duration-150 ${
+        question.done
+          ? 'border-[#4a8fe7]/40 bg-[linear-gradient(rgb(74_143_231/0.1),rgb(74_143_231/0.1))]'
+          : 'border-border bg-bg/30'
+      }`}
+    >
       <div className="flex items-start gap-2.5">
         <span data-question-number className="flex-shrink-0 font-mono text-[12.5px] leading-[21px] tabular-nums text-fg-muted">Q.{label}</span>
         <span data-question-text className="min-w-0 flex-1 whitespace-normal break-words text-[14.5px] font-semibold leading-[21px] text-fg [overflow-wrap:anywhere]">{question.text}</span>
