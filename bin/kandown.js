@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.103";
+    KANDOWN_VERSION = "0.59.104";
   }
 });
 
@@ -9266,6 +9266,7 @@ function writeMcpConfig(input) {
       env: { KANDOWN_NO_UPDATE: "1" }
     };
   }
+  for (const name of input.remove ?? []) delete servers[name];
   for (const [name, entry] of Object.entries(input.replace ?? {})) servers[name] = entry;
   mkdirSync12(input.stateDir, { recursive: true });
   const file = join25(input.stateDir, `mcp-${input.fileKey}.json`);
@@ -9429,6 +9430,19 @@ function parseTime(value, fallback) {
 function asString(value) {
   return typeof value === "string" && value.trim() ? value.trim() : void 0;
 }
+function parseVm(raw) {
+  if (!raw || typeof raw !== "object") return [];
+  const { name: rawName, server, dirs, idleMinutes, checkSeconds } = raw;
+  const name = asString(rawName);
+  if (!name) return [];
+  return [{
+    name,
+    server: asString(server) ?? `${name}-vm`,
+    dirs: Array.isArray(dirs) ? dirs.filter((d) => typeof d === "string") : ["apps:/Applications:ro"],
+    idleMinutes: typeof idleMinutes === "number" && idleMinutes > 0 ? idleMinutes : 10,
+    checkSeconds: typeof checkSeconds === "number" && checkSeconds > 0 ? checkSeconds : 60
+  }];
+}
 function loadKiSettings(kandownDir, home = homedir12()) {
   const projectRoot = resolve9(kandownDir, "..");
   const file = join26(kandownDir, "ki.json");
@@ -9466,15 +9480,8 @@ function loadKiSettings(kandownDir, home = homedir12()) {
   }
   const since = asString(raw.backlogAb);
   const backlogSince = since && /^\d{4}-\d{2}-\d{2}$/.test(since) ? since : DEFAULT_BACKLOG_SINCE;
-  const rawVm = raw.vm && typeof raw.vm === "object" ? raw.vm : null;
-  const vmName = rawVm ? asString(rawVm.name) : void 0;
-  const vm = rawVm && vmName ? {
-    name: vmName,
-    server: asString(rawVm.server) ?? `${vmName}-vm`,
-    dirs: Array.isArray(rawVm.dirs) ? rawVm.dirs.filter((d) => typeof d === "string") : ["apps:/Applications:ro"],
-    idleMinutes: typeof rawVm.idleMinutes === "number" && rawVm.idleMinutes > 0 ? rawVm.idleMinutes : 10,
-    checkSeconds: typeof rawVm.checkSeconds === "number" && rawVm.checkSeconds > 0 ? rawVm.checkSeconds : 60
-  } : void 0;
+  const vms = (Array.isArray(raw.vm) ? raw.vm : [raw.vm]).flatMap(parseVm);
+  const [vm, ...moreVms] = vms.filter((v, i) => vms.findIndex((other) => other.name === v.name) === i);
   const rawBackup = raw.sicherung && typeof raw.sicherung === "object" ? raw.sicherung : {};
   const [backupName, backupEmail, tokenFile] = [asString(rawBackup.name), asString(rawBackup.email), asString(rawBackup.tokenDatei)];
   const [hour, minute] = parseTime(rawBackup.uhrzeit, [9, 0]);
@@ -9506,6 +9513,7 @@ function loadKiSettings(kandownDir, home = homedir12()) {
     ...unknownSources.length ? { unknownSources } : {},
     backlogSince,
     ...vm ? { vm } : {},
+    ...moreVms.length ? { moreVms } : {},
     ...backup ? { backup } : {},
     ...fullTests ? { fullTests } : {},
     model: asString(raw.modell) ?? asString(raw.model) ?? "claude-opus-5-5",
@@ -11346,13 +11354,13 @@ import { createReadStream as createReadStream3, readFileSync as readFileSync25, 
 import { createHash as createHash3 } from "crypto";
 import { basename as basename12, join as join31 } from "path";
 
-// ../../kandown/node_modules/chokidar/esm/index.js
+// node_modules/.pnpm/chokidar@4.0.3/node_modules/chokidar/esm/index.js
 import { stat as statcb } from "fs";
 import { stat as stat3, readdir as readdir2 } from "fs/promises";
 import { EventEmitter as EventEmitter2 } from "events";
 import * as sysPath2 from "path";
 
-// ../../kandown/node_modules/readdirp/esm/index.js
+// node_modules/.pnpm/readdirp@4.1.2/node_modules/readdirp/esm/index.js
 import { stat, lstat, readdir, realpath } from "fs/promises";
 import { Readable } from "stream";
 import { resolve as presolve, relative as prelative, join as pjoin, sep as psep } from "path";
@@ -11571,7 +11579,7 @@ function readdirp(root, options = {}) {
   return new ReaddirpStream(options);
 }
 
-// ../../kandown/node_modules/chokidar/esm/handler.js
+// node_modules/.pnpm/chokidar@4.0.3/node_modules/chokidar/esm/handler.js
 import { watchFile, unwatchFile, watch as fs_watch } from "fs";
 import { open, stat as stat2, lstat as lstat2, realpath as fsrealpath } from "fs/promises";
 import * as sysPath from "path";
@@ -12327,7 +12335,7 @@ var NodeFsHandler = class {
   }
 };
 
-// ../../kandown/node_modules/chokidar/esm/index.js
+// node_modules/.pnpm/chokidar@4.0.3/node_modules/chokidar/esm/index.js
 var SLASH = "/";
 var SLASH_SLASH = "//";
 var ONE_DOT = ".";
@@ -14858,6 +14866,10 @@ function readServerEntry(projectRoot, name) {
     return null;
   }
 }
+function usableVms(settings, projectRoot) {
+  return [...settings.vm ? [settings.vm] : [], ...settings.moreVms ?? []].filter((vm) => readServerEntry(projectRoot, vm.server));
+}
+var MAX_RUNNING_VMS = 2;
 function vmJunk(entries, isFinished) {
   return entries.filter((entry) => {
     const tickets = [...basename15(entry).matchAll(/(?<![a-z0-9])t\d+/gi)].map((m) => m[0].toLowerCase());
@@ -14973,7 +14985,27 @@ var VmFiles = class {
   usedByOthers(deps) {
     return !this.lock() && !this.startedByScript() && deps.isVmRunning(this.vm.name);
   }
+  /** t215: the VM each ticket had last; its files are in there. */
+  lastPath(project) {
+    return join40(this.stateDir, `vm-zuletzt-${project}.json`);
+  }
+  lastVm(project, ticket) {
+    return readJson(this.lastPath(project))?.[ticket];
+  }
+  noteLastVm(project, ticket) {
+    const all = readJson(this.lastPath(project)) ?? {};
+    if (all[ticket] !== this.vm.name) writeJson(this.lastPath(project), { ...all, [ticket]: this.vm.name });
+  }
 };
+function inOrder(all, deps, last) {
+  const ranked = all.flatMap((files) => {
+    if (files.usedByOthers(deps)) return [];
+    const on = deps.isVmRunning(files.vm.name);
+    if (!on && !files.lock() && deps.runningCount() >= MAX_RUNNING_VMS) return [];
+    return [{ files, rank: files.vm.name === last ? 0 : on ? 1 : 2 }];
+  });
+  return ranked.sort((a, b) => a.rank - b.rank).map((r) => r.files);
+}
 var VmResource = class {
   constructor(vm, stateDir, projectRoot, deps) {
     this.vm = vm;
@@ -14998,52 +15030,28 @@ var VmResource = class {
   owner() {
     return this.files.lock();
   }
-  /**
-   * Q.25 D: a ticket paused with "VM belegt" waits while the VM belongs to another ticket;
-   * t171 Q.1 A: also while a VM the script did not start is on ("VM in Benutzung").
-   */
-  busyFor(ticket) {
+  /** True when the VM belongs to this ticket's run. */
+  owns(ticket) {
     const lock = this.owner();
-    if (lock) return !(lock.ticket === ticket && lock.project === this.project);
-    return this.files.usedByOthers(this.deps);
+    return !!lock && lock.ticket === ticket && lock.project === this.project;
   }
-  /** The go-between as the run's VM server (same name, so the AI sees the same tools). */
-  brokerEntry(input) {
-    return {
-      command: process.execPath,
-      args: [process.argv[1] ?? "kandown", "ki", "vermittler", "--ticket", input.ticket, "--session", input.sessionId, "--path", input.kandownDir],
-      env: { KANDOWN_NO_UPDATE: "1" }
-    };
+  /** The run has ended: frees the VM if the run had it. */
+  release(ticket) {
+    if (!this.owns(ticket)) return;
+    this.files.free();
+    this.idleSince = this.deps.now().getTime();
+    this.deps.log(`VM ${this.vm.name} wieder frei (Lauf von ${ticket} beendet)`);
   }
-  /** Lines for the prompt: where the run's folders are in the VM and what to do when the VM is busy. */
-  promptLines(folders, ticket) {
-    const working = folders.filter((f) => !f.readOnly);
-    const shown = (working.length ? working : folders).map((f) => vmFolder(f.path));
-    return [
-      `VM (Werkzeuge des Servers \u201E${this.vm.server}\u201C): ${shown.length ? `deine Ordner in der VM: ${shown.join("; ")}. ` : ""}Beim ersten Aufruf geh\xF6rt die VM dir bis zum Ende dieses Laufs; ist sie aus, wird sie gestartet (das dauert etwa eine Minute). Antwortet ein VM-Werkzeug \u201EVM belegt\u201C, \u201EVM in Benutzung\u201C oder \u201EVM antwortet nicht\u201C, beende den Lauf sofort, ohne das Ticket zu verschieben; das Skript setzt ihn sp\xE4ter fort.`,
-      // 📖 t123: the script deletes by ticket number, so everything the AI creates there has to carry it.
-      `Alles, was du in der VM anlegst (Testergebnisse, Bauordner, Kopien, Videos, Skripte), kommt nach ~/arbeit/${ticket}/; Auftr\xE4ge der Wache hei\xDFen \u201E${ticket}-\u2026\u201C. Ist das Ticket in \u201EDone\u201C und zusammengef\xFChrt, l\xF6scht das Skript in der VM alles mit dieser Ticketnummer. Fotos und Videos, die bleiben sollen, h\xE4ngst du vorher mit add_attachment ans Ticket.`
-    ];
+  /** Did the script stop this ticket's run because the VM did not answer? Asked once per run. */
+  hasCrashed(ticket) {
+    return this.crashed.delete(ticket);
   }
-  /** At the end of a run: what the VM block noted for it; frees the VM if the run had it. */
-  endOfRun(ticket) {
-    const reportPath = this.files.reportPath(this.project, ticket);
-    const report = readJson(reportPath);
-    rmSync6(reportPath, { force: true });
-    let end = report && (report.kind === "busy" || report.kind === "crashed" || report.kind === "inUse") ? report : null;
-    if (this.crashed.delete(ticket)) end = { kind: "crashed" };
-    const lock = this.owner();
-    if (lock && lock.ticket === ticket && lock.project === this.project) {
-      this.files.free();
-      this.idleSince = this.deps.now().getTime();
-      this.deps.log(`VM ${this.vm.name} wieder frei (Lauf von ${ticket} beendet)`);
-    }
-    if (end?.kind === "crashed" && this.files.startedByScript()) {
-      this.deps.stopVm(this.vm.name);
-      this.files.forgetStartedByScript();
-      this.idleSince = null;
-    }
-    return end;
+  /** 📖 Q.24 D: stopped now, started fresh by the resumed session's first VM call. Q.39: only a VM the script started. */
+  stopCrashed() {
+    if (!this.files.startedByScript()) return;
+    this.deps.stopVm(this.vm.name);
+    this.files.forgetStartedByScript();
+    this.idleSince = null;
   }
   /**
    * Once per pass of the control block: frees a VM whose session of this
@@ -15142,7 +15150,7 @@ var VmResource = class {
     }
   }
   /**
-   * t158: the script takes the VM for itself, as a run would. 'busy': a ticket or somebody else has it.
+   * t158: the script takes this VM for itself, as a run would. 'busy': a ticket or somebody else has it.
    * `who` stands in for the ticket in the lock, so a run that wants the VM meanwhile reads "VM belegt durch …".
    */
   async borrow(who, worktreeRoot) {
@@ -15166,6 +15174,7 @@ var VmResource = class {
     }
     const connected = client;
     return {
+      name: this.vm.name,
       bash: (command, description) => vmBash(connected, command, description),
       release: () => {
         connected.close();
@@ -15183,6 +15192,88 @@ var VmResource = class {
     return true;
   }
 };
+var VmPool = class {
+  constructor(vms, stateDir, projectRoot, deps) {
+    this.stateDir = stateDir;
+    this.projectRoot = projectRoot;
+    this.deps = deps;
+    this.vms = vms.map((vm) => new VmResource(vm, stateDir, projectRoot, deps));
+    this.project = claudeProjectKey(projectRoot);
+  }
+  stateDir;
+  projectRoot;
+  deps;
+  vms;
+  project;
+  /** The name under which every run sees its VM, whichever it gets. */
+  get server() {
+    return this.vms[0].vm.server;
+  }
+  get checkSeconds() {
+    return Math.min(...this.vms.map((v) => v.vm.checkSeconds));
+  }
+  /** The VM this ticket's run has right now. */
+  nameFor(ticket) {
+    return this.vms.find((v) => v.owns(ticket))?.vm.name ?? null;
+  }
+  /**
+   * Q.25 D, t171 Q.1 A: a ticket paused with "VM belegt" or "VM in Benutzung" waits while
+   * every VM belongs to another ticket, was started by hand or may not be started now.
+   */
+  busyFor(ticket) {
+    if (this.nameFor(ticket)) return false;
+    return !inOrder(this.vms.map((v) => v.files), this.deps).some((files) => !files.lock());
+  }
+  /** The go-between as the run's VM server (same name, so the AI sees the same tools). */
+  brokerEntry(input) {
+    return {
+      command: process.execPath,
+      // 📖 The names go along: with a VM added to ki.json meanwhile, the go-between would take one this script never frees.
+      args: [process.argv[1] ?? "kandown", "ki", "vermittler", "--vms", this.vms.map((v) => v.vm.name).join(","), "--ticket", input.ticket, "--session", input.sessionId, "--path", input.kandownDir],
+      env: { KANDOWN_NO_UPDATE: "1" }
+    };
+  }
+  /** Lines for the prompt: where the run's folders are in the VM and what to do when the VM is busy. */
+  promptLines(folders, ticket) {
+    const working = folders.filter((f) => !f.readOnly);
+    const shown = (working.length ? working : folders).map((f) => vmFolder(f.path));
+    return [
+      `VM (Werkzeuge des Servers \u201E${this.server}\u201C): ${shown.length ? `deine Ordner in der VM: ${shown.join("; ")}. ` : ""}Beim ersten Aufruf geh\xF6rt die VM dir bis zum Ende dieses Laufs; ist sie aus, wird sie gestartet (das dauert etwa eine Minute). Antwortet ein VM-Werkzeug \u201EVM belegt\u201C, \u201EVM in Benutzung\u201C oder \u201EVM antwortet nicht\u201C, beende den Lauf sofort, ohne das Ticket zu verschieben; das Skript setzt ihn sp\xE4ter fort.`,
+      ...this.vms.length > 1 ? [
+        `Es gibt ${this.vms.length} VMs, das Skript gibt dir eine freie; die Werkzeuge hei\xDFen immer gleich. Nach einer Pause kann es die andere sein: Pr\xFCf dann zuerst, ob deine Dateien unter ~/arbeit/${ticket}/ da und aktuell sind, und leg sie sonst neu an.`
+      ] : [],
+      // 📖 t123: the script deletes by ticket number, so everything the AI creates there has to carry it.
+      `Alles, was du in der VM anlegst (Testergebnisse, Bauordner, Kopien, Videos, Skripte), kommt nach ~/arbeit/${ticket}/; Auftr\xE4ge der Wache hei\xDFen \u201E${ticket}-\u2026\u201C. Ist das Ticket in \u201EDone\u201C und zusammengef\xFChrt, l\xF6scht das Skript in der VM alles mit dieser Ticketnummer. Fotos und Videos, die bleiben sollen, h\xE4ngst du vorher mit add_attachment ans Ticket.`
+    ];
+  }
+  /** At the end of a run: what the VM block noted for it; frees the VM if the run had one. */
+  endOfRun(ticket) {
+    const reportPath = this.vms[0].files.reportPath(this.project, ticket);
+    const report = readJson(reportPath);
+    rmSync6(reportPath, { force: true });
+    let end = report && (report.kind === "busy" || report.kind === "crashed" || report.kind === "inUse") ? report : null;
+    const had = this.vms.find((v) => v.owns(ticket)) ?? (this.vms.length === 1 ? this.vms[0] : void 0);
+    if (this.vms.filter((v) => v.hasCrashed(ticket)).length) end = { kind: "crashed" };
+    had?.release(ticket);
+    if (end?.kind === "crashed") had?.stopCrashed();
+    return end;
+  }
+  async tick(...args) {
+    for (const vm of this.vms) await vm.tick(...args);
+  }
+  /** Without a name: all of them (the script ends). */
+  async tidyAndClose(isFinished, isPaused, name) {
+    for (const vm of this.vms) if (!name || vm.vm.name === name) await vm.tidyAndClose(isFinished, isPaused);
+  }
+  /** t158: a free VM for the script itself; 'busy' when there is none. */
+  async borrow(who, worktreeRoot) {
+    for (const files of inOrder(this.vms.map((v) => v.files), this.deps)) {
+      const borrowed = await this.vms.find((v) => v.files === files).borrow(who, worktreeRoot);
+      if (borrowed !== "busy") return borrowed;
+    }
+    return "busy";
+  }
+};
 var BOOTSTRAP_TOOL = {
   name: "vm_belegen",
   description: "Belegt die VM f\xFCr dieses Ticket (startet sie, falls sie aus ist). Danach stehen die Werkzeuge der VM bereit.",
@@ -15192,20 +15283,23 @@ function textResult(text, isError = true) {
   return { content: [{ type: "text", text }], isError };
 }
 var VmBroker = class {
-  constructor(vm, stateDir, input, deps, send) {
-    this.vm = vm;
+  constructor(vms, stateDir, input, deps, send) {
     this.stateDir = stateDir;
     this.input = input;
     this.deps = deps;
     this.send = send;
-    this.files = new VmFiles(stateDir, vm);
+    this.all = [vms].flat().map((vm) => new VmFiles(stateDir, vm));
+    this.files = this.all[0];
   }
-  vm;
   stateDir;
   input;
   deps;
   send;
+  all;
+  /** The VM this session has; before the first call the first one. */
   files;
+  /** t215: for the AI, when it got another VM than last time; goes out with the next answer. */
+  hint = "";
   client = null;
   /** One connection attempt at a time (Claude Code may call two VM tools at once). */
   connecting = null;
@@ -15215,15 +15309,18 @@ var VmBroker = class {
     return claudeProjectKey(this.input.projectRoot);
   }
   cachedTools() {
-    const tools = readJson(this.files.toolsPath);
-    return Array.isArray(tools) && tools.length ? tools : null;
+    for (const files of this.all) {
+      const tools = readJson(files.toolsPath);
+      if (Array.isArray(tools) && tools.length) return tools;
+    }
+    return null;
   }
   report(end) {
     mkdirSync18(this.stateDir, { recursive: true });
     writeJson(this.files.reportPath(this.project, this.input.ticket), end);
   }
-  /** Takes the VM for this session. Returns the ticket that has it when that is another one. */
-  take() {
+  /** Takes this VM for this session. Returns the ticket that has it when that is another one. */
+  take(files) {
     const mine = {
       ticket: this.input.ticket,
       sessionId: this.input.sessionId,
@@ -15233,17 +15330,45 @@ var VmBroker = class {
       ready: false
     };
     for (let attempt = 0; attempt < 2; attempt++) {
-      if (this.files.tryCreate(mine)) return null;
-      const lock = this.files.lock();
+      if (files.tryCreate(mine)) return null;
+      const lock = files.lock();
       if (!lock) continue;
       if (lock.ticket === this.input.ticket && lock.project === this.project) {
-        if (lock.pid !== this.input.pid) this.files.update({ ...lock, pid: this.input.pid, sessionId: this.input.sessionId });
+        if (lock.pid !== this.input.pid) files.update({ ...lock, pid: this.input.pid, sessionId: this.input.sessionId });
         return null;
       }
       if (this.deps.isProcessAlive(lock.pid)) return lock.ticket;
-      this.files.free();
+      files.free();
     }
-    return this.files.lock()?.ticket ?? "?";
+    return files.lock()?.ticket ?? "?";
+  }
+  /** Takes the VM this session has already, otherwise the best free one (t215). Null: it has one now. */
+  choose() {
+    const { ticket } = this.input;
+    const own = this.all.find((files) => {
+      const lock = files.lock();
+      return lock?.ticket === ticket && lock.project === this.project;
+    });
+    const last = this.files.lastVm(this.project, ticket);
+    const holders = [];
+    for (const files of own ? [own] : inOrder(this.all, this.deps, last)) {
+      const holder = this.take(files);
+      if (holder) {
+        holders.push(holder);
+        continue;
+      }
+      if (files !== this.files) {
+        this.client?.close();
+        this.client = null;
+        this.files = files;
+      }
+      if (last && last !== files.vm.name) {
+        this.hint = `Hinweis des Skripts: Du hast jetzt die VM \u201E${files.vm.name}\u201C, beim letzten Mal war es \u201E${last}\u201C. Was dort unter ~/arbeit/${ticket}/ lag, fehlt hier oder ist veraltet; leg es neu an.`;
+      }
+      files.noteLastVm(this.project, ticket);
+      return null;
+    }
+    return holders.length ? { kind: "busy", holder: holders.join(", ") } : { kind: "inUse" };
   }
   ensureClient() {
     if (this.client?.alive()) return Promise.resolve(true);
@@ -15288,7 +15413,7 @@ var VmBroker = class {
         return reply({
           protocolVersion: this.clientProtocol,
           capabilities: { tools: { listChanged: true } },
-          serverInfo: { name: `kandown-vm-vermittler (${this.vm.server})`, version: "1" }
+          serverInfo: { name: `kandown-vm-vermittler (${this.all[0].vm.server})`, version: "1" }
         });
       }
       case "ping":
@@ -15309,29 +15434,34 @@ var VmBroker = class {
     }
   }
   async call(params) {
-    if (this.files.usedByOthers(this.deps)) {
-      this.report({ kind: "inUse" });
+    const refused = this.choose();
+    if (refused) this.report(refused);
+    if (refused?.kind === "inUse") {
       return textResult("VM in Benutzung (von Hand oder einem anderen Skript gestartet). Beende diesen Lauf jetzt, ohne das Ticket zu verschieben; das Skript setzt ihn fort, sobald die VM wieder frei ist.");
     }
-    const holder = this.take();
-    if (holder) {
-      this.report({ kind: "busy", holder });
-      return textResult(`VM belegt durch ${holder}. Beende diesen Lauf jetzt, ohne das Ticket zu verschieben; das Skript setzt ihn fort, sobald die VM frei ist.`);
+    if (refused?.kind === "busy") {
+      return textResult(`VM belegt durch ${refused.holder}. Beende diesen Lauf jetzt, ohne das Ticket zu verschieben; das Skript setzt ihn fort, sobald die VM frei ist.`);
     }
     if (!await this.ensureClient()) {
       this.report({ kind: "crashed" });
       return textResult("VM antwortet nicht. Beende diesen Lauf jetzt, ohne das Ticket zu verschieben; das Skript startet die VM neu und setzt den Lauf fort.");
     }
     if (params.name === BOOTSTRAP_TOOL.name) {
-      return textResult(`Die VM geh\xF6rt jetzt ${this.input.ticket}. Ihre Werkzeuge: ${this.offered.join(", ")}.`, false);
+      return this.withHint(textResult(`Die VM geh\xF6rt jetzt ${this.input.ticket}. Ihre Werkzeuge: ${this.offered.join(", ")}.`, false));
     }
     try {
-      return await this.client.request("tools/call", params, 24 * 36e5);
+      return this.withHint(await this.client.request("tools/call", params, 24 * 36e5));
     } catch (e) {
       if (this.client?.alive()) return textResult(`Fehler der VM: ${e.message}`);
       this.report({ kind: "crashed" });
       return textResult("VM antwortet nicht. Beende diesen Lauf jetzt, ohne das Ticket zu verschieben; das Skript startet die VM neu und setzt den Lauf fort.");
     }
+  }
+  withHint(result) {
+    const { hint } = this;
+    if (!hint) return result;
+    this.hint = "";
+    return { ...result, content: [{ type: "text", text: hint }, ...Array.isArray(result.content) ? result.content : []] };
   }
   close() {
     this.client?.close();
@@ -15475,12 +15605,12 @@ var FullTests = class {
         return false;
       }
       this.saidBusy = false;
-      this.deps.log(`Volle Tests von ${main2} (${commit.slice(0, 7)}) laufen in der VM`);
+      this.deps.log(`Volle Tests von ${main2} (${commit.slice(0, 7)}) laufen in der VM ${vm.name}`);
       try {
         results = await this.runAll(vm, commit);
       } finally {
         vm.release();
-        await this.onVmFree();
+        await this.onVmFree(vm.name);
       }
       this.tries = 0;
     } catch (e) {
@@ -18575,8 +18705,8 @@ var KiRunner = class {
     this.folders = new Folders(this.projectRoot, settings, deps);
     this.registry = new RunRegistry(settings.stateDir, claudeProjectKey(this.projectRoot));
     this.progress = new ProgressFile(settings.stateDir, claudeProjectKey(this.projectRoot));
-    this.vm = settings.vm && vmDeps ? new VmResource(settings.vm, settings.stateDir, this.projectRoot, vmDeps) : null;
-    this.fullTests = settings.fullTests && this.vm ? new FullTests(this.projectRoot, settings, settings.fullTests, deps, new Github(deps, settings.backup?.tokenFile), this.vm, this.board.failureTickets(), () => this.closeVm()) : null;
+    this.vm = settings.vm && vmDeps ? new VmPool([settings.vm, ...settings.moreVms ?? []], settings.stateDir, this.projectRoot, vmDeps) : null;
+    this.fullTests = settings.fullTests && this.vm ? new FullTests(this.projectRoot, settings, settings.fullTests, deps, new Github(deps, settings.backup?.tokenFile), this.vm, this.board.failureTickets(), (name) => this.closeVm(name)) : null;
     this.sources = settings.sources ?? { claude: 1 };
     this.maxParallel = settings.maxParallelSessions ?? Object.values(this.sources).reduce((sum, n2) => sum + n2, 0);
   }
@@ -18591,6 +18721,7 @@ var KiRunner = class {
   folders;
   registry;
   progress;
+  /** The VMs of ki.json, one or two (t215). */
   vm;
   /** t158: null = off (no "volltests" in ki.json or no VM). */
   fullTests;
@@ -18753,11 +18884,11 @@ var KiRunner = class {
     await this.cleanFolders(this.board.readTasks());
     await this.vm.tidyAndClose(this.finishedCheck(), this.pausedCheck());
   }
-  /** t123 Q.3: tidies the VM up and shuts it down, unless a ticket waits for it. */
-  async closeVm() {
+  /** t123 Q.3: tidies the VM of this name up and shuts it down, unless a ticket waits for one. */
+  async closeVm(name) {
     if (!this.vm || this.waitingForVm.size > 0) return;
     await this.cleanFolders(this.board.readTasks());
-    await this.vm.tidyAndClose(this.finishedCheck(), this.pausedCheck());
+    await this.vm.tidyAndClose(this.finishedCheck(), this.pausedCheck(), name);
   }
   /** Prepares and starts the run of a ticket; the promise resolves with its state at the end. */
   async launch(task, column, stopAt, usedBefore, source, slot) {
@@ -18805,7 +18936,8 @@ var KiRunner = class {
       stateDir: this.settings.stateDir,
       serverName: this.settings.mcpServer,
       fileKey: `${claudeProjectKey(this.projectRoot)}-${task.id}`,
-      replace: this.vm ? { [this.vm.vm.server]: { ...this.vm.brokerEntry({ ticket: task.id, sessionId, kandownDir: this.kandownDir }) } } : void 0
+      replace: this.vm ? { [this.vm.server]: { ...this.vm.brokerEntry({ ticket: task.id, sessionId, kandownDir: this.kandownDir }) } } : void 0,
+      remove: this.vm?.vms.map((v) => v.vm.server)
     });
     const cwdLabel = folders[0]?.path ?? this.settings.worktreeRoot;
     this.deps.log(`${task.id}: ${resume ? "setze Session fort" : "starte neue Session"} ${sessionId.slice(0, 8)}\u2026 in ${cwdLabel} (Modus ${this.mode}, ${model}, ${effort}, bisher ${usedBefore.toFixed(2)} \u20AC von ${(stopAt / 2).toFixed(2)} \u20AC)`);
@@ -18859,11 +18991,11 @@ var KiRunner = class {
     };
     this.active.set(task.id, entry);
     entry.done = (async () => {
-      let hadVm = false;
+      let hadVm = null;
       let ended = null;
       try {
         const end = await started.end;
-        hadVm = this.vm?.owner()?.ticket === task.id;
+        hadVm = this.vm?.nameFor(task.id) ?? null;
         const vmEnd = this.vm?.endOfRun(task.id) ?? null;
         const after = this.board.readTask(task.id);
         const statusAfter = after?.status ?? task.status;
@@ -18895,7 +19027,7 @@ var KiRunner = class {
       } finally {
         this.active.delete(task.id);
         this.emitStatus();
-        if (hadVm && ended && STATES[ended.kind].colour === "green") await this.closeVm();
+        if (hadVm && ended && STATES[ended.kind].colour === "green") await this.closeVm(hadVm);
       }
     })();
     const settled = entry.done.catch(() => void 0).then(() => this.unfinished.delete(settled));
@@ -19007,7 +19139,7 @@ var KiRunner = class {
       } else {
         this.emitStatus();
       }
-      if (this.vm) wait = Math.min(wait, this.vm.vm.checkSeconds * 1e3);
+      if (this.vm) wait = Math.min(wait, this.vm.checkSeconds * 1e3);
       await Promise.race([...[...this.active.values()].map((a) => a.done.catch((e) => this.deps.log(`${a.info.ticket}: Fehler am Ende des Laufs: ${e.message}`))), this.deps.sleep(wait)]);
     }
     await this.fullTests?.stop();
@@ -19211,6 +19343,15 @@ function tartRunArgs(name, dirs) {
 }
 function realVmDeps(log2) {
   const tart = resolveBinPath("tart") ?? "/opt/homebrew/bin/tart";
+  const runningVms = () => {
+    const r = spawnSync6(tart, ["list", "--format", "json"], { encoding: "utf8", timeout: 2e4 });
+    try {
+      const list = JSON.parse(r.stdout ?? "[]");
+      return list.filter((vm) => String(vm.State).toLowerCase() === "running").map((vm) => String(vm.Name));
+    } catch {
+      return [];
+    }
+  };
   return {
     now: () => /* @__PURE__ */ new Date(),
     log: log2,
@@ -19222,15 +19363,8 @@ function realVmDeps(log2) {
     stopVm(name) {
       spawnSync6(tart, ["stop", name], { encoding: "utf8", timeout: 9e4 });
     },
-    isVmRunning(name) {
-      const r = spawnSync6(tart, ["list", "--format", "json"], { encoding: "utf8", timeout: 2e4 });
-      try {
-        const list = JSON.parse(r.stdout ?? "[]");
-        return list.some((vm) => vm.Name === name && String(vm.State).toLowerCase() === "running");
-      } catch {
-        return false;
-      }
-    },
+    isVmRunning: (name) => runningVms().includes(name),
+    runningCount: () => runningVms().length,
     connect: spawnMcpClient,
     isProcessAlive(pid) {
       if (pid <= 0) return false;
@@ -19250,7 +19384,10 @@ async function cmdBroker(rawArgs) {
   const settings = loadKiSettings(kandownDir);
   const ticket = typeof args.flags.ticket === "string" ? args.flags.ticket : "";
   const sessionId = typeof args.flags.session === "string" ? args.flags.session : "";
-  if (!settings.vm || !ticket) {
+  const projectRoot = resolve16(kandownDir, "..");
+  const names = typeof args.flags.vms === "string" ? args.flags.vms.split(",") : null;
+  const vms = usableVms(settings, projectRoot).filter((vm) => names ? names.includes(vm.name) : vm === settings.vm);
+  if (!vms.length || !ticket) {
     process.stderr.write("kandown ki vermittler: keine VM in .kandown/ki.json oder kein Ticket\n");
     process.exit(1);
   }
@@ -19261,10 +19398,10 @@ async function cmdBroker(rawArgs) {
   const send = (message) => {
     process.stdout.write(JSON.stringify(message) + "\n");
   };
-  const broker = new VmBroker(settings.vm, settings.stateDir, {
+  const broker = new VmBroker(vms, settings.stateDir, {
     ticket,
     sessionId,
-    projectRoot: resolve16(kandownDir, ".."),
+    projectRoot,
     worktreeRoot: settings.worktreeRoot,
     pid: process.pid
   }, realVmDeps(log2), send);
@@ -19335,20 +19472,23 @@ async function cmdKi(rawArgs) {
   for (const name of settings.unknownSources ?? []) {
     err(`Quelle \u201E${name}\u201C aus ki.json kann das Skript noch nicht starten; sie wird \xFCbergangen.`);
   }
-  if (settings.vm && !readServerEntry(resolve16(kandownDir, ".."), settings.vm.server)) {
-    err(`VM: Server \u201E${settings.vm.server}\u201C steht nicht in der .mcp.json des Projekts; die L\xE4ufe bekommen keine VM.`);
+  const vms = usableVms(settings, resolve16(kandownDir, ".."));
+  for (const vm of [...settings.vm ? [settings.vm] : [], ...settings.moreVms ?? []]) {
+    if (!vms.includes(vm)) err(`VM: Server \u201E${vm.server}\u201C steht nicht in der .mcp.json des Projekts; ${vms.length ? `die VM ${vm.name} wird nicht genutzt` : "die L\xE4ufe bekommen keine VM"}.`);
   }
+  if (vms.length) info(`VMs: ${vms.map((vm) => vm.name).join(", ")} (ki.json "vm")`);
+  settings.vm = vms[0];
+  settings.moreVms = vms.slice(1);
   info(`\u20AC-Grenze je Ticket: ${settings.eurLimit.toFixed(2)} \u20AC (ki.json "euroGrenze"), Modell ${settings.model}, Aufwand ${settings.effort}; ein Ticket kann eigene Werte haben.`);
   if (loadConfig(kandownDir).agent?.eurPerUsd === void 0) {
     info("\u201EEuro per US dollar\u201C fehlt in den Settings: 1 $ z\xE4hlt als 1 \u20AC.");
   }
   const terminal = new StatusLine(process.stderr);
   const kiDeps = realKiDeps(claudeBin, terminal);
-  const vmOk = settings.vm && readServerEntry(resolve16(kandownDir, ".."), settings.vm.server);
   const backup = settings.backup ? new DailyBackup(resolve16(kandownDir, ".."), settings, settings.backup, realBackupDeps(kiDeps.now, kiDeps.log, rewriteTicketText)) : void 0;
   info(settings.backup ? `T\xE4gliche Sicherung der Tickets: ${String(settings.backup.hour).padStart(2, "0")}:${String(settings.backup.minute).padStart(2, "0")} Uhr oder beim n\xE4chsten Start danach.` : "T\xE4gliche Sicherung der Tickets: aus (\u201Esicherung\u201C mit name, email und tokenDatei fehlt in ki.json).");
   info(settings.fullTests ? `Volle Tests von ${settings.fullTests.repo.key}: ${String(settings.fullTests.hour).padStart(2, "0")}:${String(settings.fullTests.minute).padStart(2, "0")} Uhr oder beim n\xE4chsten Start danach, nur bei ge\xE4ndertem Code; release-candidate samstags 09:00 Uhr.` : "Volle Tests: aus (\u201Evolltests\u201C mit befehl oder die VM fehlt in ki.json).");
-  const runner = new KiRunner(kandownDir, mode, settings, kiDeps, vmOk ? realVmDeps(kiDeps.log) : void 0, backup, new Upgrade(realUpgradeDeps(kiDeps.log)));
+  const runner = new KiRunner(kandownDir, mode, settings, kiDeps, vms.length ? realVmDeps(kiDeps.log) : void 0, backup, new Upgrade(realUpgradeDeps(kiDeps.log)));
   const showStatus = () => {
     if (!process.stderr.isTTY) return;
     try {
