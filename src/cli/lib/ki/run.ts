@@ -8,6 +8,8 @@
  *    stays and can be resumed),
  *  - reports the usage-limit pause Claude Code waits through itself
  *    (`api_retry` with CLAUDE_CODE_RETRY_WATCHDOG) and the end of that pause,
+ *  - reports that Claude Code cannot reach the API server, and the first
+ *    answer after that (t218),
  *  - notices when Claude Code chose its own session id.
  * At the end it says how the run ended (exit code, error, usage limit with
  * time). It writes nothing into tickets; the PID of a live run is kept in a
@@ -397,11 +399,21 @@ export interface RunRequest {
   effort: string;
 }
 
+/**
+ * 📖 t218: tries without any reply before the run counts as offline. The third comes about 2 seconds
+ * after the first, so a short hiccup does not write into the ticket.
+ */
+const OFFLINE_ATTEMPTS = 3;
+
 export interface RunEvents {
   /** Claude Code waits for the usage limit; reported again every 30 seconds. Whether it really goes on is checked in control.ts (t168). */
   onUsagePause?(sessionId: string, until: Date): Promise<void> | void;
   /** The first answer after such a pause. */
   onUsageResume?(sessionId: string): Promise<void> | void;
+  /** t218: Claude Code cannot reach the API server and keeps trying; reported once per interruption. */
+  onOffline?(sessionId: string): Promise<void> | void;
+  /** t218: the first answer after that. */
+  onOnline?(sessionId: string): Promise<void> | void;
   /** t168: a real answer of the model, so no usage limit holds the run. */
   onAnswer?(): void;
   /** t128: a message of the AI or one step, already without secrets. */
@@ -439,6 +451,7 @@ export function startRun(request: RunRequest, events: RunEvents, deps: Pick<KiDe
   let resultText = '';
   let resultError = false;
   let pauseNoted = false;
+  let offline = false;
   let currentSession = request.sessionId;
   const pending: Promise<void>[] = [];
   // 📖 t121: € of this run, counted once per answer (the last report of an answer wins).
@@ -468,12 +481,22 @@ export function startRun(request: RunRequest, events: RunEvents, deps: Pick<KiDe
       const limit = event.usage_limit as Record<string, unknown> | undefined;
       if (limit && typeof limit.resets_at === 'number') {
         pauseNoted = true;
+        offline = false;
         const until = new Date(limit.resets_at * 1000);
         if (events.onUsagePause) pending.push(Promise.resolve(events.onUsagePause(currentSession, until)));
+      } else if (event.error_status === null && typeof event.attempt === 'number' && event.attempt >= OFFLINE_ATTEMPTS && !offline) {
+        // 📖 t218: no HTTP status = no server replied (no internet, DNS). A busy server (529, 500) has one and is not offline.
+        offline = true;
+        if (events.onOffline) pending.push(Promise.resolve(events.onOffline(currentSession)));
       }
     } else if (event.type === 'assistant') {
       // 📖 t168: Claude Code also prints its own error texts as an answer of the model "<synthetic>"; that is no sign of life.
       if ((event.message as Record<string, unknown> | undefined)?.model !== '<synthetic>') events.onAnswer?.();
+      if (offline && (event.message as Record<string, unknown> | undefined)?.model !== '<synthetic>') {
+        offline = false;
+        // 📖 After a usage limit that was cut off too, onUsageResume below writes the same note.
+        if (events.onOnline && !pauseNoted) pending.push(Promise.resolve(events.onOnline(currentSession)));
+      }
       if (pauseNoted) {
         pauseNoted = false;
         if (events.onUsageResume) pending.push(Promise.resolve(events.onUsageResume(currentSession)));

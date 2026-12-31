@@ -16,7 +16,7 @@
  *  → sumSessions — totals for the sum row
  *  → formatTokenCount, formatModelName — display helpers
  *
- * @exports SESSION_RUNNING_NOTE, SESSION_PAUSED_PREFIX, SessionRecord, SessionTotals,
+ * @exports SESSION_RUNNING_NOTE, SESSION_PAUSED_PREFIX, SESSION_OFFLINE_NOTE, SessionRecord, SessionTotals,
  *   parseSessions, serializeSessions, isSameRun, upsertSession, sumSessions, formatTokenCount,
  *   formatModelName
  */
@@ -24,6 +24,8 @@
 /** t129: notes the script writes and the board reads (glow of a card); states.ts uses the same ones. */
 export const SESSION_RUNNING_NOTE = 'läuft';
 export const SESSION_PAUSED_PREFIX = 'pausiert';
+/** t218: the run is on, but Claude Code cannot reach the API server. */
+export const SESSION_OFFLINE_NOTE = `${SESSION_PAUSED_PREFIX}: keine Verbindung`;
 
 export interface SessionRecord {
   /** Claude Code session id. */

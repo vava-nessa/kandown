@@ -20,11 +20,12 @@
  */
 
 import { LIMIT_NOTE } from '../../../lib/ki-limit.js';
-import { SESSION_PAUSED_PREFIX, SESSION_RUNNING_NOTE } from '../../../lib/sessions.js';
+import { SESSION_OFFLINE_NOTE, SESSION_PAUSED_PREFIX, SESSION_RUNNING_NOTE } from '../../../lib/sessions.js';
 import { hhmm } from './types.js';
 
 export const NOTES = {
   running: SESSION_RUNNING_NOTE,
+  offline: SESSION_OFFLINE_NOTE,
   aborted: 'abgebrochen',
   questions: 'beendet: Rückfragen → Todo',
   review: 'beendet: fertig → Review',

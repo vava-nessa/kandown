@@ -33,6 +33,7 @@ describe('sessionGlow', () => {
     expect(sessionGlow(row('a', 'läuft'))).toBe('running');
     expect(sessionGlow(row('a', 'pausiert: Nutzungslimit bis 15:00'))).toBe('paused');
     expect(sessionGlow(row('a', 'pausiert: VM belegt (t125)'))).toBe('paused');
+    expect(sessionGlow(row('a', 'pausiert: keine Verbindung'))).toBe('frozen');
     expect(sessionGlow(row('a', 'beendet: fertig → Review'))).toBeNull();
     expect(sessionGlow(`${row('a', 'läuft')}\n${row('b', 'beendet: fertig → Review')}`)).toBeNull();
     expect(sessionGlow(undefined)).toBeNull();
@@ -87,6 +88,13 @@ describe('card and list row', () => {
     await show(row('a', 'pausiert: VM abgestürzt'));
     expect(glows()).toEqual(['paused', 'paused']);
     expect(host.querySelectorAll('.kd-glow-fly, .kd-glow-pulse')).toHaveLength(0);
+  });
+
+  it('no connection (t218): ice blue, the same fireflies without a pulse', async () => {
+    await show(row('a', 'pausiert: keine Verbindung'));
+    expect(glows()).toEqual(['frozen', 'frozen']);
+    expect(host.querySelectorAll('.kd-glow-frozen .kd-glow-fly')).toHaveLength(32);
+    expect(host.querySelectorAll('.kd-glow-pulse')).toHaveLength(0);
   });
 
   it('no session, or a crashed one: no glow', async () => {
