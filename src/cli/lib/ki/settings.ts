@@ -40,7 +40,9 @@
  * "befehl" (the test script in the repo) is required, and "vm"; without them no
  * full tests. "repo" is the key of a repo, without it the one with elements "*".
  * "vm" (t107 Q.23 to Q.26, Q.32): the VM the AI gets on demand through the
- * script's go-between; without it the runs get no VM tools.
+ * script's go-between; without it the runs get no VM tools. Two VMs (t215): a
+ * list, e.g. "vm": [{ "name": "app", "server": "app-vm" }, { "name": "app-2", "server": "app-2-vm" }].
+ * Each needs its own entry in .mcp.json; the runs only ever see the first name.
  *
  * @exports KiRepo, KiVm, KiBackup, KiFullTests, KiSettings, SUPPORTED_SOURCES, DEFAULT_BACKLOG_SINCE, BACKUP_PATHS, expandHome, loadKiSettings, reposForElements
  */
@@ -130,6 +132,8 @@ export interface KiSettings {
   /** t143 Q.1: first creation day (YYYY-MM-DD) for the Backlog check; unset = DEFAULT_BACKLOG_SINCE. */
   backlogSince?: string;
   vm?: KiVm;
+  /** t215: the VMs after the first one, when "vm" is a list. */
+  moreVms?: KiVm[];
   /** t152: unset = no daily commit. */
   backup?: KiBackup;
   /** t158: unset = no full tests and no release candidate. */
@@ -154,6 +158,21 @@ function parseTime(value: unknown, fallback: [number, number]): [number, number]
 
 function asString(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+/** One entry of "vm"; without a name there is none. */
+function parseVm(raw: unknown): KiVm[] {
+  if (!raw || typeof raw !== 'object') return [];
+  const { name: rawName, server, dirs, idleMinutes, checkSeconds } = raw as Record<string, unknown>;
+  const name = asString(rawName);
+  if (!name) return [];
+  return [{
+    name,
+    server: asString(server) ?? `${name}-vm`,
+    dirs: Array.isArray(dirs) ? dirs.filter((d): d is string => typeof d === 'string') : ['apps:/Applications:ro'],
+    idleMinutes: typeof idleMinutes === 'number' && idleMinutes > 0 ? idleMinutes : 10,
+    checkSeconds: typeof checkSeconds === 'number' && checkSeconds > 0 ? checkSeconds : 60,
+  }];
 }
 
 export function loadKiSettings(kandownDir: string, home = homedir()): KiSettings {
@@ -197,15 +216,8 @@ export function loadKiSettings(kandownDir: string, home = homedir()): KiSettings
   }
   const since = asString(raw.backlogAb);
   const backlogSince = since && /^\d{4}-\d{2}-\d{2}$/.test(since) ? since : DEFAULT_BACKLOG_SINCE;
-  const rawVm = raw.vm && typeof raw.vm === 'object' ? raw.vm as Record<string, unknown> : null;
-  const vmName = rawVm ? asString(rawVm.name) : undefined;
-  const vm: KiVm | undefined = rawVm && vmName ? {
-    name: vmName,
-    server: asString(rawVm.server) ?? `${vmName}-vm`,
-    dirs: Array.isArray(rawVm.dirs) ? rawVm.dirs.filter((d): d is string => typeof d === 'string') : ['apps:/Applications:ro'],
-    idleMinutes: typeof rawVm.idleMinutes === 'number' && rawVm.idleMinutes > 0 ? rawVm.idleMinutes : 10,
-    checkSeconds: typeof rawVm.checkSeconds === 'number' && rawVm.checkSeconds > 0 ? rawVm.checkSeconds : 60,
-  } : undefined;
+  const vms = (Array.isArray(raw.vm) ? raw.vm as unknown[] : [raw.vm]).flatMap(parseVm);
+  const [vm, ...moreVms] = vms.filter((v, i) => vms.findIndex(other => other.name === v.name) === i);
   const rawBackup = raw.sicherung && typeof raw.sicherung === 'object' ? raw.sicherung as Record<string, unknown> : {};
   const [backupName, backupEmail, tokenFile] = [asString(rawBackup.name), asString(rawBackup.email), asString(rawBackup.tokenDatei)];
   const [hour, minute] = parseTime(rawBackup.uhrzeit, [9, 0]);
@@ -237,6 +249,7 @@ export function loadKiSettings(kandownDir: string, home = homedir()): KiSettings
     ...(unknownSources.length ? { unknownSources } : {}),
     backlogSince,
     ...(vm ? { vm } : {}),
+    ...(moreVms.length ? { moreVms } : {}),
     ...(backup ? { backup } : {}),
     ...(fullTests ? { fullTests } : {}),
     model: asString(raw.modell) ?? asString(raw.model) ?? 'claude-opus-5-5',

@@ -54,7 +54,7 @@ function vmDeps(): VmDeps {
     log: m => log.push(m),
     startVm: () => { vmOn = true; },
     stopVm: () => { vmOn = false; },
-    isVmRunning: () => vmOn,
+    isVmRunning: () => vmOn, runningCount: () => vmOn ? 1 : 0,
     isProcessAlive: () => true,
     sleep: async () => {},
     connect: async () => {

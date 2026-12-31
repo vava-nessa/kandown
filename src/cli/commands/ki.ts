@@ -32,7 +32,7 @@ import { loadKiSettings } from '../lib/ki/settings';
 import { PERMISSION_MODE, type KiDeps, type KiMode } from '../lib/ki/types';
 import { getCurrentVersion } from '../lib/updater';
 import { realUpgradeDeps, replaceProcess, Upgrade } from '../lib/ki/upgrade';
-import { readServerEntry, VmBroker, type McpClient, type McpServerEntry, type VmDeps } from '../lib/ki/vm';
+import { usableVms, VmBroker, type McpClient, type McpServerEntry, type VmDeps } from '../lib/ki/vm';
 
 /** 📖 t107 Q.37 C: how often the status line in the terminal is renewed. */
 const STATUS_LINE_MS = 5000;
@@ -161,6 +161,13 @@ export function tartRunArgs(name: string, dirs: string[]): string[] {
 
 export function realVmDeps(log: (message: string) => void): VmDeps {
   const tart = resolveBinPath('tart') ?? '/opt/homebrew/bin/tart';
+  const runningVms = (): string[] => {
+    const r = spawnSync(tart, ['list', '--format', 'json'], { encoding: 'utf8', timeout: 20_000 });
+    try {
+      const list = JSON.parse(r.stdout ?? '[]') as { Name?: string; State?: string }[];
+      return list.filter(vm => String(vm.State).toLowerCase() === 'running').map(vm => String(vm.Name));
+    } catch { return []; }
+  };
   return {
     now: () => new Date(),
     log,
@@ -172,13 +179,8 @@ export function realVmDeps(log: (message: string) => void): VmDeps {
     stopVm(name) {
       spawnSync(tart, ['stop', name], { encoding: 'utf8', timeout: 90_000 });
     },
-    isVmRunning(name) {
-      const r = spawnSync(tart, ['list', '--format', 'json'], { encoding: 'utf8', timeout: 20_000 });
-      try {
-        const list = JSON.parse(r.stdout ?? '[]') as { Name?: string; State?: string }[];
-        return list.some(vm => vm.Name === name && String(vm.State).toLowerCase() === 'running');
-      } catch { return false; }
-    },
+    isVmRunning: name => runningVms().includes(name),
+    runningCount: () => runningVms().length,
     connect: spawnMcpClient,
     isProcessAlive(pid) {
       if (pid <= 0) return false;
@@ -195,16 +197,20 @@ async function cmdBroker(rawArgs: string[]): Promise<void> {
   const settings = loadKiSettings(kandownDir);
   const ticket = typeof args.flags.ticket === 'string' ? args.flags.ticket : '';
   const sessionId = typeof args.flags.session === 'string' ? args.flags.session : '';
-  if (!settings.vm || !ticket) {
+  const projectRoot = resolve(kandownDir, '..');
+  const names = typeof args.flags.vms === 'string' ? args.flags.vms.split(',') : null;
+  // 📖 t215: without the names (started by an older script) only the first VM, the one that script knows.
+  const vms = usableVms(settings, projectRoot).filter(vm => names ? names.includes(vm.name) : vm === settings.vm);
+  if (!vms.length || !ticket) {
     process.stderr.write('kandown ki vermittler: keine VM in .kandown/ki.json oder kein Ticket\n');
     process.exit(1);
   }
   const log = (message: string): void => { process.stderr.write(`ki-vm ${message}\n`); };
   const send = (message: Record<string, unknown>): void => { process.stdout.write(JSON.stringify(message) + '\n'); };
-  const broker = new VmBroker(settings.vm, settings.stateDir, {
+  const broker = new VmBroker(vms, settings.stateDir, {
     ticket,
     sessionId,
-    projectRoot: resolve(kandownDir, '..'),
+    projectRoot,
     worktreeRoot: settings.worktreeRoot,
     pid: process.pid,
   }, realVmDeps(log), send);
@@ -271,16 +277,19 @@ export async function cmdKi(rawArgs: string[]): Promise<void> {
   for (const name of settings.unknownSources ?? []) {
     err(`Quelle „${name}“ aus ki.json kann das Skript noch nicht starten; sie wird übergangen.`);
   }
-  if (settings.vm && !readServerEntry(resolve(kandownDir, '..'), settings.vm.server)) {
-    err(`VM: Server „${settings.vm.server}“ steht nicht in der .mcp.json des Projekts; die Läufe bekommen keine VM.`);
+  const vms = usableVms(settings, resolve(kandownDir, '..'));
+  for (const vm of [...(settings.vm ? [settings.vm] : []), ...(settings.moreVms ?? [])]) {
+    if (!vms.includes(vm)) err(`VM: Server „${vm.server}“ steht nicht in der .mcp.json des Projekts; ${vms.length ? `die VM ${vm.name} wird nicht genutzt` : 'die Läufe bekommen keine VM'}.`);
   }
+  if (vms.length) info(`VMs: ${vms.map(vm => vm.name).join(', ')} (ki.json "vm")`);
+  settings.vm = vms[0];
+  settings.moreVms = vms.slice(1);
   info(`€-Grenze je Ticket: ${settings.eurLimit.toFixed(2)} € (ki.json "euroGrenze"), Modell ${settings.model}, Aufwand ${settings.effort}; ein Ticket kann eigene Werte haben.`);
   if (loadConfig(kandownDir).agent?.eurPerUsd === undefined) {
     info('„Euro per US dollar“ fehlt in den Settings: 1 $ zählt als 1 €.');
   }
   const terminal = new StatusLine(process.stderr);
   const kiDeps = realKiDeps(claudeBin, terminal);
-  const vmOk = settings.vm && readServerEntry(resolve(kandownDir, '..'), settings.vm.server);
   const backup = settings.backup
     ? new DailyBackup(resolve(kandownDir, '..'), settings, settings.backup, realBackupDeps(kiDeps.now, kiDeps.log, rewriteTicketText))
     : undefined;
@@ -290,7 +299,7 @@ export async function cmdKi(rawArgs: string[]): Promise<void> {
   info(settings.fullTests
     ? `Volle Tests von ${settings.fullTests.repo.key}: ${String(settings.fullTests.hour).padStart(2, '0')}:${String(settings.fullTests.minute).padStart(2, '0')} Uhr oder beim nächsten Start danach, nur bei geändertem Code; release-candidate samstags 09:00 Uhr.`
     : 'Volle Tests: aus („volltests“ mit befehl oder die VM fehlt in ki.json).');
-  const runner = new KiRunner(kandownDir, mode as KiMode, settings, kiDeps, vmOk ? realVmDeps(kiDeps.log) : undefined, backup, new Upgrade(realUpgradeDeps(kiDeps.log)));
+  const runner = new KiRunner(kandownDir, mode as KiMode, settings, kiDeps, vms.length ? realVmDeps(kiDeps.log) : undefined, backup, new Upgrade(realUpgradeDeps(kiDeps.log)));
   const showStatus = (): void => {
     if (!process.stderr.isTTY) return;
     // 📖 Only for the eye: a ticket or log that is being written right now is read again next time.
