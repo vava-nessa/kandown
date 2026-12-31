@@ -311,6 +311,8 @@ export function writeMcpConfig(input: {
   fileKey: string;
   /** Servers that take the place of the project's entry of the same name (the VM's go-between, t107 Q.32 A). */
   replace?: Record<string, Record<string, unknown>>;
+  /** Servers of the project the run must not see (the further VMs, t215: only the go-between hands them out). */
+  remove?: string[];
 }): string {
   const source = join(input.projectRoot, '.mcp.json');
   let servers: Record<string, Record<string, unknown>> = {};
@@ -330,6 +332,7 @@ export function writeMcpConfig(input: {
       env: { KANDOWN_NO_UPDATE: '1' },
     };
   }
+  for (const name of input.remove ?? []) delete servers[name];
   for (const [name, entry] of Object.entries(input.replace ?? {})) servers[name] = entry;
   mkdirSync(input.stateDir, { recursive: true });
   const file = join(input.stateDir, `mcp-${input.fileKey}.json`);

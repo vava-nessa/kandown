@@ -225,7 +225,7 @@ describe('the script', () => {
     let vmOn = false;
     const vmDeps: VmDeps = {
       now: () => new Date('2026-12-23T10:00:00'), log: () => {},
-      startVm: () => { vmOn = true; }, stopVm: () => { vmOn = false; }, isVmRunning: () => vmOn,
+      startVm: () => { vmOn = true; }, stopVm: () => { vmOn = false; }, isVmRunning: () => vmOn, runningCount: () => vmOn ? 1 : 0,
       connect: async () => vmOn
         ? { request: async (m: string) => m === 'tools/list' ? { tools: [{ name: 'Bash' }] } : { content: [] }, notify: () => {}, close: () => {}, alive: () => true } as McpClient
         : null,
