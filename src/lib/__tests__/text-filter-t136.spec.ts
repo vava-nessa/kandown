@@ -1,7 +1,7 @@
 /**
  * @file Text filter of the filter row (t136)
  * @description The "Text" pill finds tasks by a piece of text, with "Match
- * case" and five places to search, each on or off. Covers the matching rules,
+ * case" and seven places to search (t217: ticket number and dependencies), each on or off. Covers the matching rules,
  * the texts the store collects on a board load, the pill itself, the gear and
  * the remembered choice.
  *
@@ -22,7 +22,7 @@ import { CategoryFilterRow } from '../../components/CategoryFilterRow';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const FILE = `---
-id: t1
+id: t161
 title: Alpha Titel
 status: Todo
 report: |
@@ -44,7 +44,7 @@ Bravo Beschreibung
 const { frontmatter, body } = parseTaskFile(FILE);
 const { subtasks, bodyWithoutSubtasks } = extractSubtasks(body);
 const texts = buildTaskTexts([{ frontmatter, subtasks, body: bodyWithoutSubtasks }]);
-const task = { id: 't1', title: 'Alpha Titel' };
+const task = { id: 't161', title: 'Alpha Titel', dependsOn: ['t89', 't77'] };
 
 const only = (...on: TextSection[]) =>
   Object.fromEntries(TEXT_SECTIONS.map(section => [section, on.includes(section)])) as Record<TextSection, boolean>;
@@ -53,6 +53,7 @@ const passes = (text: string, change: Partial<TextFilter> = {}) =>
 
 describe('passesTextFilter', () => {
   const words: Record<TextSection, string[]> = {
+    ticket: ['161', 't161', 'T161'], dependencies: ['89', 't77'],
     title: ['Alpha'], description: ['Bravo'], subtasks: ['Charlie', 'Hotel'], questions: ['Delta', 'Golf'], report: ['Echo'],
   };
   for (const section of TEXT_SECTIONS) {
@@ -64,6 +65,11 @@ describe('passesTextFilter', () => {
       }
     });
   }
+
+  it('finds the ticket by its number even when the board has no texts for it', () => {
+    expect(passesTextFilter(task, { ...DEFAULT_TEXT_FILTER, text: '161' }, new Map())).toBe(true);
+    expect(passes('162')).toBe(false);
+  });
 
   it('minds upper and lower case only with "Match case"', () => {
     expect(passes('bravo')).toBe(true);
@@ -124,7 +130,7 @@ describe('text pill', () => {
     type('Bravo');
     act(() => el('[data-text-option="matchCase"]').click());
     act(() => el('[data-text-option="report"]').click());
-    expect(text()).toEqual({ text: 'Bravo', matchCase: true, sections: only('title', 'description', 'subtasks', 'questions') });
+    expect(text()).toEqual({ text: 'Bravo', matchCase: true, sections: only('ticket', 'title', 'description', 'subtasks', 'questions', 'dependencies') });
     act(() => el('[data-clear-filter="text"]').click());
     expect(text().text).toBe('');
     expect(text().matchCase).toBe(true);
@@ -140,6 +146,11 @@ describe('text pill', () => {
     expect(text().text).toBe('Bravo');
     expect(text().sections.title).toBe(false);
     expect(readTextFilter('other')).toEqual(DEFAULT_TEXT_FILTER);
+  });
+
+  it('switches the new places on for a choice remembered before they existed', () => {
+    localStorage.setItem('kandown:text-filter:old', JSON.stringify({ text: '161', matchCase: false, sections: { title: false } }));
+    expect(readTextFilter('old').sections).toEqual({ ...DEFAULT_TEXT_FILTER.sections, title: false });
   });
 
   it('the gear hides the pill, resets its text and is remembered', () => {

@@ -1,12 +1,14 @@
 /**
  * @file Text filter of the filter row (t136)
  * @description The "Text" pill of the filter row (CategoryFilterRow) finds
- * tasks by a piece of text. "Match case" and the five places to search (title,
- * description, subtasks/DOD, questions, report) are switched on or off one by
- * one. The choice is remembered per board in this browser.
+ * tasks by a piece of text. "Match case" and the places to search (ticket
+ * number, title, description, subtasks/DOD, questions, report, dependencies)
+ * are switched on or off one by one. The choice is remembered per board in this browser.
  *
  * 📖 The text is searched literally, as one string: "a b" finds "a b", not
  * "a" and "b" apart. Spaces at the start and end are ignored.
+ * 📖 t217: "161" and "t161" find the ticket t161 (place "ticket") and every
+ * ticket that depends on it (place "dependencies").
  * 📖 The store fills one TaskSearchText per task on every board load (`taskTexts`
  * in src/lib/store.ts). It does not use the lazy `taskContents` cache of the
  * header search: that cache stays empty on large boards opened through the CLI.
@@ -23,7 +25,7 @@
 import { parseComments } from './comments';
 import type { Subtask, TaskContent } from './types';
 
-export const TEXT_SECTIONS = ['title', 'description', 'subtasks', 'questions', 'report'] as const;
+export const TEXT_SECTIONS = ['ticket', 'title', 'description', 'subtasks', 'questions', 'report', 'dependencies'] as const;
 export type TextSection = typeof TEXT_SECTIONS[number];
 
 export interface TextFilter {
@@ -32,13 +34,14 @@ export interface TextFilter {
   sections: Record<TextSection, boolean>;
 }
 
-/** 📖 The title is missing here: it comes from the board task, which also knows legacy titles. */
-export type TaskSearchText = Record<Exclude<TextSection, 'title'>, string>;
+/** 📖 Places read from the board task itself; its title also knows legacy titles. */
+type BoardTextSection = 'ticket' | 'title' | 'dependencies';
+export type TaskSearchText = Record<Exclude<TextSection, BoardTextSection>, string>;
 
 export const DEFAULT_TEXT_FILTER: TextFilter = {
   text: '',
   matchCase: false,
-  sections: { title: true, description: true, subtasks: true, questions: true, report: true },
+  sections: { ticket: true, title: true, description: true, subtasks: true, questions: true, report: true, dependencies: true },
 };
 
 /** 📖 The headings of the two lists stay in the body; without this, "questions" would match every task that has the section. */
@@ -67,16 +70,21 @@ export function isTextFilterActive(filter: TextFilter): boolean {
 }
 
 export function passesTextFilter(
-  task: { id: string; title: string },
+  task: { id: string; title: string; dependsOn: string[] },
   filter: TextFilter,
   texts: ReadonlyMap<string, TaskSearchText>,
 ): boolean {
   if (!isTextFilterActive(filter)) return true;
   const fold = (value: string) => (filter.matchCase ? value : value.toLowerCase());
   const wanted = fold(filter.text.trim());
-  const own = texts.get(task.id);
+  const places: Partial<Record<TextSection, string>> = {
+    ...texts.get(task.id),
+    ticket: task.id,
+    title: task.title,
+    dependencies: task.dependsOn.join('\n'),
+  };
   return TEXT_SECTIONS.some(section =>
-    filter.sections[section] && fold(section === 'title' ? task.title : own?.[section] ?? '').includes(wanted));
+    filter.sections[section] && fold(places[section] ?? '').includes(wanted));
 }
 
 export function textFilterStorageKey(board: string | null | undefined): string {
