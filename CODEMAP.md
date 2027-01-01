@@ -136,7 +136,7 @@ source to edit instead.
 - **`ki-merge-t127.spec.ts`** · 457 lines — Real board files, real git with a bare repo as "GitHub" and the shipped extension examples/extensions/nur-mensch-erledigt over the real MCP path.
 - **`ki-parallel-t130.spec.ts`** · 257 lines — The rule itself (crossingRun), the entry "max_parallel_sessions" of ki.json (Q.1), the same repo in two worktrees (Q.3) and the VM for only one run (Q.2), with real board files, real git and a stand-in for Claude Code.
 - **`ki-progress-t128.spec.ts`** · 74 lines — Messages and steps in plain words, and no secret in any line.
-- **`ki-runner-t107.spec.ts`** · 692 lines — Real board files, real git (worktrees in a temp folder); the Claude Code run is replaced by a function that moves the ticket, writes a session log and prints stream-json lines like the real program.
+- **`ki-runner-t107.spec.ts`** · 713 lines — Real board files, real git (worktrees in a temp folder); the Claude Code run is replaced by a function that moves the ticket, writes a session log and prints stream-json lines like the real program.
 - **`ki-two-vms-t215.spec.ts`** · 214 lines — Who gets which VM, what happens with VMs started by hand, and Apple's limit of two running VMs.
 - **`ki-upgrade-t173.spec.ts`** · 251 lines — The runner with real board files and git and a stand-in for Claude Code; the version on disk is set by the test.
 - **`ki-usage-limit-t168.spec.ts`** · 280 lines — Replays the evening of 29.12.2026 with a clock the test sets: the limit ends at 19:40, Claude Code still reports the same limit at 19:47 and does nothing.
@@ -192,7 +192,7 @@ source to edit instead.
 - **`backup.ts`** · 247 lines — Once a day the script commits `tasks` and `.kandown` of the project to its main branch and uploads the commit (Q.1 A).
 - **`board.ts`** · 258 lines — Reads the tickets and writes what the script itself is responsible for: the assignee ("KI"/"Human"/"Money"), the session row with its note (numbers from the Claude Code log, t102) and the column, only in the script's own cases (table in…
 - **`checks.ts`** · 30 lines — Decides, without writing anything, whether a ticket may start now.
-- **`control.ts`** · 616 lines — The only block that knows the others (picture t107-bausteine.png).
+- **`control.ts`** · 624 lines — The only block that knows the others (picture t107-bausteine.png).
 - **`folders.ts`** · 457 lines — - In Progress: one git worktree per repo of the ticket (Q.2, Q.9 A, Q.16 A), branch = ticket id, rebased on the main branch before every run.
 - **`fulltest.ts`** · 364 lines — A ticket only runs the fast tests and the slow ones that belong to it (rules: run.ts, testLines).
 - **`github.ts`** · 180 lines — Two questions the clean-up asks before it deletes a ticket's code (folders.ts): is it in the main branch, and if not, is it on GitHub?
@@ -200,11 +200,11 @@ source to edit instead.
 - **`live-run.ts`** · 35 lines — Answers `GET /api/tasks/<id>/run`: is a run of `kandown ki` on for this ticket, and what has it done so far.
 - **`live.ts`** · 109 lines — Answers the board's question "is the session marked „läuft“ really running?".
 - **`progress.ts`** · 203 lines — Turns what the AI writes and does during a run of `kandown ki` into lines a person understands: its own messages ("message") and one line per tool ("step") with the description of the command or the name of the file instead of the bare…
-- **`run.ts`** · 535 lines — Starts or resumes the session of a ticket (`-p`, stream-json), with the board's MCP server pointed at this board and the permission mode of the script (Q.3).
+- **`run.ts`** · 558 lines — Starts or resumes the session of a ticket (`-p`, stream-json), with the board's MCP server pointed at this board and the permission mode of the script (Q.3).
 - **`selection.ts`** · 137 lines — Columns with the checkbox "AI works in this column" (t107 Q.13 A), from right to left (Q.11 A), inside a column by rank.
 - **`session-log.ts`** · 181 lines — Claude Code writes every session to `~/.claude/projects/<project>/<session-id>.jsonl`; subagents write their own logs to `<project>/<session-id>/subagents/*.jsonl` and count for the same session.
 - **`settings.ts`** · 276 lines — Read from `.kandown/ki.json` next to kandown.json.
-- **`states.ts`** · 166 lines — Each end of a run (and each refusal before a start) is one state.
+- **`states.ts`** · 167 lines — Each end of a run (and each refusal before a start) is one state.
 - **`test-board.ts`** · 108 lines — Lets the user try a change to Kandown before it is merged, like "Open in Xcode" does for an app: the ticket's worktree is started as a board of its own, on this computer, next to the user's real board.
 - **`types.ts`** · 108 lines — Used by every building block (t107 Q.27, picture t107-bausteine.png): 1 control.ts Steuerung: one pass after the other, the only block that knows the others 2 selection.ts Auswahl: which ticket next 3 checks.ts Prüfungen vor dem Start:…
 - **`upgrade.ts`** · 96 lines — After a merge the project folder of Kandown is moved forward, so the new version lies on the Mac while the script still runs the old code.
@@ -324,7 +324,7 @@ source to edit instead.
 - **`SkillsModal.tsx`** · 135 lines — A compact centered modal listing EVERY skill the daemon reports on /api/skills, not just the chat-capable subset the pill row shows: mono id, chat button label when the manifest declares one, scope chip, an interactive badge, the active…
 - **`StreamingText.tsx`** · 61 lines — Renders an assistant message that is still arriving.
 - **`SuggestionChips.tsx`** · 82 lines — BeautifulUI 03 Streaming Text follow-ups: once a turn completes, a quiet list of 2-3 suggestion rows appears under the reply; clicking one sends its text as the follow-up message.
-- **`TaskGlow.tsx`** · 190 lines — Background layer of a board card or list row that shows what the AI is doing with the task: → running: pulsing red background with red fireflies (Q.3 B).
+- **`TaskGlow.tsx`** · 211 lines — Background layer of a board card or list row that shows what the AI is doing with the task: → running: pulsing red background with red fireflies (Q.3 B).
 - **`TaskHoverCard.tsx`** · 434 lines — Round 11 of vava's chat feedback: task mentions in the agent chat stay clickable AND gain a hover preview.
 - **`TaskMentionDropdown.tsx`** · 99 lines — One small list, three uses, anchored above the PromptBar textarea: @task mentions (mono @id chip + task title), /skill tokens (mono /id + chat button label + interactive badge) and the "pick one task" mode a task-scoped skill falls back…
 - **`UsageBadge.tsx`** · 51 lines — Shows the running token totals and USD cost of the active session, accumulated by the event fold from `usage` SSE events.
@@ -466,7 +466,7 @@ source to edit instead.
 - **`retry.ts`** · 65 lines — Small, dependency-free helper that retries a fallible async operation a bounded number of times, only when the error is transient.
 - **`rubber-band.ts`** · 84 lines — Pure math for the "pull, but nothing more comes" effect at the first and last column of the column strip in the open-task view: → Scrolling further at an edge does not scroll; it pulls the content a little, with growing resistance (the…
 - **`serializer.ts`** · 77 lines — Converts task frontmatter/body data back into Kandown's plain markdown task file format.
-- **`sessions.ts`** · 180 lines — One record per run of a Claude session that worked on the task (t107 Q.38 B: a resumed session has several rows, each with the share of its run; rows without `run` are older and cover the session up to then): when it last worked, how…
+- **`sessions.ts`** · 182 lines — One record per run of a Claude session that worked on the task (t107 Q.38 B: a resumed session has several rows, each with the share of its run; rows without `run` are older and cover the session up to then): when it last worked, how…
 - **`single-file-repair.ts`** · 48 lines — Repairs the one-file web bundle after vite-plugin-singlefile has inlined the JavaScript into `dist/index.html`.
 - **`single-line.ts`** · 14 lines — Task and subtask titles are one line.
 - **`store.ts`** · 2606 lines — Central state container for project handles, task-derived board data, config, filters, task drawer editing, content-search cache, recent projects, toast notifications, and watcher-driven browser/audio notifications.
@@ -549,7 +549,7 @@ source to edit instead.
 - **`subtask-wrap-answer-t111.spec.ts`** · 275 lines — → the name of a subtask / DOD / question wraps instead of being cut off → the answer to a question is stored in `[ANSWER]` lines (the card: questions-comments-t149.spec.ts) → opening or closing a row keeps the task window's scroll…
 - **`task-content-hash.spec.ts`** · 45 lines — Covers the three properties the optimistic-concurrency guard depends on: stability (same content, same digest, across calls), sensitivity (any content change produces a different digest) and the 16-character slice length.
 - **`task-filename.spec.ts`** · 331 lines — Guards the module that decides which file on disk holds a task.
-- **`task-glow-t129.spec.ts`** · 121 lines — Which sessions let a card and a list row glow red, when they are plain yellow, and that a „läuft“ without a living process does not glow.
+- **`task-glow-t129.spec.ts`** · 129 lines — Which sessions let a card and a list row glow red, when they are plain yellow, and that a „läuft“ without a living process does not glow.
 - **`task-links.spec.ts`** · 88 lines — Locks the pure contract of src/lib/task-links.ts: the `[show: tXXX]` directive (last one wins, known anchors kept, unknown anchors and malformed forms rejected), the stripping of directives from displayed text without leaving ragged…
 - **`task-maximize-t110.spec.ts`** · 206 lines — → Top row: Back, Minimize, Maximize, Open in new tab; about 25 % smaller buttons (33 px instead of 44 px high, less padding, 16 px icons).
 - **`task-workspace-t91.spec.ts`** · 527 lines — → Title and meta line (T91, category, ...) sit in the fixed header under Back; only the content below them scrolls (review t91).

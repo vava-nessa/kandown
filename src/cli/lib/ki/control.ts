@@ -401,6 +401,14 @@ export class KiRunner {
         return this.board.noteSession(task.id, { id: current, run: since }, pausedNote(until));
       },
       onUsageResume: current => this.board.noteSession(task.id, { id: current, run: since }, NOTES.running),
+      onOffline: current => {
+        this.deps.log(`${task.id}: keine Verbindung zum API-Server, Claude Code versucht es weiter`);
+        return this.board.noteSession(task.id, { id: current, run: since }, NOTES.offline);
+      },
+      onOnline: current => {
+        this.deps.log(`${task.id}: Verbindung wieder da`);
+        return this.board.noteSession(task.id, { id: current, run: since }, NOTES.running);
+      },
       onAnswer: () => {
         limit.wait = null;
         this.limitTried.delete(task.id);

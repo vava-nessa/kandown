@@ -42,9 +42,9 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   mod
 ));
 
-// node_modules/.pnpm/react@19.2.5/node_modules/react/cjs/react.production.js
+// node_modules/react/cjs/react.production.js
 var require_react_production = __commonJS({
-  "node_modules/.pnpm/react@19.2.5/node_modules/react/cjs/react.production.js"(exports) {
+  "node_modules/react/cjs/react.production.js"(exports) {
     "use strict";
     var REACT_ELEMENT_TYPE = /* @__PURE__ */ Symbol.for("react.transitional.element");
     var REACT_PORTAL_TYPE = /* @__PURE__ */ Symbol.for("react.portal");
@@ -58,6 +58,7 @@ var require_react_production = __commonJS({
     var REACT_MEMO_TYPE = /* @__PURE__ */ Symbol.for("react.memo");
     var REACT_LAZY_TYPE = /* @__PURE__ */ Symbol.for("react.lazy");
     var REACT_ACTIVITY_TYPE = /* @__PURE__ */ Symbol.for("react.activity");
+    var REACT_VIEW_TRANSITION_TYPE = /* @__PURE__ */ Symbol.for("react.view_transition");
     var MAYBE_ITERATOR_SYMBOL = Symbol.iterator;
     function getIteratorFn(maybeIterable) {
       if (null === maybeIterable || "object" !== typeof maybeIterable) return null;
@@ -128,7 +129,7 @@ var require_react_production = __commonJS({
     function isValidElement(object) {
       return "object" === typeof object && null !== object && object.$$typeof === REACT_ELEMENT_TYPE;
     }
-    function escape3(key) {
+    function escape4(key) {
       var escaperLookup = { "=": "=0", ":": "=2" };
       return "$" + key.replace(/[=:]/g, function(match) {
         return escaperLookup[match];
@@ -136,7 +137,7 @@ var require_react_production = __commonJS({
     }
     var userProvidedKeyEscapeRegex = /\/+/g;
     function getElementKey(element, index) {
-      return "object" === typeof element && null !== element && null != element.key ? escape3("" + element.key) : index.toString(36);
+      return "object" === typeof element && null !== element && null != element.key ? escape4("" + element.key) : index.toString(36);
     }
     function resolveThenable(thenable) {
       switch (thenable.status) {
@@ -245,19 +246,18 @@ var require_react_production = __commonJS({
     }
     function lazyInitializer(payload) {
       if (-1 === payload._status) {
-        var ctor = payload._result;
-        ctor = ctor();
-        ctor.then(
+        var ctor = payload._result, thenable = ctor();
+        thenable.then(
           function(moduleObject) {
             if (0 === payload._status || -1 === payload._status)
-              payload._status = 1, payload._result = moduleObject;
+              payload._status = 1, payload._result = moduleObject, void 0 === thenable.status && (thenable.status = "fulfilled", thenable.value = moduleObject);
           },
           function(error) {
             if (0 === payload._status || -1 === payload._status)
-              payload._status = 2, payload._result = error;
+              payload._status = 2, payload._result = error, void 0 === thenable.status && (thenable.status = "rejected", thenable.reason = error);
           }
         );
-        -1 === payload._status && (payload._status = 0, payload._result = ctor);
+        -1 === payload._status && (payload._status = 0, payload._result = thenable);
       }
       if (1 === payload._status) return payload._result.default;
       throw payload._result;
@@ -277,6 +277,27 @@ var require_react_production = __commonJS({
       }
       console.error(error);
     };
+    function startTransition(scope) {
+      var prevTransition = ReactSharedInternals.T, currentTransition = {};
+      currentTransition.types = null !== prevTransition ? prevTransition.types : null;
+      ReactSharedInternals.T = currentTransition;
+      try {
+        var returnValue = scope(), onStartTransitionFinish = ReactSharedInternals.S;
+        null !== onStartTransitionFinish && onStartTransitionFinish(currentTransition, returnValue);
+        "object" === typeof returnValue && null !== returnValue && "function" === typeof returnValue.then && returnValue.then(noop2, reportGlobalError);
+      } catch (error) {
+        reportGlobalError(error);
+      } finally {
+        null !== prevTransition && null !== currentTransition.types && (prevTransition.types = currentTransition.types), ReactSharedInternals.T = prevTransition;
+      }
+    }
+    function addTransitionType(type) {
+      var transition = ReactSharedInternals.T;
+      if (null !== transition) {
+        var transitionTypes = transition.types;
+        null === transitionTypes ? transition.types = [type] : -1 === transitionTypes.indexOf(type) && transitionTypes.push(type);
+      } else startTransition(addTransitionType.bind(null, type));
+    }
     var Children = {
       map: mapChildren,
       forEach: function(children, forEachFunc, forEachContext) {
@@ -316,6 +337,7 @@ var require_react_production = __commonJS({
     exports.PureComponent = PureComponent2;
     exports.StrictMode = REACT_STRICT_MODE_TYPE;
     exports.Suspense = REACT_SUSPENSE_TYPE;
+    exports.ViewTransition = REACT_VIEW_TRANSITION_TYPE;
     exports.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE = ReactSharedInternals;
     exports.__COMPILER_RUNTIME = {
       __proto__: null,
@@ -323,6 +345,7 @@ var require_react_production = __commonJS({
         return ReactSharedInternals.H.useMemoCache(size);
       }
     };
+    exports.addTransitionType = addTransitionType;
     exports.cache = function(fn) {
       return function() {
         return fn.apply(null, arguments);
@@ -403,19 +426,7 @@ var require_react_production = __commonJS({
         compare: void 0 === compare ? null : compare
       };
     };
-    exports.startTransition = function(scope) {
-      var prevTransition = ReactSharedInternals.T, currentTransition = {};
-      ReactSharedInternals.T = currentTransition;
-      try {
-        var returnValue = scope(), onStartTransitionFinish = ReactSharedInternals.S;
-        null !== onStartTransitionFinish && onStartTransitionFinish(currentTransition, returnValue);
-        "object" === typeof returnValue && null !== returnValue && "function" === typeof returnValue.then && returnValue.then(noop2, reportGlobalError);
-      } catch (error) {
-        reportGlobalError(error);
-      } finally {
-        null !== prevTransition && null !== currentTransition.types && (prevTransition.types = currentTransition.types), ReactSharedInternals.T = prevTransition;
-      }
-    };
+    exports.startTransition = startTransition;
     exports.unstable_useCacheRefresh = function() {
       return ReactSharedInternals.H.useCacheRefresh();
     };
@@ -479,13 +490,13 @@ var require_react_production = __commonJS({
     exports.useTransition = function() {
       return ReactSharedInternals.H.useTransition();
     };
-    exports.version = "19.2.5";
+    exports.version = "19.3.1";
   }
 });
 
-// node_modules/.pnpm/react@19.2.5/node_modules/react/cjs/react.development.js
+// node_modules/react/cjs/react.development.js
 var require_react_development = __commonJS({
-  "node_modules/.pnpm/react@19.2.5/node_modules/react/cjs/react.development.js"(exports, module) {
+  "node_modules/react/cjs/react.development.js"(exports, module) {
     "use strict";
     "production" !== process.env.NODE_ENV && (function() {
       function defineDeprecationWarning(methodName, info2) {
@@ -570,6 +581,8 @@ var require_react_development = __commonJS({
             return "SuspenseList";
           case REACT_ACTIVITY_TYPE:
             return "Activity";
+          case REACT_VIEW_TRANSITION_TYPE:
+            return "ViewTransition";
         }
         if ("object" === typeof type)
           switch ("number" === typeof type.tag && console.error(
@@ -703,14 +716,14 @@ var require_react_development = __commonJS({
       function isValidElement(object) {
         return "object" === typeof object && null !== object && object.$$typeof === REACT_ELEMENT_TYPE;
       }
-      function escape3(key) {
+      function escape4(key) {
         var escaperLookup = { "=": "=0", ":": "=2" };
         return "$" + key.replace(/[=:]/g, function(match) {
           return escaperLookup[match];
         });
       }
       function getElementKey(element, index) {
-        return "object" === typeof element && null !== element && null != element.key ? (checkKeyStringCoercion(element.key), escape3("" + element.key)) : index.toString(36);
+        return "object" === typeof element && null !== element && null != element.key ? (checkKeyStringCoercion(element.key), escape4("" + element.key)) : index.toString(36);
       }
       function resolveThenable(thenable) {
         switch (thenable.status) {
@@ -826,8 +839,11 @@ var require_react_development = __commonJS({
       }
       function lazyInitializer(payload) {
         if (-1 === payload._status) {
-          var ioInfo = payload._ioInfo;
-          null != ioInfo && (ioInfo.start = ioInfo.end = performance.now());
+          var resolveDebugValue = null, rejectDebugValue = null, ioInfo = payload._ioInfo;
+          null != ioInfo && (ioInfo.start = ioInfo.end = performance.now(), ioInfo.value = new Promise(function(resolve6, reject) {
+            resolveDebugValue = resolve6;
+            rejectDebugValue = reject;
+          }));
           ioInfo = payload._result;
           var thenable = ioInfo();
           thenable.then(
@@ -836,7 +852,13 @@ var require_react_development = __commonJS({
                 payload._status = 1;
                 payload._result = moduleObject;
                 var _ioInfo = payload._ioInfo;
-                null != _ioInfo && (_ioInfo.end = performance.now());
+                if (null != _ioInfo) {
+                  _ioInfo.end = performance.now();
+                  var debugValue = null == moduleObject ? void 0 : moduleObject.default;
+                  resolveDebugValue(debugValue);
+                  _ioInfo.value.status = "fulfilled";
+                  _ioInfo.value.value = debugValue;
+                }
                 void 0 === thenable.status && (thenable.status = "fulfilled", thenable.value = moduleObject);
               }
             },
@@ -845,14 +867,13 @@ var require_react_development = __commonJS({
                 payload._status = 2;
                 payload._result = error;
                 var _ioInfo2 = payload._ioInfo;
-                null != _ioInfo2 && (_ioInfo2.end = performance.now());
+                null != _ioInfo2 && (_ioInfo2.end = performance.now(), _ioInfo2.value.then(noop2, noop2), rejectDebugValue(error), _ioInfo2.value.status = "rejected", _ioInfo2.value.reason = error);
                 void 0 === thenable.status && (thenable.status = "rejected", thenable.reason = error);
               }
             }
           );
           ioInfo = payload._ioInfo;
           if (null != ioInfo) {
-            ioInfo.value = thenable;
             var displayName = thenable.displayName;
             "string" === typeof displayName && (ioInfo.name = displayName);
           }
@@ -877,6 +898,35 @@ var require_react_development = __commonJS({
       }
       function releaseAsyncTransition() {
         ReactSharedInternals.asyncTransitions--;
+      }
+      function startTransition(scope) {
+        var prevTransition = ReactSharedInternals.T, currentTransition = {};
+        currentTransition.types = null !== prevTransition ? prevTransition.types : null;
+        currentTransition._updatedFibers = /* @__PURE__ */ new Set();
+        ReactSharedInternals.T = currentTransition;
+        try {
+          var returnValue = scope(), onStartTransitionFinish = ReactSharedInternals.S;
+          null !== onStartTransitionFinish && onStartTransitionFinish(currentTransition, returnValue);
+          "object" === typeof returnValue && null !== returnValue && "function" === typeof returnValue.then && (ReactSharedInternals.asyncTransitions++, returnValue.then(releaseAsyncTransition, releaseAsyncTransition), returnValue.then(noop2, reportGlobalError));
+        } catch (error) {
+          reportGlobalError(error);
+        } finally {
+          null === prevTransition && currentTransition._updatedFibers && (scope = currentTransition._updatedFibers.size, currentTransition._updatedFibers.clear(), 10 < scope && console.warn(
+            "Detected a large number of updates inside startTransition. If this is due to a subscription please re-write it to use React provided hooks. Otherwise concurrent mode guarantees are off the table."
+          )), null !== prevTransition && null !== currentTransition.types && (null !== prevTransition.types && prevTransition.types !== currentTransition.types && console.error(
+            "We expected inner Transitions to have transferred the outer types set and that you cannot add to the outer Transition while inside the inner.This is a bug in React."
+          ), prevTransition.types = currentTransition.types), ReactSharedInternals.T = prevTransition;
+        }
+      }
+      function addTransitionType(type) {
+        var transition = ReactSharedInternals.T;
+        if (null !== transition) {
+          var transitionTypes = transition.types;
+          null === transitionTypes ? transition.types = [type] : -1 === transitionTypes.indexOf(type) && transitionTypes.push(type);
+        } else
+          0 === ReactSharedInternals.asyncTransitions && console.error(
+            "addTransitionType can only be called inside a `startTransition()` callback. It must be associated with a specific Transition."
+          ), startTransition(addTransitionType.bind(null, type));
       }
       function enqueueTask(task) {
         if (null === enqueueTaskImpl)
@@ -952,7 +1002,7 @@ var require_react_development = __commonJS({
         }
       }
       "undefined" !== typeof __REACT_DEVTOOLS_GLOBAL_HOOK__ && "function" === typeof __REACT_DEVTOOLS_GLOBAL_HOOK__.registerInternalModuleStart && __REACT_DEVTOOLS_GLOBAL_HOOK__.registerInternalModuleStart(Error());
-      var REACT_ELEMENT_TYPE = /* @__PURE__ */ Symbol.for("react.transitional.element"), REACT_PORTAL_TYPE = /* @__PURE__ */ Symbol.for("react.portal"), REACT_FRAGMENT_TYPE = /* @__PURE__ */ Symbol.for("react.fragment"), REACT_STRICT_MODE_TYPE = /* @__PURE__ */ Symbol.for("react.strict_mode"), REACT_PROFILER_TYPE = /* @__PURE__ */ Symbol.for("react.profiler"), REACT_CONSUMER_TYPE = /* @__PURE__ */ Symbol.for("react.consumer"), REACT_CONTEXT_TYPE = /* @__PURE__ */ Symbol.for("react.context"), REACT_FORWARD_REF_TYPE = /* @__PURE__ */ Symbol.for("react.forward_ref"), REACT_SUSPENSE_TYPE = /* @__PURE__ */ Symbol.for("react.suspense"), REACT_SUSPENSE_LIST_TYPE = /* @__PURE__ */ Symbol.for("react.suspense_list"), REACT_MEMO_TYPE = /* @__PURE__ */ Symbol.for("react.memo"), REACT_LAZY_TYPE = /* @__PURE__ */ Symbol.for("react.lazy"), REACT_ACTIVITY_TYPE = /* @__PURE__ */ Symbol.for("react.activity"), MAYBE_ITERATOR_SYMBOL = Symbol.iterator, didWarnStateUpdateForUnmountedComponent = {}, ReactNoopUpdateQueue = {
+      var REACT_ELEMENT_TYPE = /* @__PURE__ */ Symbol.for("react.transitional.element"), REACT_PORTAL_TYPE = /* @__PURE__ */ Symbol.for("react.portal"), REACT_FRAGMENT_TYPE = /* @__PURE__ */ Symbol.for("react.fragment"), REACT_STRICT_MODE_TYPE = /* @__PURE__ */ Symbol.for("react.strict_mode"), REACT_PROFILER_TYPE = /* @__PURE__ */ Symbol.for("react.profiler"), REACT_CONSUMER_TYPE = /* @__PURE__ */ Symbol.for("react.consumer"), REACT_CONTEXT_TYPE = /* @__PURE__ */ Symbol.for("react.context"), REACT_FORWARD_REF_TYPE = /* @__PURE__ */ Symbol.for("react.forward_ref"), REACT_SUSPENSE_TYPE = /* @__PURE__ */ Symbol.for("react.suspense"), REACT_SUSPENSE_LIST_TYPE = /* @__PURE__ */ Symbol.for("react.suspense_list"), REACT_MEMO_TYPE = /* @__PURE__ */ Symbol.for("react.memo"), REACT_LAZY_TYPE = /* @__PURE__ */ Symbol.for("react.lazy"), REACT_ACTIVITY_TYPE = /* @__PURE__ */ Symbol.for("react.activity"), REACT_VIEW_TRANSITION_TYPE = /* @__PURE__ */ Symbol.for("react.view_transition"), MAYBE_ITERATOR_SYMBOL = Symbol.iterator, didWarnStateUpdateForUnmountedComponent = {}, ReactNoopUpdateQueue = {
         isMounted: function() {
           return false;
         },
@@ -1087,6 +1137,7 @@ var require_react_development = __commonJS({
       exports.PureComponent = PureComponent2;
       exports.StrictMode = REACT_STRICT_MODE_TYPE;
       exports.Suspense = REACT_SUSPENSE_TYPE;
+      exports.ViewTransition = REACT_VIEW_TRANSITION_TYPE;
       exports.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE = ReactSharedInternals;
       exports.__COMPILER_RUNTIME = deprecatedAPIs;
       exports.act = function(callback) {
@@ -1166,6 +1217,7 @@ var require_react_development = __commonJS({
           }
         };
       };
+      exports.addTransitionType = addTransitionType;
       exports.cache = function(fn) {
         return function() {
           return fn.apply(null, arguments);
@@ -1242,6 +1294,7 @@ var require_react_development = __commonJS({
       exports.createElement = function(type, config, children) {
         for (var i = 2; i < arguments.length; i++)
           validateChildKeys(arguments[i]);
+        var propName;
         i = {};
         var key = null;
         if (null != config)
@@ -1264,13 +1317,13 @@ var require_react_development = __commonJS({
           i,
           "function" === typeof type ? type.displayName || type.name || "Unknown" : type
         );
-        var propName = 1e4 > ReactSharedInternals.recentlyCreatedOwnerStacks++;
+        (propName = 1e4 > ReactSharedInternals.recentlyCreatedOwnerStacks++) ? (childArray = Error.stackTraceLimit, Error.stackTraceLimit = 10, childrenLength = Error("react-stack-top-frame"), Error.stackTraceLimit = childArray) : childrenLength = unknownOwnerDebugStack;
         return ReactElement(
           type,
           key,
           i,
           getOwner(),
-          propName ? Error("react-stack-top-frame") : unknownOwnerDebugStack,
+          childrenLength,
           propName ? createTask(getTaskName(type)) : unknownOwnerDebugTask
         );
       };
@@ -1350,24 +1403,7 @@ var require_react_development = __commonJS({
         });
         return compare;
       };
-      exports.startTransition = function(scope) {
-        var prevTransition = ReactSharedInternals.T, currentTransition = {};
-        currentTransition._updatedFibers = /* @__PURE__ */ new Set();
-        ReactSharedInternals.T = currentTransition;
-        try {
-          var returnValue = scope(), onStartTransitionFinish = ReactSharedInternals.S;
-          null !== onStartTransitionFinish && onStartTransitionFinish(currentTransition, returnValue);
-          "object" === typeof returnValue && null !== returnValue && "function" === typeof returnValue.then && (ReactSharedInternals.asyncTransitions++, returnValue.then(releaseAsyncTransition, releaseAsyncTransition), returnValue.then(noop2, reportGlobalError));
-        } catch (error) {
-          reportGlobalError(error);
-        } finally {
-          null === prevTransition && currentTransition._updatedFibers && (scope = currentTransition._updatedFibers.size, currentTransition._updatedFibers.clear(), 10 < scope && console.warn(
-            "Detected a large number of updates inside startTransition. If this is due to a subscription please re-write it to use React provided hooks. Otherwise concurrent mode guarantees are off the table."
-          )), null !== prevTransition && null !== currentTransition.types && (null !== prevTransition.types && prevTransition.types !== currentTransition.types && console.error(
-            "We expected inner Transitions to have transferred the outer types set and that you cannot add to the outer Transition while inside the inner.This is a bug in React."
-          ), prevTransition.types = currentTransition.types), ReactSharedInternals.T = prevTransition;
-        }
-      };
+      exports.startTransition = startTransition;
       exports.unstable_useCacheRefresh = function() {
         return resolveDispatcher().useCacheRefresh();
       };
@@ -1449,15 +1485,15 @@ var require_react_development = __commonJS({
       exports.useTransition = function() {
         return resolveDispatcher().useTransition();
       };
-      exports.version = "19.2.5";
+      exports.version = "19.3.1";
       "undefined" !== typeof __REACT_DEVTOOLS_GLOBAL_HOOK__ && "function" === typeof __REACT_DEVTOOLS_GLOBAL_HOOK__.registerInternalModuleStop && __REACT_DEVTOOLS_GLOBAL_HOOK__.registerInternalModuleStop(Error());
     })();
   }
 });
 
-// node_modules/.pnpm/react@19.2.5/node_modules/react/index.js
+// node_modules/react/index.js
 var require_react = __commonJS({
-  "node_modules/.pnpm/react@19.2.5/node_modules/react/index.js"(exports, module) {
+  "node_modules/react/index.js"(exports, module) {
     "use strict";
     if (process.env.NODE_ENV === "production") {
       module.exports = require_react_production();
@@ -1467,9 +1503,9 @@ var require_react = __commonJS({
   }
 });
 
-// node_modules/.pnpm/react-reconciler@0.33.0_react@19.2.5/node_modules/react-reconciler/cjs/react-reconciler-constants.production.js
+// node_modules/react-reconciler/cjs/react-reconciler-constants.production.js
 var require_react_reconciler_constants_production = __commonJS({
-  "node_modules/.pnpm/react-reconciler@0.33.0_react@19.2.5/node_modules/react-reconciler/cjs/react-reconciler-constants.production.js"(exports) {
+  "node_modules/react-reconciler/cjs/react-reconciler-constants.production.js"(exports) {
     "use strict";
     exports.ConcurrentRoot = 1;
     exports.ContinuousEventPriority = 8;
@@ -1481,17 +1517,17 @@ var require_react_reconciler_constants_production = __commonJS({
   }
 });
 
-// node_modules/.pnpm/react-reconciler@0.33.0_react@19.2.5/node_modules/react-reconciler/cjs/react-reconciler-constants.development.js
+// node_modules/react-reconciler/cjs/react-reconciler-constants.development.js
 var require_react_reconciler_constants_development = __commonJS({
-  "node_modules/.pnpm/react-reconciler@0.33.0_react@19.2.5/node_modules/react-reconciler/cjs/react-reconciler-constants.development.js"(exports) {
+  "node_modules/react-reconciler/cjs/react-reconciler-constants.development.js"(exports) {
     "use strict";
     "production" !== process.env.NODE_ENV && (exports.ConcurrentRoot = 1, exports.ContinuousEventPriority = 8, exports.DefaultEventPriority = 32, exports.DiscreteEventPriority = 2, exports.IdleEventPriority = 268435456, exports.LegacyRoot = 0, exports.NoEventPriority = 0);
   }
 });
 
-// node_modules/.pnpm/react-reconciler@0.33.0_react@19.2.5/node_modules/react-reconciler/constants.js
+// node_modules/react-reconciler/constants.js
 var require_constants = __commonJS({
-  "node_modules/.pnpm/react-reconciler@0.33.0_react@19.2.5/node_modules/react-reconciler/constants.js"(exports, module) {
+  "node_modules/react-reconciler/constants.js"(exports, module) {
     "use strict";
     if (process.env.NODE_ENV === "production") {
       module.exports = require_react_reconciler_constants_production();
@@ -1501,9 +1537,9 @@ var require_constants = __commonJS({
   }
 });
 
-// node_modules/.pnpm/scheduler@0.27.0/node_modules/scheduler/cjs/scheduler.production.js
+// node_modules/scheduler/cjs/scheduler.production.js
 var require_scheduler_production = __commonJS({
-  "node_modules/.pnpm/scheduler@0.27.0/node_modules/scheduler/cjs/scheduler.production.js"(exports) {
+  "node_modules/scheduler/cjs/scheduler.production.js"(exports) {
     "use strict";
     function push(heap, node) {
       var index = heap.length;
@@ -1774,9 +1810,9 @@ var require_scheduler_production = __commonJS({
   }
 });
 
-// node_modules/.pnpm/scheduler@0.27.0/node_modules/scheduler/cjs/scheduler.development.js
+// node_modules/scheduler/cjs/scheduler.development.js
 var require_scheduler_development = __commonJS({
-  "node_modules/.pnpm/scheduler@0.27.0/node_modules/scheduler/cjs/scheduler.development.js"(exports) {
+  "node_modules/scheduler/cjs/scheduler.development.js"(exports) {
     "use strict";
     "production" !== process.env.NODE_ENV && (function() {
       function performWorkUntilDeadline() {
@@ -2033,9 +2069,9 @@ var require_scheduler_development = __commonJS({
   }
 });
 
-// node_modules/.pnpm/scheduler@0.27.0/node_modules/scheduler/index.js
+// node_modules/scheduler/index.js
 var require_scheduler = __commonJS({
-  "node_modules/.pnpm/scheduler@0.27.0/node_modules/scheduler/index.js"(exports, module) {
+  "node_modules/scheduler/index.js"(exports, module) {
     "use strict";
     if (process.env.NODE_ENV === "production") {
       module.exports = require_scheduler_production();
@@ -2045,9 +2081,9 @@ var require_scheduler = __commonJS({
   }
 });
 
-// node_modules/.pnpm/react-reconciler@0.33.0_react@19.2.5/node_modules/react-reconciler/cjs/react-reconciler.production.js
+// node_modules/react-reconciler/cjs/react-reconciler.production.js
 var require_react_reconciler_production = __commonJS({
-  "node_modules/.pnpm/react-reconciler@0.33.0_react@19.2.5/node_modules/react-reconciler/cjs/react-reconciler.production.js"(exports, module) {
+  "node_modules/react-reconciler/cjs/react-reconciler.production.js"(exports, module) {
     "use strict";
     module.exports = function($$$config) {
       function createFiber(tag, pendingProps, key, mode) {
@@ -10224,9 +10260,9 @@ var require_react_reconciler_production = __commonJS({
   }
 });
 
-// node_modules/.pnpm/react-reconciler@0.33.0_react@19.2.5/node_modules/react-reconciler/cjs/react-reconciler.development.js
+// node_modules/react-reconciler/cjs/react-reconciler.development.js
 var require_react_reconciler_development = __commonJS({
-  "node_modules/.pnpm/react-reconciler@0.33.0_react@19.2.5/node_modules/react-reconciler/cjs/react-reconciler.development.js"(exports, module) {
+  "node_modules/react-reconciler/cjs/react-reconciler.development.js"(exports, module) {
     "use strict";
     "production" !== process.env.NODE_ENV && (module.exports = function($$$config) {
       function findHook(fiber, id) {
@@ -23997,9 +24033,9 @@ var require_react_reconciler_development = __commonJS({
   }
 });
 
-// node_modules/.pnpm/react-reconciler@0.33.0_react@19.2.5/node_modules/react-reconciler/index.js
+// node_modules/react-reconciler/index.js
 var require_react_reconciler = __commonJS({
-  "node_modules/.pnpm/react-reconciler@0.33.0_react@19.2.5/node_modules/react-reconciler/index.js"(exports, module) {
+  "node_modules/react-reconciler/index.js"(exports, module) {
     "use strict";
     if (process.env.NODE_ENV === "production") {
       module.exports = require_react_reconciler_production();
@@ -24009,9 +24045,9 @@ var require_react_reconciler = __commonJS({
   }
 });
 
-// node_modules/.pnpm/ws@8.20.0/node_modules/ws/lib/constants.js
+// node_modules/ws/lib/constants.js
 var require_constants2 = __commonJS({
-  "node_modules/.pnpm/ws@8.20.0/node_modules/ws/lib/constants.js"(exports, module) {
+  "node_modules/ws/lib/constants.js"(exports, module) {
     "use strict";
     var BINARY_TYPES = ["nodebuffer", "arraybuffer", "fragments"];
     var hasBlob = typeof Blob !== "undefined";
@@ -24032,10 +24068,14 @@ var require_constants2 = __commonJS({
   }
 });
 
-// node_modules/.pnpm/ws@8.20.0/node_modules/ws/lib/buffer-util.js
+// node_modules/ws/lib/buffer-util.js
 var require_buffer_util = __commonJS({
-  "node_modules/.pnpm/ws@8.20.0/node_modules/ws/lib/buffer-util.js"(exports, module) {
+  "node_modules/ws/lib/buffer-util.js"(exports, module) {
     "use strict";
+    var { websocketMask, websocketUnmask } = __require("http");
+    var {
+      types: { isAnyArrayBuffer }
+    } = __require("util");
     var { EMPTY_BUFFER } = require_constants2();
     var FastBuffer = Buffer[Symbol.species];
     function concat(list, totalLength) {
@@ -24073,7 +24113,7 @@ var require_buffer_util = __commonJS({
       toBuffer.readOnly = true;
       if (Buffer.isBuffer(data)) return data;
       let buf;
-      if (data instanceof ArrayBuffer) {
+      if (isAnyArrayBuffer(data)) {
         buf = new FastBuffer(data);
       } else if (ArrayBuffer.isView(data)) {
         buf = new FastBuffer(data.buffer, data.byteOffset, data.byteLength);
@@ -24090,7 +24130,16 @@ var require_buffer_util = __commonJS({
       toBuffer,
       unmask: _unmask
     };
-    if (!process.env.WS_NO_BUFFER_UTIL) {
+    if (websocketMask) {
+      module.exports.mask = function(source, mask, output, offset, length) {
+        if (length < 24) _mask(source, mask, output, offset, length);
+        else websocketMask(source, mask, output, offset, length);
+      };
+      module.exports.unmask = function(buffer, mask) {
+        if (buffer.length < 24) _unmask(buffer, mask);
+        else websocketUnmask(buffer, mask);
+      };
+    } else if (!process.env.WS_NO_BUFFER_UTIL) {
       try {
         const bufferUtil = __require("bufferutil");
         module.exports.mask = function(source, mask, output, offset, length) {
@@ -24107,9 +24156,9 @@ var require_buffer_util = __commonJS({
   }
 });
 
-// node_modules/.pnpm/ws@8.20.0/node_modules/ws/lib/limiter.js
+// node_modules/ws/lib/limiter.js
 var require_limiter = __commonJS({
-  "node_modules/.pnpm/ws@8.20.0/node_modules/ws/lib/limiter.js"(exports, module) {
+  "node_modules/ws/lib/limiter.js"(exports, module) {
     "use strict";
     var kDone = /* @__PURE__ */ Symbol("kDone");
     var kRun = /* @__PURE__ */ Symbol("kRun");
@@ -24157,9 +24206,9 @@ var require_limiter = __commonJS({
   }
 });
 
-// node_modules/.pnpm/ws@8.20.0/node_modules/ws/lib/permessage-deflate.js
+// node_modules/ws/lib/permessage-deflate.js
 var require_permessage_deflate = __commonJS({
-  "node_modules/.pnpm/ws@8.20.0/node_modules/ws/lib/permessage-deflate.js"(exports, module) {
+  "node_modules/ws/lib/permessage-deflate.js"(exports, module) {
     "use strict";
     var zlib = __require("zlib");
     var bufferUtil = require_buffer_util();
@@ -24172,6 +24221,7 @@ var require_permessage_deflate = __commonJS({
     var kCallback = /* @__PURE__ */ Symbol("callback");
     var kBuffers = /* @__PURE__ */ Symbol("buffers");
     var kError = /* @__PURE__ */ Symbol("error");
+    var windowBitsRegex = /^(?:[89]|1[0-5])$/;
     var zlibLimiter;
     var PerMessageDeflate2 = class {
       /**
@@ -24244,7 +24294,7 @@ var require_permessage_deflate = __commonJS({
       /**
        * Accept an extension negotiation offer/response.
        *
-       * @param {Array} configurations The extension negotiation offers/reponse
+       * @param {Array} configurations The extension negotiation offers/response
        * @return {Object} Accepted configuration
        * @public
        */
@@ -24286,7 +24336,7 @@ var require_permessage_deflate = __commonJS({
       acceptAsServer(offers) {
         const opts = this._options;
         const accepted = offers.find((params) => {
-          if (opts.serverNoContextTakeover === false && params.server_no_context_takeover || params.server_max_window_bits && (opts.serverMaxWindowBits === false || typeof opts.serverMaxWindowBits === "number" && opts.serverMaxWindowBits > params.server_max_window_bits) || typeof opts.clientMaxWindowBits === "number" && !params.client_max_window_bits) {
+          if (opts.serverNoContextTakeover === false && params.server_no_context_takeover || params.server_max_window_bits && (opts.serverMaxWindowBits === false || typeof opts.serverMaxWindowBits === "number" && opts.serverMaxWindowBits > params.server_max_window_bits) || typeof opts.clientMaxWindowBits === "number" && (typeof params.client_max_window_bits === "number" ? opts.clientMaxWindowBits > params.client_max_window_bits : !params.client_max_window_bits)) {
             return false;
           }
           return true;
@@ -24336,7 +24386,7 @@ var require_permessage_deflate = __commonJS({
       /**
        * Normalize parameters.
        *
-       * @param {Array} configurations The extension negotiation offers/reponse
+       * @param {Array} configurations The extension negotiation offers/response
        * @return {Array} The offers/response with normalized parameters
        * @private
        */
@@ -24350,26 +24400,24 @@ var require_permessage_deflate = __commonJS({
             value = value[0];
             if (key === "client_max_window_bits") {
               if (value !== true) {
-                const num2 = +value;
-                if (!Number.isInteger(num2) || num2 < 8 || num2 > 15) {
+                if (!windowBitsRegex.test(value)) {
                   throw new TypeError(
                     `Invalid value for parameter "${key}": ${value}`
                   );
                 }
-                value = num2;
+                value = +value;
               } else if (!this._isServer) {
                 throw new TypeError(
                   `Invalid value for parameter "${key}": ${value}`
                 );
               }
             } else if (key === "server_max_window_bits") {
-              const num2 = +value;
-              if (!Number.isInteger(num2) || num2 < 8 || num2 > 15) {
+              if (!windowBitsRegex.test(value)) {
                 throw new TypeError(
                   `Invalid value for parameter "${key}": ${value}`
                 );
               }
-              value = num2;
+              value = +value;
             } else if (key === "client_no_context_takeover" || key === "server_no_context_takeover") {
               if (value !== true) {
                 throw new TypeError(
@@ -24540,9 +24588,9 @@ var require_permessage_deflate = __commonJS({
   }
 });
 
-// node_modules/.pnpm/ws@8.20.0/node_modules/ws/lib/validation.js
+// node_modules/ws/lib/validation.js
 var require_validation = __commonJS({
-  "node_modules/.pnpm/ws@8.20.0/node_modules/ws/lib/validation.js"(exports, module) {
+  "node_modules/ws/lib/validation.js"(exports, module) {
     "use strict";
     var { isUtf8 } = __require("buffer");
     var { hasBlob } = require_constants2();
@@ -24741,9 +24789,9 @@ var require_validation = __commonJS({
   }
 });
 
-// node_modules/.pnpm/ws@8.20.0/node_modules/ws/lib/receiver.js
+// node_modules/ws/lib/receiver.js
 var require_receiver = __commonJS({
-  "node_modules/.pnpm/ws@8.20.0/node_modules/ws/lib/receiver.js"(exports, module) {
+  "node_modules/ws/lib/receiver.js"(exports, module) {
     "use strict";
     var { Writable } = __require("stream");
     var PerMessageDeflate2 = require_permessage_deflate();
@@ -24776,6 +24824,10 @@ var require_receiver = __commonJS({
        *     extensions
        * @param {Boolean} [options.isServer=false] Specifies whether to operate in
        *     client or server mode
+       * @param {Number} [options.maxBufferedChunks=0] The maximum number of
+       *     buffered data chunks
+       * @param {Number} [options.maxFragments=0] The maximum number of message
+       *     fragments
        * @param {Number} [options.maxPayload=0] The maximum allowed message length
        * @param {Boolean} [options.skipUTF8Validation=false] Specifies whether or
        *     not to skip UTF-8 validation for text and close messages
@@ -24786,6 +24838,8 @@ var require_receiver = __commonJS({
         this._binaryType = options.binaryType || BINARY_TYPES[0];
         this._extensions = options.extensions || {};
         this._isServer = !!options.isServer;
+        this._maxBufferedChunks = options.maxBufferedChunks | 0;
+        this._maxFragments = options.maxFragments | 0;
         this._maxPayload = options.maxPayload | 0;
         this._skipUTF8Validation = !!options.skipUTF8Validation;
         this[kWebSocket] = void 0;
@@ -24800,6 +24854,7 @@ var require_receiver = __commonJS({
         this._opcode = 0;
         this._totalPayloadLength = 0;
         this._messageLength = 0;
+        this._numFragments = 0;
         this._fragments = [];
         this._errored = false;
         this._loop = false;
@@ -24815,6 +24870,18 @@ var require_receiver = __commonJS({
        */
       _write(chunk, encoding, cb) {
         if (this._opcode === 8 && this._state == GET_INFO) return cb();
+        if (this._maxBufferedChunks > 0 && this._buffers.length >= this._maxBufferedChunks) {
+          cb(
+            this.createError(
+              RangeError,
+              "Too many buffered chunks",
+              false,
+              1008,
+              "WS_ERR_TOO_MANY_BUFFERED_PARTS"
+            )
+          );
+          return;
+        }
         this._bufferedBytes += chunk.length;
         this._buffers.push(chunk);
         this.startLoop(cb);
@@ -24900,7 +24967,17 @@ var require_receiver = __commonJS({
           this._loop = false;
           return;
         }
-        const buf = this.consume(2);
+        let buf = this._buffers[0];
+        if (buf.length > 2) {
+          this._bufferedBytes -= 2;
+          this._buffers[0] = new FastBuffer(
+            buf.buffer,
+            buf.byteOffset + 2,
+            buf.length - 2
+          );
+        } else {
+          buf = this.consume(2);
+        }
         if ((buf[0] & 48) !== 0) {
           const error = this.createError(
             RangeError,
@@ -25134,8 +25211,20 @@ var require_receiver = __commonJS({
             unmask(data, this._mask);
           }
         }
+        this._mask = void 0;
         if (this._opcode > 7) {
           this.controlMessage(data, cb);
+          return;
+        }
+        if (this._maxFragments > 0 && ++this._numFragments > this._maxFragments) {
+          const error = this.createError(
+            RangeError,
+            "Too many message fragments",
+            false,
+            1008,
+            "WS_ERR_TOO_MANY_BUFFERED_PARTS"
+          );
+          cb(error);
           return;
         }
         if (this._compressed) {
@@ -25195,6 +25284,7 @@ var require_receiver = __commonJS({
         this._totalPayloadLength = 0;
         this._messageLength = 0;
         this._fragmented = 0;
+        this._numFragments = 0;
         this._fragments = [];
         if (this._opcode === 2) {
           let data;
@@ -25333,12 +25423,15 @@ var require_receiver = __commonJS({
   }
 });
 
-// node_modules/.pnpm/ws@8.20.0/node_modules/ws/lib/sender.js
+// node_modules/ws/lib/sender.js
 var require_sender = __commonJS({
-  "node_modules/.pnpm/ws@8.20.0/node_modules/ws/lib/sender.js"(exports, module) {
+  "node_modules/ws/lib/sender.js"(exports, module) {
     "use strict";
     var { Duplex } = __require("stream");
     var { randomFillSync } = __require("crypto");
+    var {
+      types: { isUint8Array }
+    } = __require("util");
     var PerMessageDeflate2 = require_permessage_deflate();
     var { EMPTY_BUFFER, kWebSocket, NOOP } = require_constants2();
     var { isBlob, isValidStatusCode } = require_validation();
@@ -25451,12 +25544,15 @@ var require_sender = __commonJS({
           target[2] = target[3] = 0;
           target.writeUIntBE(dataLength, 4, 6);
         }
-        if (!options.mask) return [target, data];
+        if (!options.mask) {
+          return dataLength ? [target, data] : [target];
+        }
         target[1] |= 128;
         target[offset - 4] = mask[0];
         target[offset - 3] = mask[1];
         target[offset - 2] = mask[2];
         target[offset - 1] = mask[3];
+        if (!dataLength) return [target];
         if (skipMasking) return [target, data];
         if (merge) {
           applyMask(data, mask, target, offset, dataLength);
@@ -25492,8 +25588,10 @@ var require_sender = __commonJS({
           buf.writeUInt16BE(code, 0);
           if (typeof data === "string") {
             buf.write(data, 2);
-          } else {
+          } else if (isUint8Array(data)) {
             buf.set(data, 2);
+          } else {
+            throw new TypeError("Second argument must be a string or a Uint8Array");
           }
         }
         const options = {
@@ -25821,9 +25919,9 @@ var require_sender = __commonJS({
   }
 });
 
-// node_modules/.pnpm/ws@8.20.0/node_modules/ws/lib/event-target.js
+// node_modules/ws/lib/event-target.js
 var require_event_target = __commonJS({
-  "node_modules/.pnpm/ws@8.20.0/node_modules/ws/lib/event-target.js"(exports, module) {
+  "node_modules/ws/lib/event-target.js"(exports, module) {
     "use strict";
     var { kForOnEventAttribute, kListener } = require_constants2();
     var kCode = /* @__PURE__ */ Symbol("kCode");
@@ -26050,9 +26148,9 @@ var require_event_target = __commonJS({
   }
 });
 
-// node_modules/.pnpm/ws@8.20.0/node_modules/ws/lib/extension.js
+// node_modules/ws/lib/extension.js
 var require_extension = __commonJS({
-  "node_modules/.pnpm/ws@8.20.0/node_modules/ws/lib/extension.js"(exports, module) {
+  "node_modules/ws/lib/extension.js"(exports, module) {
     "use strict";
     var { tokenChars } = require_validation();
     function push(dest, name, elem) {
@@ -26203,14 +26301,15 @@ var require_extension = __commonJS({
   }
 });
 
-// node_modules/.pnpm/ws@8.20.0/node_modules/ws/lib/websocket.js
+// node_modules/ws/lib/websocket.js
 var require_websocket = __commonJS({
-  "node_modules/.pnpm/ws@8.20.0/node_modules/ws/lib/websocket.js"(exports, module) {
+  "node_modules/ws/lib/websocket.js"(exports, module) {
     "use strict";
     var EventEmitter4 = __require("events");
     var https = __require("https");
     var http = __require("http");
     var net = __require("net");
+    var querystring = __require("querystring");
     var tls = __require("tls");
     var { randomBytes, createHash: createHash3 } = __require("crypto");
     var { Duplex, Readable: Readable2 } = __require("stream");
@@ -26268,21 +26367,38 @@ var require_websocket = __commonJS({
           this._isServer = false;
           this._redirects = 0;
           if (protocols === void 0) {
-            protocols = [];
+            if (!options || options.protocols === void 0) {
+              protocols = [];
+            } else if (Array.isArray(options.protocols)) {
+              protocols = options.protocols;
+            } else {
+              protocols = [options.protocols];
+            }
           } else if (!Array.isArray(protocols)) {
             if (typeof protocols === "object" && protocols !== null) {
               options = protocols;
-              protocols = [];
+              if (options.protocols === void 0) {
+                protocols = [];
+              } else if (Array.isArray(options.protocols)) {
+                protocols = options.protocols;
+              } else {
+                protocols = [options.protocols];
+              }
             } else {
               protocols = [protocols];
             }
           }
-          initAsClient(this, address, protocols, options);
+          options = initAsClient(this, address, protocols, options);
         } else {
-          this._autoPong = options.autoPong;
-          this._closeTimeout = options.closeTimeout;
           this._isServer = true;
         }
+        if (options.autoPong) {
+          this._autoPong = true;
+          this._autoPongComplete = () => autoPongComplete(this);
+          this._pendingAutoPongs = 0;
+          this._maxPendingAutoPongs = options.maxPendingAutoPongs | 0;
+        }
+        this._closeTimeout = options.closeTimeout;
       }
       /**
        * For historical reasons, the custom "nodebuffer" type is used by the default
@@ -26374,6 +26490,10 @@ var require_websocket = __commonJS({
        *     multiple times in the same tick
        * @param {Function} [options.generateMask] The function used to generate the
        *     masking key
+       * @param {Number} [options.maxBufferedChunks=0] The maximum number of
+       *     buffered data chunks
+       * @param {Number} [options.maxFragments=0] The maximum number of message
+       *     fragments
        * @param {Number} [options.maxPayload=0] The maximum allowed message size
        * @param {Boolean} [options.skipUTF8Validation=false] Specifies whether or
        *     not to skip UTF-8 validation for text and close messages
@@ -26385,6 +26505,8 @@ var require_websocket = __commonJS({
           binaryType: this.binaryType,
           extensions: this._extensions,
           isServer: this._isServer,
+          maxBufferedChunks: options.maxBufferedChunks,
+          maxFragments: options.maxFragments,
           maxPayload: options.maxPayload,
           skipUTF8Validation: options.skipUTF8Validation
         });
@@ -26463,7 +26585,6 @@ var require_websocket = __commonJS({
           }
           return;
         }
-        this._readyState = _WebSocket.CLOSING;
         this._sender.close(code, data, !this._isServer, (err2) => {
           if (err2) return;
           this._closeFrameSent = true;
@@ -26471,6 +26592,7 @@ var require_websocket = __commonJS({
             this._socket.end();
           }
         });
+        this._readyState = _WebSocket.CLOSING;
         setCloseTimer(this);
       }
       /**
@@ -26684,7 +26806,10 @@ var require_websocket = __commonJS({
         autoPong: true,
         closeTimeout: CLOSE_TIMEOUT,
         protocolVersion: protocolVersions[1],
+        maxBufferedChunks: 256 * 1024,
+        maxFragments: 16 * 1024,
         maxPayload: 100 * 1024 * 1024,
+        maxPendingAutoPongs: 60,
         skipUTF8Validation: false,
         perMessageDeflate: true,
         followRedirects: false,
@@ -26693,14 +26818,13 @@ var require_websocket = __commonJS({
         socketPath: void 0,
         hostname: void 0,
         protocol: void 0,
+        protocols: void 0,
         timeout: void 0,
         method: "GET",
         host: void 0,
         path: void 0,
         port: void 0
       };
-      websocket._autoPong = opts.autoPong;
-      websocket._closeTimeout = opts.closeTimeout;
       if (!protocolVersions.includes(opts.protocolVersion)) {
         throw new RangeError(
           `Unsupported protocol version: ${opts.protocolVersion} (supported versions: ${protocolVersions.join(", ")})`
@@ -26716,10 +26840,9 @@ var require_websocket = __commonJS({
           throw new SyntaxError(`Invalid URL: ${address}`);
         }
       }
-      if (parsedUrl.protocol === "http:") {
-        parsedUrl.protocol = "ws:";
-      } else if (parsedUrl.protocol === "https:") {
-        parsedUrl.protocol = "wss:";
+      if (parsedUrl.protocol === "http:" || parsedUrl.protocol === "https:") {
+        parsedUrl = new URL2(parsedUrl);
+        parsedUrl.protocol = parsedUrl.protocol === "http:" ? "ws:" : "wss:";
       }
       websocket._url = parsedUrl.href;
       const isSecure = parsedUrl.protocol === "wss:";
@@ -26788,12 +26911,19 @@ var require_websocket = __commonJS({
         }
       }
       if (parsedUrl.username || parsedUrl.password) {
-        opts.auth = `${parsedUrl.username}:${parsedUrl.password}`;
+        const username = querystring.unescape(parsedUrl.username);
+        const password = querystring.unescape(parsedUrl.password);
+        opts.auth = `${username}:${password}`;
       }
       if (isIpcUrl) {
-        const parts = opts.path.split(":");
-        opts.socketPath = parts[0];
-        opts.path = parts[1];
+        const i = opts.path.indexOf(":");
+        if (i === -1) {
+          opts.socketPath = opts.path;
+          opts.path = "";
+        } else {
+          opts.socketPath = opts.path.slice(0, i);
+          opts.path = opts.path.slice(i + 1);
+        }
       }
       let req;
       if (opts.followRedirects) {
@@ -26820,7 +26950,13 @@ var require_websocket = __commonJS({
         if (opts.auth && !options.headers.authorization) {
           options.headers.authorization = "Basic " + Buffer.from(opts.auth).toString("base64");
         }
-        req = websocket._req = request(opts);
+        try {
+          req = websocket._req = request(opts);
+        } catch (err2) {
+          if (websocket._redirects === 0) throw err2;
+          emitErrorAndClose(websocket, err2);
+          return;
+        }
         if (websocket._redirects) {
           websocket.emit("redirect", websocket.url, req);
         }
@@ -26926,6 +27062,8 @@ var require_websocket = __commonJS({
         websocket.setSocket(socket, head, {
           allowSynchronousEvents: opts.allowSynchronousEvents,
           generateMask: opts.generateMask,
+          maxBufferedChunks: opts.maxBufferedChunks,
+          maxFragments: opts.maxFragments,
           maxPayload: opts.maxPayload,
           skipUTF8Validation: opts.skipUTF8Validation
         });
@@ -26935,6 +27073,7 @@ var require_websocket = __commonJS({
       } else {
         req.end();
       }
+      return opts;
     }
     function emitErrorAndClose(websocket, err2) {
       websocket._readyState = WebSocket2.CLOSING;
@@ -26986,8 +27125,13 @@ var require_websocket = __commonJS({
     function receiverOnConclude(code, reason) {
       const websocket = this[kWebSocket];
       websocket._closeFrameReceived = true;
-      websocket._closeMessage = reason;
       websocket._closeCode = code;
+      if (reason.length === 0) {
+        websocket._closeMessage = EMPTY_BUFFER;
+      } else {
+        websocket._closeMessage = Buffer.allocUnsafeSlow(reason.length);
+        websocket._closeMessage.set(reason);
+      }
       if (websocket._socket[kWebSocket] === void 0) return;
       websocket._socket.removeListener("data", socketOnData);
       process.nextTick(resume, websocket._socket);
@@ -27018,8 +27162,18 @@ var require_websocket = __commonJS({
     }
     function receiverOnPing(data) {
       const websocket = this[kWebSocket];
-      if (websocket._autoPong) websocket.pong(data, !this._isServer, NOOP);
+      if (websocket._autoPong && websocket.readyState === WebSocket2.OPEN) {
+        if (websocket._maxPendingAutoPongs > 0 && websocket._pendingAutoPongs >= websocket._maxPendingAutoPongs) {
+          websocket.terminate();
+        } else {
+          websocket._pendingAutoPongs++;
+          websocket.pong(data, !this._isServer, websocket._autoPongComplete);
+        }
+      }
       websocket.emit("ping", data);
+    }
+    function autoPongComplete(websocket) {
+      websocket._pendingAutoPongs--;
     }
     function receiverOnPong(data) {
       this[kWebSocket].emit("pong", data);
@@ -27089,9 +27243,9 @@ var require_websocket = __commonJS({
   }
 });
 
-// node_modules/.pnpm/ws@8.20.0/node_modules/ws/lib/stream.js
+// node_modules/ws/lib/stream.js
 var require_stream = __commonJS({
-  "node_modules/.pnpm/ws@8.20.0/node_modules/ws/lib/stream.js"(exports, module) {
+  "node_modules/ws/lib/stream.js"(exports, module) {
     "use strict";
     var WebSocket2 = require_websocket();
     var { Duplex } = __require("stream");
@@ -27187,9 +27341,9 @@ var require_stream = __commonJS({
   }
 });
 
-// node_modules/.pnpm/ws@8.20.0/node_modules/ws/lib/subprotocol.js
+// node_modules/ws/lib/subprotocol.js
 var require_subprotocol = __commonJS({
-  "node_modules/.pnpm/ws@8.20.0/node_modules/ws/lib/subprotocol.js"(exports, module) {
+  "node_modules/ws/lib/subprotocol.js"(exports, module) {
     "use strict";
     var { tokenChars } = require_validation();
     function parse(header) {
@@ -27232,9 +27386,9 @@ var require_subprotocol = __commonJS({
   }
 });
 
-// node_modules/.pnpm/ws@8.20.0/node_modules/ws/lib/websocket-server.js
+// node_modules/ws/lib/websocket-server.js
 var require_websocket_server = __commonJS({
-  "node_modules/.pnpm/ws@8.20.0/node_modules/ws/lib/websocket-server.js"(exports, module) {
+  "node_modules/ws/lib/websocket-server.js"(exports, module) {
     "use strict";
     var EventEmitter4 = __require("events");
     var http = __require("http");
@@ -27268,8 +27422,14 @@ var require_websocket_server = __commonJS({
        *     called
        * @param {Function} [options.handleProtocols] A hook to handle protocols
        * @param {String} [options.host] The hostname where to bind the server
+       * @param {Number} [options.maxBufferedChunks=262144] The maximum number of
+       *     buffered data chunks
+       * @param {Number} [options.maxFragments=16384] The maximum number of message
+       *     fragments
        * @param {Number} [options.maxPayload=104857600] The maximum allowed message
        *     size
+       * @param {Number} [options.maxPendingAutoPongs=60] The maximum number of
+       *     pending automatic pongs
        * @param {Boolean} [options.noServer=false] Enable no server mode
        * @param {String} [options.path] Accept only connections matching this path
        * @param {(Boolean|Object)} [options.perMessageDeflate=false] Enable/disable
@@ -27289,7 +27449,10 @@ var require_websocket_server = __commonJS({
         options = {
           allowSynchronousEvents: true,
           autoPong: true,
+          maxBufferedChunks: 256 * 1024,
+          maxFragments: 16 * 1024,
           maxPayload: 100 * 1024 * 1024,
+          maxPendingAutoPongs: 60,
           skipUTF8Validation: false,
           perMessageDeflate: false,
           handleProtocols: null,
@@ -27434,7 +27597,7 @@ var require_websocket_server = __commonJS({
         socket.on("error", socketOnError);
         const key = req.headers["sec-websocket-key"];
         const upgrade = req.headers.upgrade;
-        const version = +req.headers["sec-websocket-version"];
+        const version = req.headers["sec-websocket-version"];
         if (req.method !== "GET") {
           const message = "Invalid HTTP method";
           abortHandshakeOrEmitwsClientError(this, req, socket, 405, message);
@@ -27450,7 +27613,7 @@ var require_websocket_server = __commonJS({
           abortHandshakeOrEmitwsClientError(this, req, socket, 400, message);
           return;
         }
-        if (version !== 13 && version !== 8) {
+        if (version !== "13" && version !== "8") {
           const message = "Missing or invalid Sec-WebSocket-Version header";
           abortHandshakeOrEmitwsClientError(this, req, socket, 400, message, {
             "Sec-WebSocket-Version": "13, 8"
@@ -27494,7 +27657,7 @@ var require_websocket_server = __commonJS({
         }
         if (this.options.verifyClient) {
           const info2 = {
-            origin: req.headers[`${version === 8 ? "sec-websocket-origin" : "origin"}`],
+            origin: req.headers[`${version === "8" ? "sec-websocket-origin" : "origin"}`],
             secure: !!(req.socket.authorized || req.socket.encrypted),
             req
           };
@@ -27568,6 +27731,8 @@ var require_websocket_server = __commonJS({
         socket.removeListener("error", socketOnError);
         ws.setSocket(socket, head, {
           allowSynchronousEvents: this.options.allowSynchronousEvents,
+          maxBufferedChunks: this.options.maxBufferedChunks,
+          maxFragments: this.options.maxFragments,
           maxPayload: this.options.maxPayload,
           skipUTF8Validation: this.options.skipUTF8Validation
         });
@@ -27625,10 +27790,10 @@ var require_websocket_server = __commonJS({
   }
 });
 
-// node_modules/.pnpm/ws@8.20.0/node_modules/ws/wrapper.mjs
+// node_modules/ws/wrapper.mjs
 var import_stream, import_extension, import_permessage_deflate, import_receiver, import_sender, import_subprotocol, import_websocket, import_websocket_server, wrapper_default;
 var init_wrapper = __esm({
-  "node_modules/.pnpm/ws@8.20.0/node_modules/ws/wrapper.mjs"() {
+  "node_modules/ws/wrapper.mjs"() {
     "use strict";
     import_stream = __toESM(require_stream(), 1);
     import_extension = __toESM(require_extension(), 1);
@@ -27642,10 +27807,10 @@ var init_wrapper = __esm({
   }
 });
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/devtools-window-polyfill.js
+// node_modules/ink/build/devtools-window-polyfill.js
 var customGlobal;
 var init_devtools_window_polyfill = __esm({
-  "node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/devtools-window-polyfill.js"() {
+  "node_modules/ink/build/devtools-window-polyfill.js"() {
     "use strict";
     init_wrapper();
     customGlobal = globalThis;
@@ -27706,15 +27871,15 @@ var init_devtools_window_polyfill = __esm({
   }
 });
 
-// node_modules/.pnpm/react-devtools-core@7.0.1/node_modules/react-devtools-core/dist/backend.js
+// node_modules/react-devtools-core/dist/backend.js
 var require_backend = __commonJS({
-  "node_modules/.pnpm/react-devtools-core@7.0.1/node_modules/react-devtools-core/dist/backend.js"(exports, module) {
+  "node_modules/react-devtools-core/dist/backend.js"(exports, module) {
     "use strict";
     (function webpackUniversalModuleDefinition(root, factory) {
       if (typeof exports === "object" && typeof module === "object")
         module.exports = factory();
       else if (typeof define === "function" && define.amd)
-        define([], factory);
+        define("ReactDevToolsBackend", [], factory);
       else if (typeof exports === "object")
         exports["ReactDevToolsBackend"] = factory();
       else
@@ -27738,7 +27903,7 @@ var require_backend = __commonJS({
                     return o2 && "function" == typeof Symbol && o2.constructor === Symbol && o2 !== Symbol.prototype ? "symbol" : typeof o2;
                   }, _typeof(o);
                 }
-                var ErrorStackParser = __webpack_require__2(206), React11 = __webpack_require__2(189), assign = Object.assign, ReactSharedInternals = React11.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE, REACT_CONTEXT_TYPE = /* @__PURE__ */ Symbol.for("react.context"), REACT_MEMO_CACHE_SENTINEL = /* @__PURE__ */ Symbol.for("react.memo_cache_sentinel"), hasOwnProperty = Object.prototype.hasOwnProperty, hookLog = [], primitiveStackCache = null;
+                var ErrorStackParser = __webpack_require__2(206), React11 = __webpack_require__2(189), assign = Object.assign, ReactSharedInternals = React11.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE, REACT_CONTEXT_TYPE = /* @__PURE__ */ Symbol.for("react.context"), REACT_MEMO_CACHE_SENTINEL = /* @__PURE__ */ Symbol.for("react.memo_cache_sentinel"), REACT_RECOVERABLE_TYPE = /* @__PURE__ */ Symbol.for("react.recoverable"), hasOwnProperty = Object.prototype.hasOwnProperty, hookLog = [], primitiveStackCache = null;
                 function getPrimitiveStackCache() {
                   if (null === primitiveStackCache) {
                     var cache3 = /* @__PURE__ */ new Map();
@@ -27792,6 +27957,10 @@ var require_backend = __commonJS({
                         Dispatcher.use({
                           $$typeof: REACT_CONTEXT_TYPE,
                           _currentValue: null
+                        });
+                        Dispatcher.use({
+                          $$typeof: REACT_RECOVERABLE_TYPE,
+                          _reason: void 0
                         });
                         Dispatcher.use({
                           then: function then() {
@@ -27864,6 +28033,17 @@ var require_backend = __commonJS({
                           dispatcherHookName: "Use"
                         });
                         throw SuspenseException;
+                      }
+                      if (usable.$$typeof === REACT_RECOVERABLE_TYPE) {
+                        hookLog.push({
+                          displayName: null,
+                          primitive: "Recoverable",
+                          stackError: Error(),
+                          value: void 0,
+                          debugInfo: null,
+                          dispatcherHookName: "Use"
+                        });
+                        return;
                       }
                       if (usable.$$typeof === REACT_CONTEXT_TYPE) return fulfilledValue = readContext(usable), hookLog.push({
                         displayName: usable.displayName || "Context",
@@ -28041,18 +28221,18 @@ var require_backend = __commonJS({
                     }];
                   },
                   useSyncExternalStore: function useSyncExternalStore(subscribe, getSnapshot) {
+                    subscribe = nextHook();
                     nextHook();
-                    nextHook();
-                    subscribe = getSnapshot();
+                    getSnapshot = null !== subscribe ? subscribe.memoizedState : getSnapshot();
                     hookLog.push({
                       displayName: null,
                       primitive: "SyncExternalStore",
                       stackError: Error(),
-                      value: subscribe,
+                      value: getSnapshot,
                       debugInfo: null,
                       dispatcherHookName: "SyncExternalStore"
                     });
-                    return subscribe;
+                    return getSnapshot;
                   },
                   useId: function useId() {
                     var hook = nextHook();
@@ -28333,8 +28513,7 @@ var require_backend = __commonJS({
                     throw wrapperError;
                   }
                 }
-                function inspectHooks(renderFunction, props, currentDispatcher) {
-                  null == currentDispatcher && (currentDispatcher = ReactSharedInternals);
+                function inspectHooksImpl(renderFunction, props, currentDispatcher) {
                   var previousDispatcher = currentDispatcher.H;
                   currentDispatcher.H = DispatcherProxy;
                   try {
@@ -28353,9 +28532,7 @@ var require_backend = __commonJS({
                     return context._currentValue = value;
                   });
                 }
-                __webpack_unused_export__ = inspectHooks;
-                exports2.inspectHooksOfFiber = function(fiber, currentDispatcher) {
-                  null == currentDispatcher && (currentDispatcher = ReactSharedInternals);
+                function inspectHooksOfFiberImpl(fiber, currentDispatcher) {
                   if (0 !== fiber.tag && 15 !== fiber.tag && 11 !== fiber.tag) throw Error("Unknown Fiber. Needs to be a function component to inspect hooks.");
                   getPrimitiveStackCache();
                   currentHook = fiber.memoizedState;
@@ -28389,10 +28566,8 @@ var require_backend = __commonJS({
                     if (11 === fiber.tag) {
                       var renderFunction = thenableState.render;
                       context = props;
-                      var ref = fiber.ref;
-                      fiber = currentDispatcher;
-                      var previousDispatcher = fiber.H;
-                      fiber.H = DispatcherProxy;
+                      var ref = fiber.ref, previousDispatcher = currentDispatcher.H;
+                      currentDispatcher.H = DispatcherProxy;
                       try {
                         var ancestorStackError = Error();
                         renderFunction(context, ref);
@@ -28401,15 +28576,27 @@ var require_backend = __commonJS({
                       } finally {
                         var readHookLog = hookLog;
                         hookLog = [];
-                        fiber.H = previousDispatcher;
+                        currentDispatcher.H = previousDispatcher;
                       }
                       var rootStack = void 0 === ancestorStackError ? [] : ErrorStackParser.parse(ancestorStackError);
                       return buildTree(rootStack, readHookLog);
                     }
-                    return inspectHooks(thenableState, props, currentDispatcher);
+                    return inspectHooksImpl(thenableState, props, currentDispatcher);
                   } finally {
                     currentThenableState = currentContextDependency = currentHook = currentFiber = null, currentThenableIndex = 0, restoreContexts(propName);
                   }
+                }
+                __webpack_unused_export__ = function(renderFunction, props, currentDispatcher) {
+                  return inspectHooksImpl(renderFunction, props, null != currentDispatcher ? currentDispatcher : ReactSharedInternals);
+                };
+                exports2.inspectHooksOfFiber = function(fiber, currentDispatcher) {
+                  return inspectHooksOfFiberImpl(fiber, null != currentDispatcher ? currentDispatcher : ReactSharedInternals);
+                };
+                __webpack_unused_export__ = function(fiber, currentDispatcher) {
+                  return inspectHooksOfFiberImpl(fiber, currentDispatcher);
+                };
+                __webpack_unused_export__ = function(renderFunction, props, currentDispatcher) {
+                  return inspectHooksImpl(renderFunction, props, currentDispatcher);
                 };
               })
             ),
@@ -28438,13 +28625,13 @@ var require_backend = __commonJS({
                     return o2 && "function" == typeof Symbol && o2.constructor === Symbol && o2 !== Symbol.prototype ? "symbol" : typeof o2;
                   }, _typeof(o);
                 }
-                var REACT_ELEMENT_TYPE = /* @__PURE__ */ Symbol.for("react.transitional.element"), REACT_PORTAL_TYPE = /* @__PURE__ */ Symbol.for("react.portal"), REACT_FRAGMENT_TYPE = /* @__PURE__ */ Symbol.for("react.fragment"), REACT_STRICT_MODE_TYPE = /* @__PURE__ */ Symbol.for("react.strict_mode"), REACT_PROFILER_TYPE = /* @__PURE__ */ Symbol.for("react.profiler"), REACT_CONSUMER_TYPE = /* @__PURE__ */ Symbol.for("react.consumer"), REACT_CONTEXT_TYPE = /* @__PURE__ */ Symbol.for("react.context"), REACT_FORWARD_REF_TYPE = /* @__PURE__ */ Symbol.for("react.forward_ref"), REACT_SUSPENSE_TYPE = /* @__PURE__ */ Symbol.for("react.suspense"), REACT_SUSPENSE_LIST_TYPE = /* @__PURE__ */ Symbol.for("react.suspense_list"), REACT_MEMO_TYPE = /* @__PURE__ */ Symbol.for("react.memo"), REACT_LAZY_TYPE = /* @__PURE__ */ Symbol.for("react.lazy"), REACT_ACTIVITY_TYPE = /* @__PURE__ */ Symbol.for("react.activity"), REACT_POSTPONE_TYPE = /* @__PURE__ */ Symbol.for("react.postpone"), REACT_VIEW_TRANSITION_TYPE = /* @__PURE__ */ Symbol.for("react.view_transition"), MAYBE_ITERATOR_SYMBOL = Symbol.iterator;
+                var REACT_ELEMENT_TYPE = /* @__PURE__ */ Symbol.for("react.transitional.element"), REACT_PORTAL_TYPE = /* @__PURE__ */ Symbol.for("react.portal"), REACT_FRAGMENT_TYPE = /* @__PURE__ */ Symbol.for("react.fragment"), REACT_STRICT_MODE_TYPE = /* @__PURE__ */ Symbol.for("react.strict_mode"), REACT_PROFILER_TYPE = /* @__PURE__ */ Symbol.for("react.profiler"), REACT_CONSUMER_TYPE = /* @__PURE__ */ Symbol.for("react.consumer"), REACT_CONTEXT_TYPE = /* @__PURE__ */ Symbol.for("react.context"), REACT_FORWARD_REF_TYPE = /* @__PURE__ */ Symbol.for("react.forward_ref"), REACT_SUSPENSE_TYPE = /* @__PURE__ */ Symbol.for("react.suspense"), REACT_SUSPENSE_LIST_TYPE = /* @__PURE__ */ Symbol.for("react.suspense_list"), REACT_MEMO_TYPE = /* @__PURE__ */ Symbol.for("react.memo"), REACT_LAZY_TYPE = /* @__PURE__ */ Symbol.for("react.lazy"), REACT_ACTIVITY_TYPE = /* @__PURE__ */ Symbol.for("react.activity"), REACT_VIEW_TRANSITION_TYPE = /* @__PURE__ */ Symbol.for("react.view_transition"), MAYBE_ITERATOR_SYMBOL = Symbol.iterator;
                 function getIteratorFn(maybeIterable) {
                   if (null === maybeIterable || "object" !== _typeof(maybeIterable)) return null;
                   maybeIterable = MAYBE_ITERATOR_SYMBOL && maybeIterable[MAYBE_ITERATOR_SYMBOL] || maybeIterable["@@iterator"];
                   return "function" === typeof maybeIterable ? maybeIterable : null;
                 }
-                var ReactNoopUpdateQueue = {
+                var REACT_OPTIMISTIC_KEY = /* @__PURE__ */ Symbol.for("react.optimistic_key"), ReactNoopUpdateQueue = {
                   isMounted: function isMounted() {
                     return false;
                   },
@@ -28508,7 +28695,7 @@ var require_backend = __commonJS({
                 function isValidElement(object) {
                   return "object" === _typeof(object) && null !== object && object.$$typeof === REACT_ELEMENT_TYPE;
                 }
-                function escape3(key) {
+                function escape4(key) {
                   var escaperLookup = {
                     "=": "=0",
                     ":": "=2"
@@ -28519,7 +28706,7 @@ var require_backend = __commonJS({
                 }
                 var userProvidedKeyEscapeRegex = /\/+/g;
                 function getElementKey(element, index) {
-                  return "object" === _typeof(element) && null !== element && null != element.key ? escape3("" + element.key) : index.toString(36);
+                  return "object" === _typeof(element) && null !== element && null != element.key ? element.key === REACT_OPTIMISTIC_KEY ? index.toString(36) : escape4("" + element.key) : index.toString(36);
                 }
                 function resolveThenable(thenable) {
                   switch (thenable.status) {
@@ -28586,14 +28773,13 @@ var require_backend = __commonJS({
                 }
                 function lazyInitializer(payload) {
                   if (-1 === payload._status) {
-                    var ctor = payload._result;
-                    ctor = ctor();
-                    ctor.then(function(moduleObject) {
-                      if (0 === payload._status || -1 === payload._status) payload._status = 1, payload._result = moduleObject;
+                    var ctor = payload._result, thenable = ctor();
+                    thenable.then(function(moduleObject) {
+                      if (0 === payload._status || -1 === payload._status) payload._status = 1, payload._result = moduleObject, void 0 === thenable.status && (thenable.status = "fulfilled", thenable.value = moduleObject);
                     }, function(error) {
-                      if (0 === payload._status || -1 === payload._status) payload._status = 2, payload._result = error;
+                      if (0 === payload._status || -1 === payload._status) payload._status = 2, payload._result = error, void 0 === thenable.status && (thenable.status = "rejected", thenable.reason = error);
                     });
-                    -1 === payload._status && (payload._status = 0, payload._result = ctor);
+                    -1 === payload._status && (payload._status = 0, payload._result = thenable);
                   }
                   if (1 === payload._status) return payload._result.default;
                   throw payload._result;
@@ -28690,7 +28876,7 @@ var require_backend = __commonJS({
                 exports2.cloneElement = function(element, config, children) {
                   if (null === element || void 0 === element) throw Error("The argument must be a React element, but you passed " + element + ".");
                   var props = assign({}, element.props), key = element.key;
-                  if (null != config) for (propName in void 0 !== config.key && (key = "" + config.key), config) !hasOwnProperty.call(config, propName) || "key" === propName || "__self" === propName || "__source" === propName || "ref" === propName && void 0 === config.ref || (props[propName] = config[propName]);
+                  if (null != config) for (propName in void 0 !== config.key && (key = config.key === REACT_OPTIMISTIC_KEY ? REACT_OPTIMISTIC_KEY : "" + config.key), config) !hasOwnProperty.call(config, propName) || "key" === propName || "__self" === propName || "__source" === propName || "ref" === propName && void 0 === config.ref || (props[propName] = config[propName]);
                   var propName = arguments.length - 2;
                   if (1 === propName) props.children = children;
                   else if (1 < propName) {
@@ -28717,7 +28903,7 @@ var require_backend = __commonJS({
                 };
                 exports2.createElement = function(type, config, children) {
                   var propName, props = {}, key = null;
-                  if (null != config) for (propName in void 0 !== config.key && (key = "" + config.key), config) hasOwnProperty.call(config, propName) && "key" !== propName && "__self" !== propName && "__source" !== propName && (props[propName] = config[propName]);
+                  if (null != config) for (propName in void 0 !== config.key && (key = config.key === REACT_OPTIMISTIC_KEY ? REACT_OPTIMISTIC_KEY : "" + config.key), config) hasOwnProperty.call(config, propName) && "key" !== propName && "__self" !== propName && "__source" !== propName && (props[propName] = config[propName]);
                   var childrenLength = arguments.length - 2;
                   if (1 === childrenLength) props.children = children;
                   else if (1 < childrenLength) {
@@ -28759,17 +28945,13 @@ var require_backend = __commonJS({
                     compare: void 0 === compare ? null : compare
                   };
                 };
+                exports2.optimisticKey = REACT_OPTIMISTIC_KEY;
                 exports2.startTransition = startTransition;
                 exports2.unstable_Activity = REACT_ACTIVITY_TYPE;
                 exports2.unstable_SuspenseList = REACT_SUSPENSE_LIST_TYPE;
                 exports2.unstable_getCacheForType = function(resourceType) {
                   var dispatcher = ReactSharedInternals.A;
                   return dispatcher ? dispatcher.getCacheForType(resourceType) : resourceType();
-                };
-                exports2.unstable_postpone = function(reason) {
-                  reason = Error(reason);
-                  reason.$$typeof = REACT_POSTPONE_TYPE;
-                  throw reason;
                 };
                 exports2.unstable_startGestureTransition = function(provider, scope, options) {
                   if (null == provider) throw Error("A Timeline is required as the first argument to startGestureTransition.");
@@ -28846,7 +29028,7 @@ var require_backend = __commonJS({
                 exports2.useTransition = function() {
                   return ReactSharedInternals.H.useTransition();
                 };
-                exports2.version = "19.3.0-experimental-3cde211b-20251020";
+                exports2.version = "19.3.0-experimental-1d34f91d-20260909";
               })
             ),
             /***/
@@ -30395,6 +30577,7 @@ var require_backend = __commonJS({
               )
             });
             ;
+            var process14 = __webpack_require__(169);
             function _typeof(o) {
               "@babel/helpers - typeof";
               return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function(o2) {
@@ -30402,6 +30585,35 @@ var require_backend = __commonJS({
               } : function(o2) {
                 return o2 && "function" == typeof Symbol && o2.constructor === Symbol && o2 !== Symbol.prototype ? "symbol" : typeof o2;
               }, _typeof(o);
+            }
+            var reportGlobalError = typeof reportError === "function" ? reportError : function(error) {
+              if ((typeof window === "undefined" ? "undefined" : _typeof(window)) === "object" && typeof window.ErrorEvent === "function") {
+                var message = _typeof(error) === "object" && error !== null && typeof error.message === "string" ? String(error.message) : String(error);
+                var event = new window.ErrorEvent("error", {
+                  bubbles: true,
+                  cancelable: true,
+                  message,
+                  error
+                });
+                var shouldLog = window.dispatchEvent(event);
+                if (!shouldLog) {
+                  return;
+                }
+              } else if ((typeof process14 === "undefined" ? "undefined" : _typeof(process14)) === "object" && typeof process14.emit === "function") {
+                process14.emit("uncaughtException", error);
+                return;
+              }
+              console["error"](error);
+            };
+            const shared_reportGlobalError = reportGlobalError;
+            ;
+            function events_typeof(o) {
+              "@babel/helpers - typeof";
+              return events_typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function(o2) {
+                return typeof o2;
+              } : function(o2) {
+                return o2 && "function" == typeof Symbol && o2.constructor === Symbol && o2 !== Symbol.prototype ? "symbol" : typeof o2;
+              }, events_typeof(o);
             }
             function _classCallCheck(instance, Constructor) {
               if (!(instance instanceof Constructor)) {
@@ -30434,14 +30646,14 @@ var require_backend = __commonJS({
             }
             function _toPropertyKey(t) {
               var i = _toPrimitive(t, "string");
-              return "symbol" == _typeof(i) ? i : i + "";
+              return "symbol" == events_typeof(i) ? i : i + "";
             }
             function _toPrimitive(t, r) {
-              if ("object" != _typeof(t) || !t) return t;
+              if ("object" != events_typeof(t) || !t) return t;
               var e = t[Symbol.toPrimitive];
               if (void 0 !== e) {
                 var i = e.call(t, r || "default");
-                if ("object" != _typeof(i)) return i;
+                if ("object" != events_typeof(i)) return i;
                 throw new TypeError("@@toPrimitive must return a primitive value.");
               }
               return ("string" === r ? String : Number)(t);
@@ -30484,9 +30696,11 @@ var require_backend = __commonJS({
                         try {
                           _listener.apply(null, args);
                         } catch (error) {
-                          if (caughtError === null) {
+                          if (!didThrow) {
                             didThrow = true;
                             caughtError = error;
+                          } else {
+                            shared_reportGlobalError(error);
                           }
                         }
                       }
@@ -30525,15 +30739,14 @@ var require_backend = __commonJS({
             var TREE_OPERATION_REORDER_CHILDREN = 3;
             var TREE_OPERATION_UPDATE_TREE_BASE_DURATION = 4;
             var TREE_OPERATION_UPDATE_ERRORS_OR_WARNINGS = 5;
-            var TREE_OPERATION_REMOVE_ROOT = 6;
             var TREE_OPERATION_SET_SUBTREE_MODE = 7;
             var SUSPENSE_TREE_OPERATION_ADD = 8;
             var SUSPENSE_TREE_OPERATION_REMOVE = 9;
             var SUSPENSE_TREE_OPERATION_REORDER_CHILDREN = 10;
             var SUSPENSE_TREE_OPERATION_RESIZE = 11;
             var SUSPENSE_TREE_OPERATION_SUSPENDERS = 12;
+            var TREE_OPERATION_APPLIED_ACTIVITY_SLICE_CHANGE = 13;
             var PROFILING_FLAG_BASIC_SUPPORT = 1;
-            var PROFILING_FLAG_TIMELINE_SUPPORT = 2;
             var PROFILING_FLAG_PERFORMANCE_TRACKS_SUPPORT = 4;
             var UNKNOWN_SUSPENDERS_NONE = 0;
             var UNKNOWN_SUSPENDERS_REASON_PRODUCTION = 1;
@@ -30547,7 +30760,6 @@ var require_backend = __commonJS({
             var constants_LOCAL_STORAGE_ALWAYS_OPEN_IN_EDITOR = "React::DevTools::alwaysOpenInEditor";
             var LOCAL_STORAGE_PARSE_HOOK_NAMES_KEY = "React::DevTools::parseHookNames";
             var constants_SESSION_STORAGE_RECORD_CHANGE_DESCRIPTIONS_KEY = "React::DevTools::recordChangeDescriptions";
-            var constants_SESSION_STORAGE_RECORD_TIMELINE_KEY = "React::DevTools::recordTimeline";
             var constants_SESSION_STORAGE_RELOAD_AND_PROFILE_KEY = "React::DevTools::reloadAndProfile";
             var LOCAL_STORAGE_BROWSER_THEME = "React::DevTools::theme";
             var LOCAL_STORAGE_TRACE_UPDATES_ENABLED_KEY = "React::DevTools::traceUpdatesEnabled";
@@ -30706,114 +30918,6 @@ var require_backend = __commonJS({
             var lru_cache = __webpack_require__(730);
             var lru_cache_default = /* @__PURE__ */ __webpack_require__.n(lru_cache);
             ;
-            var enableHydrationLaneScheduling = true;
-            var disableSchedulerTimeoutInWorkLoop = false;
-            var enableSuspenseCallback = false;
-            var enableScopeAPI = false;
-            var enableCreateEventHandleAPI = false;
-            var enableLegacyFBSupport = false;
-            var enableYieldingBeforePassive = false;
-            var enableThrottledScheduling = false;
-            var enableLegacyCache = (
-              /* unused pure expression or super */
-              null
-            );
-            var enableAsyncIterableChildren = (
-              /* unused pure expression or super */
-              null
-            );
-            var enableTaint = (
-              /* unused pure expression or super */
-              null
-            );
-            var enablePostpone = (
-              /* unused pure expression or super */
-              null
-            );
-            var enableHalt = true;
-            var enableViewTransition = true;
-            var enableGestureTransition = (
-              /* unused pure expression or super */
-              null
-            );
-            var enableScrollEndPolyfill = (
-              /* unused pure expression or super */
-              null
-            );
-            var enableSuspenseyImages = false;
-            var enableFizzBlockingRender = (
-              /* unused pure expression or super */
-              null
-            );
-            var enableSrcObject = (
-              /* unused pure expression or super */
-              null
-            );
-            var enableHydrationChangeEvent = (
-              /* unused pure expression or super */
-              null
-            );
-            var enableDefaultTransitionIndicator = (
-              /* unused pure expression or super */
-              null
-            );
-            var enableObjectFiber = false;
-            var enableTransitionTracing = false;
-            var enableLegacyHidden = false;
-            var enableSuspenseAvoidThisFallback = false;
-            var enableCPUSuspense = (
-              /* unused pure expression or super */
-              null
-            );
-            var enableNoCloningMemoCache = false;
-            var enableUseEffectEventHook = true;
-            var enableFizzExternalRuntime = (
-              /* unused pure expression or super */
-              null
-            );
-            var alwaysThrottleRetries = true;
-            var passChildrenWhenCloningPersistedNodes = false;
-            var enableEagerAlternateStateNodeCleanup = true;
-            var enableRetryLaneExpiration = false;
-            var retryLaneExpirationMs = 5e3;
-            var syncLaneExpirationMs = 250;
-            var transitionLaneExpirationMs = 5e3;
-            var enableInfiniteRenderLoopDetection = false;
-            var enableFragmentRefs = true;
-            var enableFragmentRefsScrollIntoView = true;
-            var renameElementSymbol = true;
-            var enableHiddenSubtreeInsertionEffectCleanup = true;
-            var disableLegacyContext = true;
-            var disableLegacyContextForFunctionComponents = true;
-            var enableMoveBefore = false;
-            var disableClientCache = true;
-            var enableReactTestRendererWarning = true;
-            var disableLegacyMode = true;
-            var disableCommentsAsDOMContainers = true;
-            var enableTrustedTypesIntegration = false;
-            var disableInputAttributeSyncing = false;
-            var disableTextareaChildren = false;
-            var enableProfilerTimer = (
-              /* unused pure expression or super */
-              null
-            );
-            var enableComponentPerformanceTrack = true;
-            var enableSchedulingProfiler = !enableComponentPerformanceTrack && false;
-            var enableProfilerCommitHooks = (
-              /* unused pure expression or super */
-              null
-            );
-            var enableProfilerNestedUpdatePhase = (
-              /* unused pure expression or super */
-              null
-            );
-            var enableAsyncDebugInfo = true;
-            var enableUpdaterTracking = (
-              /* unused pure expression or super */
-              null
-            );
-            var ownerStackLimit = 1e4;
-            ;
             function ReactSymbols_typeof(o) {
               "@babel/helpers - typeof";
               return ReactSymbols_typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function(o2) {
@@ -30823,7 +30927,7 @@ var require_backend = __commonJS({
               }, ReactSymbols_typeof(o);
             }
             var REACT_LEGACY_ELEMENT_TYPE = /* @__PURE__ */ Symbol.for("react.element");
-            var REACT_ELEMENT_TYPE = renameElementSymbol ? /* @__PURE__ */ Symbol.for("react.transitional.element") : REACT_LEGACY_ELEMENT_TYPE;
+            var REACT_ELEMENT_TYPE = /* @__PURE__ */ Symbol.for("react.transitional.element");
             var REACT_PORTAL_TYPE = /* @__PURE__ */ Symbol.for("react.portal");
             var REACT_FRAGMENT_TYPE = /* @__PURE__ */ Symbol.for("react.fragment");
             var REACT_STRICT_MODE_TYPE = /* @__PURE__ */ Symbol.for("react.strict_mode");
@@ -30840,8 +30944,8 @@ var require_backend = __commonJS({
             var REACT_LEGACY_HIDDEN_TYPE = /* @__PURE__ */ Symbol.for("react.legacy_hidden");
             var REACT_TRACING_MARKER_TYPE = /* @__PURE__ */ Symbol.for("react.tracing_marker");
             var REACT_MEMO_CACHE_SENTINEL = /* @__PURE__ */ Symbol.for("react.memo_cache_sentinel");
-            var REACT_POSTPONE_TYPE = /* @__PURE__ */ Symbol.for("react.postpone");
             var REACT_VIEW_TRANSITION_TYPE = /* @__PURE__ */ Symbol.for("react.view_transition");
+            var REACT_RECOVERABLE_TYPE = /* @__PURE__ */ Symbol.for("react.recoverable");
             var MAYBE_ITERATOR_SYMBOL = Symbol.iterator;
             var FAUX_ITERATOR_SYMBOL = "@@iterator";
             function getIteratorFn(maybeIterable) {
@@ -30855,6 +30959,7 @@ var require_backend = __commonJS({
               return null;
             }
             var ASYNC_ITERATOR = Symbol.asyncIterator;
+            var REACT_OPTIMISTIC_KEY = /* @__PURE__ */ Symbol.for("react.optimistic_key");
             ;
             var types_ElementTypeClass = 1;
             var ElementTypeContext = 2;
@@ -30873,15 +30978,18 @@ var require_backend = __commonJS({
             var ElementTypeActivity = 17;
             var ComponentFilterElementType = 1;
             var ComponentFilterDisplayName = 2;
-            var ComponentFilterLocation = 3;
+            var types_ComponentFilterLocation = 3;
             var ComponentFilterHOC = 4;
             var ComponentFilterEnvironmentName = 5;
+            var types_ComponentFilterActivitySlice = 6;
             var StrictMode = 1;
+            var ActivityHiddenMode = 2;
+            var ActivityVisibleMode = 3;
             ;
             var isArray = Array.isArray;
             const src_isArray = isArray;
             ;
-            var process14 = __webpack_require__(169);
+            var utils_process = __webpack_require__(169);
             function ownKeys(e, r) {
               var t = Object.keys(e);
               if (Object.getOwnPropertySymbols) {
@@ -31095,11 +31203,6 @@ var require_backend = __commonJS({
                     }
                     break;
                   }
-                  case TREE_OPERATION_REMOVE_ROOT: {
-                    i += 1;
-                    logs.push("Remove root ".concat(rootID));
-                    break;
-                  }
                   case TREE_OPERATION_SET_SUBTREE_MODE: {
                     var _id2 = operations[i + 1];
                     var mode = operations[i + 2];
@@ -31205,11 +31308,18 @@ var require_backend = __commonJS({
                     for (var changeIndex = 0; changeIndex < changeLength; changeIndex++) {
                       var _id8 = operations[i++];
                       var hasUniqueSuspenders = operations[i++] === 1;
+                      var endTime = operations[i++] / 1e3;
                       var _isSuspended = operations[i++] === 1;
                       var environmentNamesLength = operations[i++];
                       i += environmentNamesLength;
-                      logs.push("Suspense node ".concat(_id8, " unique suspenders set to ").concat(String(hasUniqueSuspenders), " is suspended set to ").concat(String(_isSuspended), " with ").concat(String(environmentNamesLength), " environments"));
+                      logs.push("Suspense node ".concat(_id8, " unique suspenders set to ").concat(String(hasUniqueSuspenders), " ending at ").concat(String(endTime), " is suspended set to ").concat(String(_isSuspended), " with ").concat(String(environmentNamesLength), " environments"));
                     }
+                    break;
+                  }
+                  case TREE_OPERATION_APPLIED_ACTIVITY_SLICE_CHANGE: {
+                    i++;
+                    var activitySliceIDChange = operations[i++];
+                    logs.push(activitySliceIDChange === 0 ? "Reset applied activity slice" : "Applied activity slice change to " + activitySliceIDChange);
                     break;
                   }
                   default:
@@ -31230,29 +31340,29 @@ var require_backend = __commonJS({
                 var raw = localStorageGetItem(LOCAL_STORAGE_COMPONENT_FILTER_PREFERENCES_KEY);
                 if (raw != null) {
                   var parsedFilters = JSON.parse(raw);
-                  return filterOutLocationComponentFilters(parsedFilters);
+                  return persistableComponentFilters(parsedFilters);
                 }
               } catch (error) {
               }
               return getDefaultComponentFilters();
             }
             function setSavedComponentFilters(componentFilters) {
-              localStorageSetItem(LOCAL_STORAGE_COMPONENT_FILTER_PREFERENCES_KEY, JSON.stringify(filterOutLocationComponentFilters(componentFilters)));
+              localStorageSetItem(LOCAL_STORAGE_COMPONENT_FILTER_PREFERENCES_KEY, JSON.stringify(persistableComponentFilters(componentFilters)));
             }
-            function filterOutLocationComponentFilters(componentFilters) {
+            function persistableComponentFilters(componentFilters) {
               if (!Array.isArray(componentFilters)) {
                 return componentFilters;
               }
               return componentFilters.filter(function(f) {
-                return f.type !== ComponentFilterLocation;
+                return f.type !== ComponentFilterLocation && f.type !== ComponentFilterActivitySlice;
               });
             }
             var vscodeFilepath = "vscode://file/{path}:{line}:{column}";
             function getDefaultPreset() {
-              return typeof process14.env.EDITOR_URL === "string" ? "custom" : "vscode";
+              return typeof utils_process.env.EDITOR_URL === "string" ? "custom" : "vscode";
             }
             function getDefaultOpenInEditorURL() {
-              return typeof process14.env.EDITOR_URL === "string" ? process14.env.EDITOR_URL : vscodeFilepath;
+              return typeof utils_process.env.EDITOR_URL === "string" ? utils_process.env.EDITOR_URL : vscodeFilepath;
             }
             function getOpenInEditorURL() {
               try {
@@ -31416,7 +31526,7 @@ var require_backend = __commonJS({
                   if (Number.isNaN(data)) {
                     return "nan";
                   } else if (!Number.isFinite(data)) {
-                    return "infinity";
+                    return data > 0 ? "infinity" : "-infinity";
                   } else {
                     return "number";
                   }
@@ -31769,6 +31879,7 @@ var require_backend = __commonJS({
                 case "boolean":
                 case "number":
                 case "infinity":
+                case "-infinity":
                 case "nan":
                 case "null":
                 case "undefined":
@@ -31816,19 +31927,16 @@ var require_backend = __commonJS({
             }
             function getProfilingSettings() {
               return {
-                recordChangeDescriptions: sessionStorageGetItem(SESSION_STORAGE_RECORD_CHANGE_DESCRIPTIONS_KEY) === "true",
-                recordTimeline: sessionStorageGetItem(SESSION_STORAGE_RECORD_TIMELINE_KEY) === "true"
+                recordChangeDescriptions: sessionStorageGetItem(SESSION_STORAGE_RECORD_CHANGE_DESCRIPTIONS_KEY) === "true"
               };
             }
-            function onReloadAndProfile(recordChangeDescriptions, recordTimeline) {
+            function onReloadAndProfile(recordChangeDescriptions) {
               sessionStorageSetItem(SESSION_STORAGE_RELOAD_AND_PROFILE_KEY, "true");
               sessionStorageSetItem(SESSION_STORAGE_RECORD_CHANGE_DESCRIPTIONS_KEY, recordChangeDescriptions ? "true" : "false");
-              sessionStorageSetItem(SESSION_STORAGE_RECORD_TIMELINE_KEY, recordTimeline ? "true" : "false");
             }
             function onReloadAndProfileFlagsReset() {
               sessionStorageRemoveItem(SESSION_STORAGE_RELOAD_AND_PROFILE_KEY);
               sessionStorageRemoveItem(SESSION_STORAGE_RECORD_CHANGE_DESCRIPTIONS_KEY);
-              sessionStorageRemoveItem(SESSION_STORAGE_RECORD_TIMELINE_KEY);
             }
             function unionOfTwoArrays(a, b) {
               var result = a;
@@ -32209,6 +32317,7 @@ var require_backend = __commonJS({
                   return _value;
                 }
                 case "infinity":
+                case "-infinity":
                 case "nan":
                 case "undefined":
                   cleaned.push(path);
@@ -32282,6 +32391,8 @@ var require_backend = __commonJS({
                   return;
                 } else if (value.type === "infinity") {
                   parent[last] = Infinity;
+                } else if (value.type === "-infinity") {
+                  parent[last] = -Infinity;
                 } else if (value.type === "nan") {
                   parent[last] = NaN;
                 } else if (value.type === "undefined") {
@@ -32534,7 +32645,7 @@ var require_backend = __commonJS({
               var formatted = safeToString(maybeMessage);
               if (typeof maybeMessage === "string") {
                 if (args.length) {
-                  var REGEXP = /(%?)(%([jds]))/g;
+                  var REGEXP = /(%?)(%([jdisf]))/g;
                   formatted = formatted.replace(REGEXP, function(match, escaped, ptn, flag) {
                     var arg = args.shift();
                     switch (flag) {
@@ -32711,7 +32822,7 @@ var require_backend = __commonJS({
                 baseComponentName: "",
                 hocNames: []
               };
-              var hocRegex = /([A-Z][a-zA-Z0-9]*?)\((.*)\)/g;
+              var hocRegex = /^([A-Za-z_$][A-Za-z0-9_$]*)\((.*)\)$/;
               var hocNames = [];
               var baseComponentName = displayName;
               var match;
@@ -33047,6 +33158,14 @@ var require_backend = __commonJS({
               return isReactNativeEnvironment() ? showOverlayNative(elements, agent2) : showOverlayWeb(elements, componentName, agent2, hideAfterTimeout);
             }
             ;
+            function Highlighter_typeof(o) {
+              "@babel/helpers - typeof";
+              return Highlighter_typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function(o2) {
+                return typeof o2;
+              } : function(o2) {
+                return o2 && "function" == typeof Symbol && o2.constructor === Symbol && o2 !== Symbol.prototype ? "symbol" : typeof o2;
+              }, Highlighter_typeof(o);
+            }
             var iframesListeningTo = /* @__PURE__ */ new Set();
             var inspectOnlySuspenseNodes = false;
             function setupHighlighter(bridge, agent2) {
@@ -33057,6 +33176,59 @@ var require_backend = __commonJS({
               bridge.addListener("shutdown", stopInspectingHost);
               bridge.addListener("startInspectingHost", startInspectingHost);
               bridge.addListener("stopInspectingHost", stopInspectingHost);
+              bridge.addListener("scrollTo", scrollDocumentTo);
+              bridge.addListener("requestScrollPosition", sendScroll);
+              var applyingScroll = false;
+              function scrollDocumentTo(_ref) {
+                var left = _ref.left, top = _ref.top, right = _ref.right, bottom = _ref.bottom;
+                if (isReactNativeEnvironment()) {
+                  return;
+                }
+                if (left === Math.round(window.scrollX) && top === Math.round(window.scrollY)) {
+                  return;
+                }
+                applyingScroll = true;
+                window.scrollTo({
+                  top,
+                  left,
+                  behavior: "smooth"
+                });
+              }
+              var scrollTimer = null;
+              function sendScroll() {
+                if (isReactNativeEnvironment()) {
+                  return;
+                }
+                if (scrollTimer) {
+                  clearTimeout(scrollTimer);
+                  scrollTimer = null;
+                }
+                if (applyingScroll) {
+                  return;
+                }
+                var left = window.scrollX;
+                var top = window.scrollY;
+                var right = left + window.innerWidth;
+                var bottom = top + window.innerHeight;
+                bridge.send("scrollTo", {
+                  left,
+                  top,
+                  right,
+                  bottom
+                });
+              }
+              function scrollEnd() {
+                sendScroll();
+                applyingScroll = false;
+              }
+              if ((typeof document === "undefined" ? "undefined" : Highlighter_typeof(document)) === "object" && typeof document.addEventListener === "function") {
+                document.addEventListener("scroll", function() {
+                  if (!scrollTimer) {
+                    scrollTimer = setTimeout(sendScroll, 400);
+                  }
+                });
+                document.addEventListener("scrollend", scrollEnd);
+              }
               function startInspectingHost(onlySuspenseNodes) {
                 inspectOnlySuspenseNodes = onlySuspenseNodes;
                 registerListenersOnWindow(window);
@@ -33101,8 +33273,8 @@ var require_backend = __commonJS({
               function clearHostInstanceHighlight() {
                 hideOverlay(agent2);
               }
-              function highlightHostInstance(_ref) {
-                var displayName = _ref.displayName, hideAfterTimeout = _ref.hideAfterTimeout, id = _ref.id, openBuiltinElementsPanel = _ref.openBuiltinElementsPanel, rendererID = _ref.rendererID, scrollIntoView = _ref.scrollIntoView;
+              function highlightHostInstance(_ref2) {
+                var displayName = _ref2.displayName, hideAfterTimeout = _ref2.hideAfterTimeout, id = _ref2.id, openBuiltinElementsPanel = _ref2.openBuiltinElementsPanel, rendererID = _ref2.rendererID, scrollIntoView = _ref2.scrollIntoView;
                 var renderer2 = agent2.rendererInterfaces[rendererID];
                 if (renderer2 == null) {
                   console.warn('Invalid renderer id "'.concat(rendererID, '" for element "').concat(id, '"'));
@@ -33121,7 +33293,7 @@ var require_backend = __commonJS({
                       continue;
                     }
                     var nodeRects = typeof node.getClientRects === "function" ? node.getClientRects() : [];
-                    if (nodeRects.length > 0 && (nodeRects.length > 2 || nodeRects[0].width > 0 || nodeRects[0].height > 0)) {
+                    if (typeof node.getClientRects === "undefined" || nodeRects.length > 0 && (nodeRects.length > 2 || nodeRects[0].width > 0 || nodeRects[0].height > 0)) {
                       if (scrollIntoView && typeof node.scrollIntoView === "function") {
                         if (scrollDelayTimer) {
                           clearTimeout(scrollDelayTimer);
@@ -33143,8 +33315,8 @@ var require_backend = __commonJS({
                 }
                 hideOverlay(agent2);
               }
-              function highlightHostInstances(_ref2) {
-                var displayName = _ref2.displayName, hideAfterTimeout = _ref2.hideAfterTimeout, elements = _ref2.elements, scrollIntoView = _ref2.scrollIntoView;
+              function highlightHostInstances(_ref3) {
+                var displayName = _ref3.displayName, hideAfterTimeout = _ref3.hideAfterTimeout, elements = _ref3.elements, scrollIntoView = _ref3.scrollIntoView;
                 var nodes = [];
                 for (var i = 0; i < elements.length; i++) {
                   var _elements$i = elements[i], id = _elements$i.id, rendererID = _elements$i.rendererID;
@@ -33198,9 +33370,12 @@ var require_backend = __commonJS({
                 return false;
               }
               var scrollDelayTimer = null;
-              function scrollToHostInstance(_ref3) {
-                var id = _ref3.id, rendererID = _ref3.rendererID;
+              function scrollToHostInstance(_ref4) {
+                var id = _ref4.id, rendererID = _ref4.rendererID;
                 hideOverlay(agent2);
+                if (isReactNativeEnvironment()) {
+                  return;
+                }
                 if (scrollDelayTimer) {
                   clearTimeout(scrollDelayTimer);
                   scrollDelayTimer = null;
@@ -33599,31 +33774,6 @@ var require_backend = __commonJS({
                 return o2 && "function" == typeof Symbol && o2.constructor === Symbol && o2 !== Symbol.prototype ? "symbol" : typeof o2;
               }, bridge_typeof(o);
             }
-            function bridge_toConsumableArray(arr) {
-              return bridge_arrayWithoutHoles(arr) || bridge_iterableToArray(arr) || bridge_unsupportedIterableToArray(arr) || bridge_nonIterableSpread();
-            }
-            function bridge_nonIterableSpread() {
-              throw new TypeError("Invalid attempt to spread non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method.");
-            }
-            function bridge_unsupportedIterableToArray(o, minLen) {
-              if (!o) return;
-              if (typeof o === "string") return bridge_arrayLikeToArray(o, minLen);
-              var n = Object.prototype.toString.call(o).slice(8, -1);
-              if (n === "Object" && o.constructor) n = o.constructor.name;
-              if (n === "Map" || n === "Set") return Array.from(o);
-              if (n === "Arguments" || /^(?:Ui|I)nt(?:8|16|32)(?:Clamped)?Array$/.test(n)) return bridge_arrayLikeToArray(o, minLen);
-            }
-            function bridge_iterableToArray(iter) {
-              if (typeof Symbol !== "undefined" && iter[Symbol.iterator] != null || iter["@@iterator"] != null) return Array.from(iter);
-            }
-            function bridge_arrayWithoutHoles(arr) {
-              if (Array.isArray(arr)) return bridge_arrayLikeToArray(arr);
-            }
-            function bridge_arrayLikeToArray(arr, len) {
-              if (len == null || len > arr.length) len = arr.length;
-              for (var i = 0, arr2 = new Array(len); i < len; i++) arr2[i] = arr[i];
-              return arr2;
-            }
             function bridge_classCallCheck(instance, Constructor) {
               if (!(instance instanceof Constructor)) {
                 throw new TypeError("Cannot call a class as a function");
@@ -33670,6 +33820,29 @@ var require_backend = __commonJS({
               return (_isNativeReflectConstruct = function _isNativeReflectConstruct2() {
                 return !!t;
               })();
+            }
+            function _get() {
+              if (typeof Reflect !== "undefined" && Reflect.get) {
+                _get = Reflect.get.bind();
+              } else {
+                _get = function _get2(target, property, receiver) {
+                  var base = _superPropBase(target, property);
+                  if (!base) return;
+                  var desc = Object.getOwnPropertyDescriptor(base, property);
+                  if (desc.get) {
+                    return desc.get.call(arguments.length < 3 ? target : receiver);
+                  }
+                  return desc.value;
+                };
+              }
+              return _get.apply(this, arguments);
+            }
+            function _superPropBase(object, property) {
+              while (!Object.prototype.hasOwnProperty.call(object, property)) {
+                object = _getPrototypeOf(object);
+                if (object === null) break;
+              }
+              return object;
             }
             function _getPrototypeOf(o) {
               _getPrototypeOf = Object.setPrototypeOf ? Object.getPrototypeOf.bind() : function _getPrototypeOf2(o2) {
@@ -33741,15 +33914,26 @@ var require_backend = __commonJS({
                 bridge_defineProperty(_this, "_flush", function() {
                   try {
                     if (_this._messageQueue.length) {
-                      for (var i = 0; i < _this._messageQueue.length; i += 2) {
-                        var _this$_wall;
-                        (_this$_wall = _this._wall).send.apply(_this$_wall, [_this._messageQueue[i]].concat(bridge_toConsumableArray(_this._messageQueue[i + 1])));
+                      for (var i = 0; i < _this._messageQueue.length; i++) {
+                        var _this$_messageQueue$i = _this._messageQueue[i], event = _this$_messageQueue$i.event, payload = _this$_messageQueue$i.payload;
+                        _this._wall.send(event, payload);
                       }
                       _this._messageQueue.length = 0;
                     }
                   } finally {
                     _this._scheduledFlush = false;
                   }
+                });
+                bridge_defineProperty(_this, "_handleMessage", function(message) {
+                  if (message === null || bridge_typeof(message) !== "object" || !("event" in message)) {
+                    return;
+                  }
+                  var event = message.event;
+                  if (typeof event !== "string" || event.length === 0) {
+                    throw new TypeError("Bridge event names must be non-empty strings.");
+                  }
+                  _this._assertNotShutdown("receive a message");
+                  _this.emit(event, message.payload);
                 });
                 bridge_defineProperty(_this, "overrideValueAtPath", function(_ref) {
                   var id = _ref.id, path = _ref.path, rendererID = _ref.rendererID, type = _ref.type, value = _ref.value;
@@ -33793,11 +33977,11 @@ var require_backend = __commonJS({
                   }
                 });
                 _this._wall = wall;
-                _this._wallUnlisten = wall.listen(function(message) {
-                  if (message && message.event) {
-                    _this.emit(message.event, message.payload);
-                  }
-                }) || null;
+                var wallUnlisten = wall.listen(_this._handleMessage);
+                if (typeof wallUnlisten !== "function") {
+                  throw new TypeError("Wall.listen() must return an unlisten function.");
+                }
+                _this._wallUnlisten = wallUnlisten;
                 _this.addListener("overrideValueAtPath", _this.overrideValueAtPath);
                 return _this;
               }
@@ -33808,16 +33992,32 @@ var require_backend = __commonJS({
                   return this._wall;
                 }
               }, {
+                key: "addListener",
+                value: function addListener(event, listener) {
+                  this._assertNotShutdown("add a listener");
+                  _get(_getPrototypeOf(Bridge2.prototype), "addListener", this).call(this, event, listener);
+                }
+              }, {
+                key: "emit",
+                value: function emit(event) {
+                  var _get2;
+                  this._assertNotShutdown("emit an event");
+                  for (var _len = arguments.length, args = new Array(_len > 1 ? _len - 1 : 0), _key = 1; _key < _len; _key++) {
+                    args[_key - 1] = arguments[_key];
+                  }
+                  (_get2 = _get(_getPrototypeOf(Bridge2.prototype), "emit", this)).call.apply(_get2, [this, event].concat(args));
+                }
+              }, {
                 key: "send",
-                value: function send(event) {
-                  if (this._isShutdown) {
-                    console.warn('Cannot send message "'.concat(event, '" through a Bridge that has been shutdown.'));
-                    return;
+                value: function send(event, payload) {
+                  this._assertNotShutdown("send a message");
+                  if (typeof event !== "string" || event.length === 0) {
+                    throw new TypeError("Bridge event names must be non-empty strings.");
                   }
-                  for (var _len = arguments.length, payload = new Array(_len > 1 ? _len - 1 : 0), _key = 1; _key < _len; _key++) {
-                    payload[_key - 1] = arguments[_key];
-                  }
-                  this._messageQueue.push(event, payload);
+                  this._messageQueue.push({
+                    event,
+                    payload
+                  });
                   if (!this._scheduledFlush) {
                     this._scheduledFlush = true;
                     if (typeof devtoolsJestTestScheduler === "function") {
@@ -33830,25 +34030,29 @@ var require_backend = __commonJS({
               }, {
                 key: "shutdown",
                 value: function shutdown() {
-                  if (this._isShutdown) {
-                    console.warn("Bridge was already shutdown.");
-                    return;
-                  }
+                  this._assertNotShutdown("shut down");
                   this.emit("shutdown");
                   this.send("shutdown");
                   this._isShutdown = true;
-                  this.addListener = function() {
-                  };
-                  this.emit = function() {
-                  };
                   this.removeAllListeners();
                   var wallUnlisten = this._wallUnlisten;
-                  if (wallUnlisten) {
-                    wallUnlisten();
+                  this._wallUnlisten = null;
+                  try {
+                    if (wallUnlisten !== null) {
+                      wallUnlisten();
+                    }
+                  } finally {
+                    do {
+                      this._flush();
+                    } while (this._messageQueue.length);
                   }
-                  do {
-                    this._flush();
-                  } while (this._messageQueue.length);
+                }
+              }, {
+                key: "_assertNotShutdown",
+                value: function _assertNotShutdown(action) {
+                  if (this._isShutdown) {
+                    throw new Error("Cannot ".concat(action, " through a Bridge that has been shut down."));
+                  }
                 }
               }]);
             })(EventEmitter4);
@@ -34145,7 +34349,7 @@ var require_backend = __commonJS({
                   }
                 });
                 agent_defineProperty(_this, "getBackendVersion", function() {
-                  var version = "7.0.1-3cde211b0c";
+                  var version = "8.0.0-1d34f91dfd";
                   if (version) {
                     _this._bridge.send("backendVersion", version);
                   }
@@ -34310,12 +34514,10 @@ var require_backend = __commonJS({
                   }
                 });
                 agent_defineProperty(_this, "overrideSuspenseMilestone", function(_ref14) {
-                  var suspendedSet = _ref14.suspendedSet;
-                  for (var rendererID in _this._rendererInterfaces) {
-                    var renderer2 = _this._rendererInterfaces[rendererID];
-                    if (renderer2.supportsTogglingSuspense) {
-                      renderer2.overrideSuspenseMilestone(suspendedSet);
-                    }
+                  var rendererID = _ref14.rendererID, suspendedSet = _ref14.suspendedSet;
+                  var renderer2 = _this._rendererInterfaces[rendererID];
+                  if (renderer2.supportsTogglingSuspense) {
+                    renderer2.overrideSuspenseMilestone(suspendedSet);
                   }
                 });
                 agent_defineProperty(_this, "overrideValueAtPath", function(_ref15) {
@@ -34379,9 +34581,9 @@ var require_backend = __commonJS({
                   _this._bridge.send("isReloadAndProfileSupportedByBackend", true);
                 });
                 agent_defineProperty(_this, "reloadAndProfile", function(_ref20) {
-                  var recordChangeDescriptions = _ref20.recordChangeDescriptions, recordTimeline = _ref20.recordTimeline;
+                  var recordChangeDescriptions = _ref20.recordChangeDescriptions;
                   if (typeof _this._onReloadAndProfile === "function") {
-                    _this._onReloadAndProfile(recordChangeDescriptions, recordTimeline);
+                    _this._onReloadAndProfile(recordChangeDescriptions);
                   }
                   _this._bridge.send("reloadAppForProfiling");
                 });
@@ -34404,10 +34606,7 @@ var require_backend = __commonJS({
                 });
                 agent_defineProperty(_this, "syncSelectionFromBuiltinElementsPanel", function() {
                   var target = window.__REACT_DEVTOOLS_GLOBAL_HOOK__.$0;
-                  if (target == null) {
-                    return;
-                  }
-                  _this.selectNode(target);
+                  _this.selectNode(target == null ? null : target);
                 });
                 agent_defineProperty(_this, "shutdown", function() {
                   _this.emit("shutdown");
@@ -34415,11 +34614,11 @@ var require_backend = __commonJS({
                   _this.removeAllListeners();
                 });
                 agent_defineProperty(_this, "startProfiling", function(_ref22) {
-                  var recordChangeDescriptions = _ref22.recordChangeDescriptions, recordTimeline = _ref22.recordTimeline;
+                  var recordChangeDescriptions = _ref22.recordChangeDescriptions;
                   _this._isProfiling = true;
                   for (var rendererID in _this._rendererInterfaces) {
                     var renderer2 = _this._rendererInterfaces[rendererID];
-                    renderer2.startProfiling(recordChangeDescriptions, recordTimeline);
+                    renderer2.startProfiling(recordChangeDescriptions);
                   }
                   _this._bridge.send("profilingStatus", _this._isProfiling);
                 });
@@ -34467,6 +34666,10 @@ var require_backend = __commonJS({
                       }
                     }
                     renderer2.updateComponentFilters(componentFilters);
+                  }
+                  var target = window.__REACT_DEVTOOLS_GLOBAL_HOOK__.$0;
+                  if (target != null) {
+                    _this.selectNode(target);
                   }
                 });
                 agent_defineProperty(_this, "getEnvironmentNames", function() {
@@ -34680,24 +34883,14 @@ var require_backend = __commonJS({
               }, {
                 key: "selectNode",
                 value: function selectNode(target) {
-                  var match = this.getIDForHostInstance(target);
-                  if (match !== null) {
-                    this._bridge.send("selectElement", match.id);
-                  }
+                  var match = target !== null ? this.getIDForHostInstance(target) : null;
+                  this._bridge.send("selectElement", match !== null ? match.id : null);
                 }
               }, {
                 key: "registerRendererInterface",
                 value: function registerRendererInterface(rendererID, rendererInterface) {
                   this._rendererInterfaces[rendererID] = rendererInterface;
                   rendererInterface.setTraceUpdatesEnabled(this._traceUpdatesEnabled);
-                  var renderer2 = rendererInterface.renderer;
-                  if (renderer2 !== null) {
-                    var devRenderer = renderer2.bundleType === 1;
-                    var enableSuspenseTab = devRenderer && gte(renderer2.version, "19.3.0-canary");
-                    if (enableSuspenseTab) {
-                      this._bridge.send("enableSuspenseTab");
-                    }
-                  }
                   var selection = this._persistedSelection;
                   if (selection !== null && selection.rendererID === rendererID) {
                     rendererInterface.setTrackedPath(selection.path);
@@ -34954,7 +35147,27 @@ var require_backend = __commonJS({
                           } catch (x) {
                             control = x;
                           }
-                          fn.call(Fake.prototype);
+                          var prototypeModified = false;
+                          var prevProps;
+                          try {
+                            prevProps = Object.getOwnPropertyDescriptor(fn.prototype, "props");
+                            Object.defineProperty(fn.prototype, "props", {
+                              configurable: true,
+                              set: function set() {
+                                throw Error();
+                              }
+                            });
+                            prototypeModified = true;
+                            new fn();
+                          } finally {
+                            if (prototypeModified) {
+                              if (prevProps !== void 0) {
+                                Object.defineProperty(fn.prototype, "props", prevProps);
+                              } else {
+                                delete fn.prototype.props;
+                              }
+                            }
+                          }
                         }
                       } else {
                         try {
@@ -35442,36 +35655,36 @@ var require_backend = __commonJS({
               var result = [];
               for (var i = framesToSkip; i < structuredStackTrace.length; i++) {
                 var callSite = structuredStackTrace[i];
-                var _name = callSite.getFunctionName() || "<anonymous>";
+                var _name = typeof callSite.getFunctionName === "function" ? callSite.getFunctionName() || "<anonymous>" : "";
                 if (_name.includes("react_stack_bottom_frame") || _name.includes("react-stack-bottom-frame")) {
                   break;
-                } else if (callSite.isNative()) {
-                  var isAsync = callSite.isAsync();
+                } else if (typeof callSite.isNative === "function" && callSite.isNative()) {
+                  var isAsync = typeof callSite.isAsync === "function" && callSite.isAsync();
                   result.push([_name, "", 0, 0, 0, 0, isAsync]);
                 } else {
-                  if (callSite.isConstructor()) {
+                  if (typeof callSite.isConstructor === "function" && callSite.isConstructor()) {
                     _name = "new " + _name;
-                  } else if (!callSite.isToplevel()) {
+                  } else if (typeof callSite.isToplevel === "function" && !callSite.isToplevel()) {
                     _name = getMethodCallName(callSite);
                   }
                   if (_name === "<anonymous>") {
                     _name = "";
                   }
-                  var filename = callSite.getScriptNameOrSourceURL() || "<anonymous>";
+                  var filename = typeof callSite.getScriptNameOrSourceURL === "function" ? callSite.getScriptNameOrSourceURL() || "<anonymous>" : "";
                   if (filename === "<anonymous>") {
                     filename = "";
-                    if (callSite.isEval()) {
-                      var origin = callSite.getEvalOrigin();
+                    if (typeof callSite.isEval === "function" && callSite.isEval()) {
+                      var origin = typeof callSite.getEvalOrigin === "function" ? callSite.getEvalOrigin() : null;
                       if (origin) {
                         filename = origin.toString() + ", <anonymous>";
                       }
                     }
                   }
-                  var line = callSite.getLineNumber() || 0;
-                  var col = callSite.getColumnNumber() || 0;
+                  var line = typeof callSite.getLineNumber === "function" && callSite.getLineNumber() || 0;
+                  var col = typeof callSite.getColumnNumber === "function" && callSite.getColumnNumber() || 0;
                   var enclosingLine = typeof callSite.getEnclosingLineNumber === "function" ? callSite.getEnclosingLineNumber() || 0 : 0;
                   var enclosingCol = typeof callSite.getEnclosingColumnNumber === "function" ? callSite.getEnclosingColumnNumber() || 0 : 0;
-                  var _isAsync = callSite.isAsync();
+                  var _isAsync = typeof callSite.isAsync === "function" && callSite.isAsync();
                   result.push([_name, filename, line, col, enclosingLine, enclosingCol, _isAsync]);
                 }
               }
@@ -35573,20 +35786,16 @@ var require_backend = __commonJS({
             var SUSPENSE_LIST_SYMBOL_STRING = "Symbol(react.suspense_list)";
             var SERVER_CONTEXT_DEFAULT_VALUE_NOT_LOADED_SYMBOL_STRING = "Symbol(react.server_context.defaultValue)";
             var ReactSymbols_REACT_MEMO_CACHE_SENTINEL = /* @__PURE__ */ Symbol.for("react.memo_cache_sentinel");
+            var ReactSymbols_REACT_OPTIMISTIC_KEY = /* @__PURE__ */ Symbol.for("react.optimistic_key");
             ;
+            var enableActivitySlices = (
+              /* unused pure expression or super */
+              null
+            );
             var enableLogger = false;
             var enableStyleXFeatures = false;
             var isInternalFacebookBuild = false;
             null;
-            ;
-            function is(x, y) {
-              return x === y && (x !== 0 || 1 / x === 1 / y) || x !== x && y !== y;
-            }
-            var objectIs = typeof Object.is === "function" ? Object.is : is;
-            const shared_objectIs = objectIs;
-            ;
-            var hasOwnProperty_hasOwnProperty = Object.prototype.hasOwnProperty;
-            const shared_hasOwnProperty = hasOwnProperty_hasOwnProperty;
             ;
             function ReactIODescription_typeof(o) {
               "@babel/helpers - typeof";
@@ -35650,1328 +35859,114 @@ var require_backend = __commonJS({
               }
             }
             ;
-            function describeFiber(workTagMap, workInProgress, currentDispatcherRef) {
-              var HostHoistable = workTagMap.HostHoistable, HostSingleton = workTagMap.HostSingleton, HostComponent = workTagMap.HostComponent, LazyComponent = workTagMap.LazyComponent, SuspenseComponent = workTagMap.SuspenseComponent, SuspenseListComponent = workTagMap.SuspenseListComponent, FunctionComponent = workTagMap.FunctionComponent, IndeterminateComponent = workTagMap.IndeterminateComponent, SimpleMemoComponent = workTagMap.SimpleMemoComponent, ForwardRef = workTagMap.ForwardRef, ClassComponent = workTagMap.ClassComponent, ViewTransitionComponent = workTagMap.ViewTransitionComponent, ActivityComponent = workTagMap.ActivityComponent;
-              switch (workInProgress.tag) {
-                case HostHoistable:
-                case HostSingleton:
-                case HostComponent:
-                  return describeBuiltInComponentFrame(workInProgress.type);
-                case LazyComponent:
-                  return describeBuiltInComponentFrame("Lazy");
-                case SuspenseComponent:
-                  return describeBuiltInComponentFrame("Suspense");
-                case SuspenseListComponent:
-                  return describeBuiltInComponentFrame("SuspenseList");
-                case ViewTransitionComponent:
-                  return describeBuiltInComponentFrame("ViewTransition");
-                case ActivityComponent:
-                  return describeBuiltInComponentFrame("Activity");
-                case FunctionComponent:
-                case IndeterminateComponent:
-                case SimpleMemoComponent:
-                  return describeFunctionComponentFrame(workInProgress.type, currentDispatcherRef);
-                case ForwardRef:
-                  return describeFunctionComponentFrame(workInProgress.type.render, currentDispatcherRef);
-                case ClassComponent:
-                  return describeClassComponentFrame(workInProgress.type, currentDispatcherRef);
-                default:
-                  return "";
-              }
-            }
-            function getStackByFiberInDevAndProd(workTagMap, workInProgress, currentDispatcherRef) {
-              try {
-                var info2 = "";
-                var node = workInProgress;
-                do {
-                  info2 += describeFiber(workTagMap, node, currentDispatcherRef);
-                  var debugInfo = node._debugInfo;
-                  if (debugInfo) {
-                    for (var i = debugInfo.length - 1; i >= 0; i--) {
-                      var entry = debugInfo[i];
-                      if (typeof entry.name === "string") {
-                        info2 += describeDebugInfoFrame(entry.name, entry.env);
-                      }
-                    }
-                  }
-                  node = node.return;
-                } while (node);
-                return info2;
-              } catch (x) {
-                return "\nError generating stack: " + x.message + "\n" + x.stack;
-              }
-            }
-            function getSourceLocationByFiber(workTagMap, fiber, currentDispatcherRef) {
-              try {
-                var info2 = describeFiber(workTagMap, fiber, currentDispatcherRef);
-                if (info2 !== "") {
-                  return info2.slice(1);
-                }
-              } catch (x) {
-                console.error(x);
-              }
-              return null;
-            }
-            function DevToolsFiberComponentStack_supportsConsoleTasks(fiber) {
-              return !!fiber._debugTask;
-            }
-            function supportsOwnerStacks(fiber) {
-              return fiber._debugStack !== void 0;
-            }
-            function getOwnerStackByFiberInDev(workTagMap, workInProgress, currentDispatcherRef) {
-              var HostHoistable = workTagMap.HostHoistable, HostSingleton = workTagMap.HostSingleton, HostText = workTagMap.HostText, HostComponent = workTagMap.HostComponent, SuspenseComponent = workTagMap.SuspenseComponent, SuspenseListComponent = workTagMap.SuspenseListComponent, ViewTransitionComponent = workTagMap.ViewTransitionComponent, ActivityComponent = workTagMap.ActivityComponent;
-              try {
-                var info2 = "";
-                if (workInProgress.tag === HostText) {
-                  workInProgress = workInProgress.return;
-                }
-                switch (workInProgress.tag) {
-                  case HostHoistable:
-                  case HostSingleton:
-                  case HostComponent:
-                    info2 += describeBuiltInComponentFrame(workInProgress.type);
-                    break;
-                  case SuspenseComponent:
-                    info2 += describeBuiltInComponentFrame("Suspense");
-                    break;
-                  case SuspenseListComponent:
-                    info2 += describeBuiltInComponentFrame("SuspenseList");
-                    break;
-                  case ViewTransitionComponent:
-                    info2 += describeBuiltInComponentFrame("ViewTransition");
-                    break;
-                  case ActivityComponent:
-                    info2 += describeBuiltInComponentFrame("Activity");
-                    break;
-                }
-                var owner = workInProgress;
-                while (owner) {
-                  if (typeof owner.tag === "number") {
-                    var fiber = owner;
-                    owner = fiber._debugOwner;
-                    var debugStack = fiber._debugStack;
-                    if (owner && debugStack) {
-                      if (typeof debugStack !== "string") {
-                        debugStack = formatOwnerStack(debugStack);
-                      }
-                      if (debugStack !== "") {
-                        info2 += "\n" + debugStack;
-                      }
-                    }
-                  } else if (owner.debugStack != null) {
-                    var ownerStack = owner.debugStack;
-                    owner = owner.owner;
-                    if (owner && ownerStack) {
-                      info2 += "\n" + formatOwnerStack(ownerStack);
-                    }
-                  } else {
-                    break;
-                  }
-                }
-                return info2;
-              } catch (x) {
-                return "\nError generating stack: " + x.message + "\n" + x.stack;
-              }
-            }
-            ;
-            var cachedStyleNameToValueMap = /* @__PURE__ */ new Map();
-            function getStyleXData(data) {
-              var sources = /* @__PURE__ */ new Set();
-              var resolvedStyles = {};
-              crawlData(data, sources, resolvedStyles);
-              return {
-                sources: Array.from(sources).sort(),
-                resolvedStyles
-              };
-            }
-            function crawlData(data, sources, resolvedStyles) {
-              if (data == null) {
-                return;
-              }
-              if (src_isArray(data)) {
-                data.forEach(function(entry) {
-                  if (entry == null) {
-                    return;
-                  }
-                  if (src_isArray(entry)) {
-                    crawlData(entry, sources, resolvedStyles);
-                  } else {
-                    crawlObjectProperties(entry, sources, resolvedStyles);
-                  }
-                });
-              } else {
-                crawlObjectProperties(data, sources, resolvedStyles);
-              }
-              resolvedStyles = Object.fromEntries(Object.entries(resolvedStyles).sort());
-            }
-            function crawlObjectProperties(entry, sources, resolvedStyles) {
-              var keys = Object.keys(entry);
-              keys.forEach(function(key) {
-                var value = entry[key];
-                if (typeof value === "string") {
-                  if (key === value) {
-                    sources.add(key);
-                  } else {
-                    var propertyValue = getPropertyValueForStyleName(value);
-                    if (propertyValue != null) {
-                      resolvedStyles[key] = propertyValue;
-                    }
-                  }
-                } else {
-                  var nestedStyle = {};
-                  resolvedStyles[key] = nestedStyle;
-                  crawlData([value], sources, nestedStyle);
-                }
-              });
-            }
-            function getPropertyValueForStyleName(styleName) {
-              if (cachedStyleNameToValueMap.has(styleName)) {
-                return cachedStyleNameToValueMap.get(styleName);
-              }
-              for (var styleSheetIndex = 0; styleSheetIndex < document.styleSheets.length; styleSheetIndex++) {
-                var styleSheet = document.styleSheets[styleSheetIndex];
-                var rules = null;
-                try {
-                  rules = styleSheet.cssRules;
-                } catch (_e) {
-                  continue;
-                }
-                for (var ruleIndex = 0; ruleIndex < rules.length; ruleIndex++) {
-                  if (!(rules[ruleIndex] instanceof CSSStyleRule)) {
-                    continue;
-                  }
-                  var rule = rules[ruleIndex];
-                  var cssText = rule.cssText, selectorText = rule.selectorText, style = rule.style;
-                  if (selectorText != null) {
-                    if (selectorText.startsWith(".".concat(styleName))) {
-                      var match = cssText.match(/{ *([a-z\-]+):/);
-                      if (match !== null) {
-                        var property = match[1];
-                        var value = style.getPropertyValue(property);
-                        cachedStyleNameToValueMap.set(styleName, value);
-                        return value;
-                      } else {
-                        return null;
-                      }
-                    }
-                  }
-                }
-              }
-              return null;
-            }
-            ;
-            var CHANGE_LOG_URL = "https://github.com/facebook/react/blob/main/packages/react-devtools/CHANGELOG.md";
-            var UNSUPPORTED_VERSION_URL = "https://reactjs.org/blog/2019/08/15/new-react-devtools.html#how-do-i-get-the-old-version-back";
-            var REACT_DEVTOOLS_WORKPLACE_URL = "https://fburl.com/react-devtools-workplace-group";
-            var THEME_STYLES = {
-              light: {
-                "--color-attribute-name": "#ef6632",
-                "--color-attribute-name-not-editable": "#23272f",
-                "--color-attribute-name-inverted": "rgba(255, 255, 255, 0.7)",
-                "--color-attribute-value": "#1a1aa6",
-                "--color-attribute-value-inverted": "#ffffff",
-                "--color-attribute-editable-value": "#1a1aa6",
-                "--color-background": "#ffffff",
-                "--color-background-hover": "rgba(0, 136, 250, 0.1)",
-                "--color-background-inactive": "#e5e5e5",
-                "--color-background-invalid": "#fff0f0",
-                "--color-background-selected": "#0088fa",
-                "--color-button-background": "#ffffff",
-                "--color-button-background-focus": "#ededed",
-                "--color-button-background-hover": "rgba(0, 0, 0, 0.2)",
-                "--color-button": "#5f6673",
-                "--color-button-disabled": "#cfd1d5",
-                "--color-button-active": "#0088fa",
-                "--color-button-focus": "#23272f",
-                "--color-button-hover": "#23272f",
-                "--color-border": "#eeeeee",
-                "--color-commit-did-not-render-fill": "#cfd1d5",
-                "--color-commit-did-not-render-fill-text": "#000000",
-                "--color-commit-did-not-render-pattern": "#cfd1d5",
-                "--color-commit-did-not-render-pattern-text": "#333333",
-                "--color-commit-gradient-0": "#37afa9",
-                "--color-commit-gradient-1": "#63b19e",
-                "--color-commit-gradient-2": "#80b393",
-                "--color-commit-gradient-3": "#97b488",
-                "--color-commit-gradient-4": "#abb67d",
-                "--color-commit-gradient-5": "#beb771",
-                "--color-commit-gradient-6": "#cfb965",
-                "--color-commit-gradient-7": "#dfba57",
-                "--color-commit-gradient-8": "#efbb49",
-                "--color-commit-gradient-9": "#febc38",
-                "--color-commit-gradient-text": "#000000",
-                "--color-component-name": "#6a51b2",
-                "--color-component-name-inverted": "#ffffff",
-                "--color-component-badge-background": "#e6e6e6",
-                "--color-component-badge-background-inverted": "rgba(255, 255, 255, 0.25)",
-                "--color-component-badge-count": "#777d88",
-                "--color-component-badge-count-inverted": "rgba(255, 255, 255, 0.7)",
-                "--color-console-error-badge-text": "#ffffff",
-                "--color-console-error-background": "#fff0f0",
-                "--color-console-error-border": "#ffd6d6",
-                "--color-console-error-icon": "#eb3941",
-                "--color-console-error-text": "#fe2e31",
-                "--color-console-warning-badge-text": "#000000",
-                "--color-console-warning-background": "#fffbe5",
-                "--color-console-warning-border": "#fff5c1",
-                "--color-console-warning-icon": "#f4bd00",
-                "--color-console-warning-text": "#64460c",
-                "--color-context-background": "rgba(0,0,0,.9)",
-                "--color-context-background-hover": "rgba(255, 255, 255, 0.1)",
-                "--color-context-background-selected": "#178fb9",
-                "--color-context-border": "#3d424a",
-                "--color-context-text": "#ffffff",
-                "--color-context-text-selected": "#ffffff",
-                "--color-dim": "#777d88",
-                "--color-dimmer": "#cfd1d5",
-                "--color-dimmest": "#eff0f1",
-                "--color-error-background": "hsl(0, 100%, 97%)",
-                "--color-error-border": "hsl(0, 100%, 92%)",
-                "--color-error-text": "#ff0000",
-                "--color-expand-collapse-toggle": "#777d88",
-                "--color-forget-badge-background": "#2683e2",
-                "--color-forget-badge-background-inverted": "#1a6bbc",
-                "--color-forget-text": "#fff",
-                "--color-link": "#0000ff",
-                "--color-modal-background": "rgba(255, 255, 255, 0.75)",
-                "--color-bridge-version-npm-background": "#eff0f1",
-                "--color-bridge-version-npm-text": "#000000",
-                "--color-bridge-version-number": "#0088fa",
-                "--color-primitive-hook-badge-background": "#e5e5e5",
-                "--color-primitive-hook-badge-text": "#5f6673",
-                "--color-record-active": "#fc3a4b",
-                "--color-record-hover": "#3578e5",
-                "--color-record-inactive": "#0088fa",
-                "--color-resize-bar": "#eeeeee",
-                "--color-resize-bar-active": "#dcdcdc",
-                "--color-resize-bar-border": "#d1d1d1",
-                "--color-resize-bar-dot": "#333333",
-                "--color-timeline-internal-module": "#d1d1d1",
-                "--color-timeline-internal-module-hover": "#c9c9c9",
-                "--color-timeline-internal-module-text": "#444",
-                "--color-timeline-native-event": "#ccc",
-                "--color-timeline-native-event-hover": "#aaa",
-                "--color-timeline-network-primary": "#fcf3dc",
-                "--color-timeline-network-primary-hover": "#f0e7d1",
-                "--color-timeline-network-secondary": "#efc457",
-                "--color-timeline-network-secondary-hover": "#e3ba52",
-                "--color-timeline-priority-background": "#f6f6f6",
-                "--color-timeline-priority-border": "#eeeeee",
-                "--color-timeline-user-timing": "#c9cacd",
-                "--color-timeline-user-timing-hover": "#93959a",
-                "--color-timeline-react-idle": "#d3e5f6",
-                "--color-timeline-react-idle-hover": "#c3d9ef",
-                "--color-timeline-react-render": "#9fc3f3",
-                "--color-timeline-react-render-hover": "#83afe9",
-                "--color-timeline-react-render-text": "#11365e",
-                "--color-timeline-react-commit": "#c88ff0",
-                "--color-timeline-react-commit-hover": "#b281d6",
-                "--color-timeline-react-commit-text": "#3e2c4a",
-                "--color-timeline-react-layout-effects": "#b281d6",
-                "--color-timeline-react-layout-effects-hover": "#9d71bd",
-                "--color-timeline-react-layout-effects-text": "#3e2c4a",
-                "--color-timeline-react-passive-effects": "#b281d6",
-                "--color-timeline-react-passive-effects-hover": "#9d71bd",
-                "--color-timeline-react-passive-effects-text": "#3e2c4a",
-                "--color-timeline-react-schedule": "#9fc3f3",
-                "--color-timeline-react-schedule-hover": "#2683E2",
-                "--color-timeline-react-suspense-rejected": "#f1cc14",
-                "--color-timeline-react-suspense-rejected-hover": "#ffdf37",
-                "--color-timeline-react-suspense-resolved": "#a6e59f",
-                "--color-timeline-react-suspense-resolved-hover": "#89d281",
-                "--color-timeline-react-suspense-unresolved": "#c9cacd",
-                "--color-timeline-react-suspense-unresolved-hover": "#93959a",
-                "--color-timeline-thrown-error": "#ee1638",
-                "--color-timeline-thrown-error-hover": "#da1030",
-                "--color-timeline-text-color": "#000000",
-                "--color-timeline-text-dim-color": "#ccc",
-                "--color-timeline-react-work-border": "#eeeeee",
-                "--color-timebar-background": "#f6f6f6",
-                "--color-search-match": "yellow",
-                "--color-search-match-current": "#f7923b",
-                "--color-selected-tree-highlight-active": "rgba(0, 136, 250, 0.1)",
-                "--color-selected-tree-highlight-inactive": "rgba(0, 0, 0, 0.05)",
-                "--color-scroll-caret": "rgba(150, 150, 150, 0.5)",
-                "--color-tab-selected-border": "#0088fa",
-                "--color-text": "#000000",
-                "--color-text-invalid": "#ff0000",
-                "--color-text-selected": "#ffffff",
-                "--color-toggle-background-invalid": "#fc3a4b",
-                "--color-toggle-background-on": "#0088fa",
-                "--color-toggle-background-off": "#cfd1d5",
-                "--color-toggle-text": "#ffffff",
-                "--color-warning-background": "#fb3655",
-                "--color-warning-background-hover": "#f82042",
-                "--color-warning-text-color": "#ffffff",
-                "--color-warning-text-color-inverted": "#fd4d69",
-                "--color-suspense-default": "#0088fa",
-                "--color-transition-default": "#6a51b2",
-                "--color-suspense-server": "#62bc6a",
-                "--color-transition-server": "#3f7844",
-                "--color-suspense-other": "#f3ce49",
-                "--color-transition-other": "#917b2c",
-                "--color-suspense-errored": "#d57066",
-                "--color-scroll-thumb": "#c2c2c2",
-                "--color-scroll-track": "#fafafa",
-                "--color-tooltip-background": "rgba(0, 0, 0, 0.9)",
-                "--color-tooltip-text": "#ffffff",
-                "--elevation-4": "0 2px 4px -1px rgba(0,0,0,.2),0 4px 5px 0 rgba(0,0,0,.14),0 1px 10px 0 rgba(0,0,0,.12)"
-              },
-              dark: {
-                "--color-attribute-name": "#9d87d2",
-                "--color-attribute-name-not-editable": "#ededed",
-                "--color-attribute-name-inverted": "#282828",
-                "--color-attribute-value": "#cedae0",
-                "--color-attribute-value-inverted": "#ffffff",
-                "--color-attribute-editable-value": "yellow",
-                "--color-background": "#282c34",
-                "--color-background-hover": "rgba(255, 255, 255, 0.1)",
-                "--color-background-inactive": "#3d424a",
-                "--color-background-invalid": "#5c0000",
-                "--color-background-selected": "#178fb9",
-                "--color-button-background": "#282c34",
-                "--color-button-background-focus": "#3d424a",
-                "--color-button-background-hover": "rgba(255, 255, 255, 0.2)",
-                "--color-button": "#afb3b9",
-                "--color-button-active": "#61dafb",
-                "--color-button-disabled": "#4f5766",
-                "--color-button-focus": "#a2e9fc",
-                "--color-button-hover": "#ededed",
-                "--color-border": "#3d424a",
-                "--color-commit-did-not-render-fill": "#777d88",
-                "--color-commit-did-not-render-fill-text": "#000000",
-                "--color-commit-did-not-render-pattern": "#666c77",
-                "--color-commit-did-not-render-pattern-text": "#ffffff",
-                "--color-commit-gradient-0": "#37afa9",
-                "--color-commit-gradient-1": "#63b19e",
-                "--color-commit-gradient-2": "#80b393",
-                "--color-commit-gradient-3": "#97b488",
-                "--color-commit-gradient-4": "#abb67d",
-                "--color-commit-gradient-5": "#beb771",
-                "--color-commit-gradient-6": "#cfb965",
-                "--color-commit-gradient-7": "#dfba57",
-                "--color-commit-gradient-8": "#efbb49",
-                "--color-commit-gradient-9": "#febc38",
-                "--color-commit-gradient-text": "#000000",
-                "--color-component-name": "#61dafb",
-                "--color-component-name-inverted": "#282828",
-                "--color-component-badge-background": "#5e6167",
-                "--color-component-badge-background-inverted": "#46494e",
-                "--color-component-badge-count": "#8f949d",
-                "--color-component-badge-count-inverted": "rgba(255, 255, 255, 0.85)",
-                "--color-console-error-badge-text": "#000000",
-                "--color-console-error-background": "#290000",
-                "--color-console-error-border": "#5c0000",
-                "--color-console-error-icon": "#eb3941",
-                "--color-console-error-text": "#fc7f7f",
-                "--color-console-warning-badge-text": "#000000",
-                "--color-console-warning-background": "#332b00",
-                "--color-console-warning-border": "#665500",
-                "--color-console-warning-icon": "#f4bd00",
-                "--color-console-warning-text": "#f5f2ed",
-                "--color-context-background": "rgba(255,255,255,.95)",
-                "--color-context-background-hover": "rgba(0, 136, 250, 0.1)",
-                "--color-context-background-selected": "#0088fa",
-                "--color-context-border": "#eeeeee",
-                "--color-context-text": "#000000",
-                "--color-context-text-selected": "#ffffff",
-                "--color-dim": "#8f949d",
-                "--color-dimmer": "#777d88",
-                "--color-dimmest": "#4f5766",
-                "--color-error-background": "#200",
-                "--color-error-border": "#900",
-                "--color-error-text": "#f55",
-                "--color-expand-collapse-toggle": "#8f949d",
-                "--color-forget-badge-background": "#2683e2",
-                "--color-forget-badge-background-inverted": "#1a6bbc",
-                "--color-forget-text": "#fff",
-                "--color-link": "#61dafb",
-                "--color-modal-background": "rgba(0, 0, 0, 0.75)",
-                "--color-bridge-version-npm-background": "rgba(0, 0, 0, 0.25)",
-                "--color-bridge-version-npm-text": "#ffffff",
-                "--color-bridge-version-number": "yellow",
-                "--color-primitive-hook-badge-background": "rgba(0, 0, 0, 0.25)",
-                "--color-primitive-hook-badge-text": "rgba(255, 255, 255, 0.7)",
-                "--color-record-active": "#fc3a4b",
-                "--color-record-hover": "#a2e9fc",
-                "--color-record-inactive": "#61dafb",
-                "--color-resize-bar": "#282c34",
-                "--color-resize-bar-active": "#31363f",
-                "--color-resize-bar-border": "#3d424a",
-                "--color-resize-bar-dot": "#cfd1d5",
-                "--color-timeline-internal-module": "#303542",
-                "--color-timeline-internal-module-hover": "#363b4a",
-                "--color-timeline-internal-module-text": "#7f8899",
-                "--color-timeline-native-event": "#b2b2b2",
-                "--color-timeline-native-event-hover": "#949494",
-                "--color-timeline-network-primary": "#fcf3dc",
-                "--color-timeline-network-primary-hover": "#e3dbc5",
-                "--color-timeline-network-secondary": "#efc457",
-                "--color-timeline-network-secondary-hover": "#d6af4d",
-                "--color-timeline-priority-background": "#1d2129",
-                "--color-timeline-priority-border": "#282c34",
-                "--color-timeline-user-timing": "#c9cacd",
-                "--color-timeline-user-timing-hover": "#93959a",
-                "--color-timeline-react-idle": "#3d485b",
-                "--color-timeline-react-idle-hover": "#465269",
-                "--color-timeline-react-render": "#2683E2",
-                "--color-timeline-react-render-hover": "#1a76d4",
-                "--color-timeline-react-render-text": "#11365e",
-                "--color-timeline-react-commit": "#731fad",
-                "--color-timeline-react-commit-hover": "#611b94",
-                "--color-timeline-react-commit-text": "#e5c1ff",
-                "--color-timeline-react-layout-effects": "#611b94",
-                "--color-timeline-react-layout-effects-hover": "#51167a",
-                "--color-timeline-react-layout-effects-text": "#e5c1ff",
-                "--color-timeline-react-passive-effects": "#611b94",
-                "--color-timeline-react-passive-effects-hover": "#51167a",
-                "--color-timeline-react-passive-effects-text": "#e5c1ff",
-                "--color-timeline-react-schedule": "#2683E2",
-                "--color-timeline-react-schedule-hover": "#1a76d4",
-                "--color-timeline-react-suspense-rejected": "#f1cc14",
-                "--color-timeline-react-suspense-rejected-hover": "#e4c00f",
-                "--color-timeline-react-suspense-resolved": "#a6e59f",
-                "--color-timeline-react-suspense-resolved-hover": "#89d281",
-                "--color-timeline-react-suspense-unresolved": "#c9cacd",
-                "--color-timeline-react-suspense-unresolved-hover": "#93959a",
-                "--color-timeline-thrown-error": "#fb3655",
-                "--color-timeline-thrown-error-hover": "#f82042",
-                "--color-timeline-text-color": "#282c34",
-                "--color-timeline-text-dim-color": "#555b66",
-                "--color-timeline-react-work-border": "#3d424a",
-                "--color-timebar-background": "#1d2129",
-                "--color-search-match": "yellow",
-                "--color-search-match-current": "#f7923b",
-                "--color-selected-tree-highlight-active": "rgba(23, 143, 185, 0.15)",
-                "--color-selected-tree-highlight-inactive": "rgba(255, 255, 255, 0.05)",
-                "--color-scroll-caret": "#4f5766",
-                "--color-shadow": "rgba(0, 0, 0, 0.5)",
-                "--color-tab-selected-border": "#178fb9",
-                "--color-text": "#ffffff",
-                "--color-text-invalid": "#ff8080",
-                "--color-text-selected": "#ffffff",
-                "--color-toggle-background-invalid": "#fc3a4b",
-                "--color-toggle-background-on": "#178fb9",
-                "--color-toggle-background-off": "#777d88",
-                "--color-toggle-text": "#ffffff",
-                "--color-warning-background": "#ee1638",
-                "--color-warning-background-hover": "#da1030",
-                "--color-warning-text-color": "#ffffff",
-                "--color-warning-text-color-inverted": "#ee1638",
-                "--color-suspense-default": "#61dafb",
-                "--color-transition-default": "#6a51b2",
-                "--color-suspense-server": "#62bc6a",
-                "--color-transition-server": "#3f7844",
-                "--color-suspense-other": "#f3ce49",
-                "--color-transition-other": "#917b2c",
-                "--color-suspense-errored": "#d57066",
-                "--color-scroll-thumb": "#afb3b9",
-                "--color-scroll-track": "#313640",
-                "--color-tooltip-background": "rgba(255, 255, 255, 0.95)",
-                "--color-tooltip-text": "#000000",
-                "--elevation-4": "0 2px 8px 0 rgba(0,0,0,0.32),0 4px 12px 0 rgba(0,0,0,0.24),0 1px 10px 0 rgba(0,0,0,0.18)"
-              },
-              compact: {
-                "--font-size-monospace-small": "9px",
-                "--font-size-monospace-normal": "11px",
-                "--font-size-monospace-large": "15px",
-                "--font-size-sans-small": "10px",
-                "--font-size-sans-normal": "12px",
-                "--font-size-sans-large": "14px",
-                "--line-height-data": "18px"
-              },
-              comfortable: {
-                "--font-size-monospace-small": "10px",
-                "--font-size-monospace-normal": "13px",
-                "--font-size-monospace-large": "17px",
-                "--font-size-sans-small": "12px",
-                "--font-size-sans-normal": "14px",
-                "--font-size-sans-large": "16px",
-                "--line-height-data": "22px"
-              }
-            };
-            var COMFORTABLE_LINE_HEIGHT = parseInt(THEME_STYLES.comfortable["--line-height-data"], 10);
-            var COMPACT_LINE_HEIGHT = parseInt(THEME_STYLES.compact["--line-height-data"], 10);
-            ;
-            var REACT_TOTAL_NUM_LANES = 31;
-            var SCHEDULING_PROFILER_VERSION = 1;
-            var SNAPSHOT_MAX_HEIGHT = 60;
-            ;
-            function profilingHooks_slicedToArray(arr, i) {
-              return profilingHooks_arrayWithHoles(arr) || profilingHooks_iterableToArrayLimit(arr, i) || profilingHooks_unsupportedIterableToArray(arr, i) || profilingHooks_nonIterableRest();
-            }
-            function profilingHooks_nonIterableRest() {
-              throw new TypeError("Invalid attempt to destructure non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method.");
-            }
-            function profilingHooks_unsupportedIterableToArray(o, minLen) {
-              if (!o) return;
-              if (typeof o === "string") return profilingHooks_arrayLikeToArray(o, minLen);
-              var n = Object.prototype.toString.call(o).slice(8, -1);
-              if (n === "Object" && o.constructor) n = o.constructor.name;
-              if (n === "Map" || n === "Set") return Array.from(o);
-              if (n === "Arguments" || /^(?:Ui|I)nt(?:8|16|32)(?:Clamped)?Array$/.test(n)) return profilingHooks_arrayLikeToArray(o, minLen);
-            }
-            function profilingHooks_arrayLikeToArray(arr, len) {
-              if (len == null || len > arr.length) len = arr.length;
-              for (var i = 0, arr2 = new Array(len); i < len; i++) arr2[i] = arr[i];
-              return arr2;
-            }
-            function profilingHooks_iterableToArrayLimit(r, l) {
-              var t = null == r ? null : "undefined" != typeof Symbol && r[Symbol.iterator] || r["@@iterator"];
-              if (null != t) {
-                var e, n, i, u, a = [], f = true, o = false;
-                try {
-                  if (i = (t = t.call(r)).next, 0 === l) {
-                    if (Object(t) !== t) return;
-                    f = false;
-                  } else for (; !(f = (e = i.call(t)).done) && (a.push(e.value), a.length !== l); f = true) ;
-                } catch (r2) {
-                  o = true, n = r2;
-                } finally {
-                  try {
-                    if (!f && null != t.return && (u = t.return(), Object(u) !== u)) return;
-                  } finally {
-                    if (o) throw n;
-                  }
-                }
-                return a;
-              }
-            }
-            function profilingHooks_arrayWithHoles(arr) {
-              if (Array.isArray(arr)) return arr;
-            }
-            function profilingHooks_typeof(o) {
+            function DevToolsNativeHost_typeof(o) {
               "@babel/helpers - typeof";
-              return profilingHooks_typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function(o2) {
+              return DevToolsNativeHost_typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function(o2) {
                 return typeof o2;
               } : function(o2) {
                 return o2 && "function" == typeof Symbol && o2.constructor === Symbol && o2 !== Symbol.prototype ? "symbol" : typeof o2;
-              }, profilingHooks_typeof(o);
+              }, DevToolsNativeHost_typeof(o);
             }
-            var TIME_OFFSET = 10;
-            var performanceTarget = null;
-            var supportsUserTiming = typeof performance !== "undefined" && typeof performance.mark === "function" && typeof performance.clearMarks === "function";
-            var supportsUserTimingV3 = false;
-            if (supportsUserTiming) {
-              var CHECK_V3_MARK = "__v3";
-              var markOptions = {};
-              Object.defineProperty(markOptions, "startTime", {
-                get: function get() {
-                  supportsUserTimingV3 = true;
-                  return 0;
-                },
-                set: function set() {
-                }
-              });
-              try {
-                performance.mark(CHECK_V3_MARK, markOptions);
-              } catch (error) {
-              } finally {
-                performance.clearMarks(CHECK_V3_MARK);
-              }
-            }
-            if (supportsUserTimingV3) {
-              performanceTarget = performance;
-            }
-            var profilingHooks_getCurrentTime = (typeof performance === "undefined" ? "undefined" : profilingHooks_typeof(performance)) === "object" && typeof performance.now === "function" ? function() {
+            var DevToolsNativeHost_getCurrentTime = (typeof performance === "undefined" ? "undefined" : DevToolsNativeHost_typeof(performance)) === "object" && typeof performance.now === "function" ? function() {
               return performance.now();
             } : function() {
               return Date.now();
             };
-            function setPerformanceMock_ONLY_FOR_TESTING(performanceMock) {
-              performanceTarget = performanceMock;
-              supportsUserTiming = performanceMock !== null;
-              supportsUserTimingV3 = performanceMock !== null;
-            }
-            function createProfilingHooks(_ref) {
-              var getDisplayNameForFiber = _ref.getDisplayNameForFiber, getIsProfiling = _ref.getIsProfiling, getLaneLabelMap = _ref.getLaneLabelMap, workTagMap = _ref.workTagMap, currentDispatcherRef = _ref.currentDispatcherRef, reactVersion2 = _ref.reactVersion;
-              var currentBatchUID = 0;
-              var currentReactComponentMeasure = null;
-              var currentReactMeasuresStack = [];
-              var currentTimelineData = null;
-              var currentFiberStacks = /* @__PURE__ */ new Map();
-              var isProfiling = false;
-              var nextRenderShouldStartNewBatch = false;
-              function getRelativeTime() {
-                var currentTime = profilingHooks_getCurrentTime();
-                if (currentTimelineData) {
-                  if (currentTimelineData.startTime === 0) {
-                    currentTimelineData.startTime = currentTime - TIME_OFFSET;
+            function getPublicInstance(instance) {
+              if (DevToolsNativeHost_typeof(instance) === "object" && instance !== null) {
+                if (DevToolsNativeHost_typeof(instance.canonical) === "object" && instance.canonical !== null) {
+                  if (DevToolsNativeHost_typeof(instance.canonical.publicInstance) === "object" && instance.canonical.publicInstance !== null) {
+                    return instance.canonical.publicInstance;
                   }
-                  return currentTime - currentTimelineData.startTime;
                 }
-                return 0;
+                if (typeof instance._nativeTag === "number") {
+                  return instance._nativeTag;
+                }
               }
-              function getInternalModuleRanges() {
-                if (typeof __REACT_DEVTOOLS_GLOBAL_HOOK__ !== "undefined" && typeof __REACT_DEVTOOLS_GLOBAL_HOOK__.getInternalModuleRanges === "function") {
-                  var ranges = __REACT_DEVTOOLS_GLOBAL_HOOK__.getInternalModuleRanges();
-                  if (shared_isArray(ranges)) {
-                    return ranges;
-                  }
-                }
+              return instance;
+            }
+            function getNativeTag(instance) {
+              if (DevToolsNativeHost_typeof(instance) !== "object" || instance === null) {
                 return null;
               }
-              function getTimelineData() {
-                return currentTimelineData;
+              if (instance.canonical != null && typeof instance.canonical.nativeTag === "number") {
+                return instance.canonical.nativeTag;
               }
-              function laneToLanesArray(lanes) {
-                var lanesArray = [];
-                var lane = 1;
-                for (var index = 0; index < REACT_TOTAL_NUM_LANES; index++) {
-                  if (lane & lanes) {
-                    lanesArray.push(lane);
-                  }
-                  lane *= 2;
-                }
-                return lanesArray;
+              if (typeof instance._nativeTag === "number") {
+                return instance._nativeTag;
               }
-              var laneToLabelMap = typeof getLaneLabelMap === "function" ? getLaneLabelMap() : null;
-              function markMetadata() {
-                markAndClear("--react-version-".concat(reactVersion2));
-                markAndClear("--profiler-version-".concat(SCHEDULING_PROFILER_VERSION));
-                var ranges = getInternalModuleRanges();
-                if (ranges) {
-                  for (var i = 0; i < ranges.length; i++) {
-                    var range = ranges[i];
-                    if (shared_isArray(range) && range.length === 2) {
-                      var _ranges$i = profilingHooks_slicedToArray(ranges[i], 2), startStackFrame = _ranges$i[0], stopStackFrame = _ranges$i[1];
-                      markAndClear("--react-internal-module-start-".concat(startStackFrame));
-                      markAndClear("--react-internal-module-stop-".concat(stopStackFrame));
-                    }
-                  }
-                }
-                if (laneToLabelMap != null) {
-                  var labels = Array.from(laneToLabelMap.values()).join(",");
-                  markAndClear("--react-lane-labels-".concat(labels));
-                }
-              }
-              function markAndClear(markName) {
-                performanceTarget.mark(markName);
-                performanceTarget.clearMarks(markName);
-              }
-              function recordReactMeasureStarted(type, lanes) {
-                var depth = 0;
-                if (currentReactMeasuresStack.length > 0) {
-                  var top = currentReactMeasuresStack[currentReactMeasuresStack.length - 1];
-                  depth = top.type === "render-idle" ? top.depth : top.depth + 1;
-                }
-                var lanesArray = laneToLanesArray(lanes);
-                var reactMeasure = {
-                  type,
-                  batchUID: currentBatchUID,
-                  depth,
-                  lanes: lanesArray,
-                  timestamp: getRelativeTime(),
-                  duration: 0
-                };
-                currentReactMeasuresStack.push(reactMeasure);
-                if (currentTimelineData) {
-                  var _currentTimelineData = currentTimelineData, batchUIDToMeasuresMap = _currentTimelineData.batchUIDToMeasuresMap, laneToReactMeasureMap = _currentTimelineData.laneToReactMeasureMap;
-                  var reactMeasures = batchUIDToMeasuresMap.get(currentBatchUID);
-                  if (reactMeasures != null) {
-                    reactMeasures.push(reactMeasure);
-                  } else {
-                    batchUIDToMeasuresMap.set(currentBatchUID, [reactMeasure]);
-                  }
-                  lanesArray.forEach(function(lane) {
-                    reactMeasures = laneToReactMeasureMap.get(lane);
-                    if (reactMeasures) {
-                      reactMeasures.push(reactMeasure);
-                    }
-                  });
-                }
-              }
-              function recordReactMeasureCompleted(type) {
-                var currentTime = getRelativeTime();
-                if (currentReactMeasuresStack.length === 0) {
-                  console.error('Unexpected type "%s" completed at %sms while currentReactMeasuresStack is empty.', type, currentTime);
-                  return;
-                }
-                var top = currentReactMeasuresStack.pop();
-                if (top.type !== type) {
-                  console.error('Unexpected type "%s" completed at %sms before "%s" completed.', type, currentTime, top.type);
-                }
-                top.duration = currentTime - top.timestamp;
-                if (currentTimelineData) {
-                  currentTimelineData.duration = getRelativeTime() + TIME_OFFSET;
-                }
-              }
-              function markCommitStarted(lanes) {
-                if (!isProfiling) {
-                  return;
-                }
-                recordReactMeasureStarted("commit", lanes);
-                nextRenderShouldStartNewBatch = true;
-                if (supportsUserTimingV3) {
-                  markAndClear("--commit-start-".concat(lanes));
-                  markMetadata();
-                }
-              }
-              function markCommitStopped() {
-                if (!isProfiling) {
-                  return;
-                }
-                recordReactMeasureCompleted("commit");
-                recordReactMeasureCompleted("render-idle");
-                if (supportsUserTimingV3) {
-                  markAndClear("--commit-stop");
-                }
-              }
-              function markComponentRenderStarted(fiber) {
-                if (!isProfiling) {
-                  return;
-                }
-                var componentName = getDisplayNameForFiber(fiber) || "Unknown";
-                currentReactComponentMeasure = {
-                  componentName,
-                  duration: 0,
-                  timestamp: getRelativeTime(),
-                  type: "render",
-                  warning: null
-                };
-                if (supportsUserTimingV3) {
-                  markAndClear("--component-render-start-".concat(componentName));
-                }
-              }
-              function markComponentRenderStopped() {
-                if (!isProfiling) {
-                  return;
-                }
-                if (currentReactComponentMeasure) {
-                  if (currentTimelineData) {
-                    currentTimelineData.componentMeasures.push(currentReactComponentMeasure);
-                  }
-                  currentReactComponentMeasure.duration = getRelativeTime() - currentReactComponentMeasure.timestamp;
-                  currentReactComponentMeasure = null;
-                }
-                if (supportsUserTimingV3) {
-                  markAndClear("--component-render-stop");
-                }
-              }
-              function markComponentLayoutEffectMountStarted(fiber) {
-                if (!isProfiling) {
-                  return;
-                }
-                var componentName = getDisplayNameForFiber(fiber) || "Unknown";
-                currentReactComponentMeasure = {
-                  componentName,
-                  duration: 0,
-                  timestamp: getRelativeTime(),
-                  type: "layout-effect-mount",
-                  warning: null
-                };
-                if (supportsUserTimingV3) {
-                  markAndClear("--component-layout-effect-mount-start-".concat(componentName));
-                }
-              }
-              function markComponentLayoutEffectMountStopped() {
-                if (!isProfiling) {
-                  return;
-                }
-                if (currentReactComponentMeasure) {
-                  if (currentTimelineData) {
-                    currentTimelineData.componentMeasures.push(currentReactComponentMeasure);
-                  }
-                  currentReactComponentMeasure.duration = getRelativeTime() - currentReactComponentMeasure.timestamp;
-                  currentReactComponentMeasure = null;
-                }
-                if (supportsUserTimingV3) {
-                  markAndClear("--component-layout-effect-mount-stop");
-                }
-              }
-              function markComponentLayoutEffectUnmountStarted(fiber) {
-                if (!isProfiling) {
-                  return;
-                }
-                var componentName = getDisplayNameForFiber(fiber) || "Unknown";
-                currentReactComponentMeasure = {
-                  componentName,
-                  duration: 0,
-                  timestamp: getRelativeTime(),
-                  type: "layout-effect-unmount",
-                  warning: null
-                };
-                if (supportsUserTimingV3) {
-                  markAndClear("--component-layout-effect-unmount-start-".concat(componentName));
-                }
-              }
-              function markComponentLayoutEffectUnmountStopped() {
-                if (!isProfiling) {
-                  return;
-                }
-                if (currentReactComponentMeasure) {
-                  if (currentTimelineData) {
-                    currentTimelineData.componentMeasures.push(currentReactComponentMeasure);
-                  }
-                  currentReactComponentMeasure.duration = getRelativeTime() - currentReactComponentMeasure.timestamp;
-                  currentReactComponentMeasure = null;
-                }
-                if (supportsUserTimingV3) {
-                  markAndClear("--component-layout-effect-unmount-stop");
-                }
-              }
-              function markComponentPassiveEffectMountStarted(fiber) {
-                if (!isProfiling) {
-                  return;
-                }
-                var componentName = getDisplayNameForFiber(fiber) || "Unknown";
-                currentReactComponentMeasure = {
-                  componentName,
-                  duration: 0,
-                  timestamp: getRelativeTime(),
-                  type: "passive-effect-mount",
-                  warning: null
-                };
-                if (supportsUserTimingV3) {
-                  markAndClear("--component-passive-effect-mount-start-".concat(componentName));
-                }
-              }
-              function markComponentPassiveEffectMountStopped() {
-                if (!isProfiling) {
-                  return;
-                }
-                if (currentReactComponentMeasure) {
-                  if (currentTimelineData) {
-                    currentTimelineData.componentMeasures.push(currentReactComponentMeasure);
-                  }
-                  currentReactComponentMeasure.duration = getRelativeTime() - currentReactComponentMeasure.timestamp;
-                  currentReactComponentMeasure = null;
-                }
-                if (supportsUserTimingV3) {
-                  markAndClear("--component-passive-effect-mount-stop");
-                }
-              }
-              function markComponentPassiveEffectUnmountStarted(fiber) {
-                if (!isProfiling) {
-                  return;
-                }
-                var componentName = getDisplayNameForFiber(fiber) || "Unknown";
-                currentReactComponentMeasure = {
-                  componentName,
-                  duration: 0,
-                  timestamp: getRelativeTime(),
-                  type: "passive-effect-unmount",
-                  warning: null
-                };
-                if (supportsUserTimingV3) {
-                  markAndClear("--component-passive-effect-unmount-start-".concat(componentName));
-                }
-              }
-              function markComponentPassiveEffectUnmountStopped() {
-                if (!isProfiling) {
-                  return;
-                }
-                if (currentReactComponentMeasure) {
-                  if (currentTimelineData) {
-                    currentTimelineData.componentMeasures.push(currentReactComponentMeasure);
-                  }
-                  currentReactComponentMeasure.duration = getRelativeTime() - currentReactComponentMeasure.timestamp;
-                  currentReactComponentMeasure = null;
-                }
-                if (supportsUserTimingV3) {
-                  markAndClear("--component-passive-effect-unmount-stop");
-                }
-              }
-              function markComponentErrored(fiber, thrownValue, lanes) {
-                if (!isProfiling) {
-                  return;
-                }
-                var componentName = getDisplayNameForFiber(fiber) || "Unknown";
-                var phase = fiber.alternate === null ? "mount" : "update";
-                var message = "";
-                if (thrownValue !== null && profilingHooks_typeof(thrownValue) === "object" && typeof thrownValue.message === "string") {
-                  message = thrownValue.message;
-                } else if (typeof thrownValue === "string") {
-                  message = thrownValue;
-                }
-                if (currentTimelineData) {
-                  currentTimelineData.thrownErrors.push({
-                    componentName,
-                    message,
-                    phase,
-                    timestamp: getRelativeTime(),
-                    type: "thrown-error"
-                  });
-                }
-                if (supportsUserTimingV3) {
-                  markAndClear("--error-".concat(componentName, "-").concat(phase, "-").concat(message));
-                }
-              }
-              var PossiblyWeakMap2 = typeof WeakMap === "function" ? WeakMap : Map;
-              var wakeableIDs = new PossiblyWeakMap2();
-              var wakeableID = 0;
-              function getWakeableID(wakeable) {
-                if (!wakeableIDs.has(wakeable)) {
-                  wakeableIDs.set(wakeable, wakeableID++);
-                }
-                return wakeableIDs.get(wakeable);
-              }
-              function markComponentSuspended(fiber, wakeable, lanes) {
-                if (!isProfiling) {
-                  return;
-                }
-                var eventType = wakeableIDs.has(wakeable) ? "resuspend" : "suspend";
-                var id = getWakeableID(wakeable);
-                var componentName = getDisplayNameForFiber(fiber) || "Unknown";
-                var phase = fiber.alternate === null ? "mount" : "update";
-                var displayName = wakeable.displayName || "";
-                var suspenseEvent = null;
-                suspenseEvent = {
-                  componentName,
-                  depth: 0,
-                  duration: 0,
-                  id: "".concat(id),
-                  phase,
-                  promiseName: displayName,
-                  resolution: "unresolved",
-                  timestamp: getRelativeTime(),
-                  type: "suspense",
-                  warning: null
-                };
-                if (currentTimelineData) {
-                  currentTimelineData.suspenseEvents.push(suspenseEvent);
-                }
-                if (supportsUserTimingV3) {
-                  markAndClear("--suspense-".concat(eventType, "-").concat(id, "-").concat(componentName, "-").concat(phase, "-").concat(lanes, "-").concat(displayName));
-                  wakeable.then(function() {
-                    if (suspenseEvent) {
-                      suspenseEvent.duration = getRelativeTime() - suspenseEvent.timestamp;
-                      suspenseEvent.resolution = "resolved";
-                    }
-                    if (supportsUserTimingV3) {
-                      markAndClear("--suspense-resolved-".concat(id, "-").concat(componentName));
-                    }
-                  }, function() {
-                    if (suspenseEvent) {
-                      suspenseEvent.duration = getRelativeTime() - suspenseEvent.timestamp;
-                      suspenseEvent.resolution = "rejected";
-                    }
-                    if (supportsUserTimingV3) {
-                      markAndClear("--suspense-rejected-".concat(id, "-").concat(componentName));
-                    }
-                  });
-                }
-              }
-              function markLayoutEffectsStarted(lanes) {
-                if (!isProfiling) {
-                  return;
-                }
-                recordReactMeasureStarted("layout-effects", lanes);
-                if (supportsUserTimingV3) {
-                  markAndClear("--layout-effects-start-".concat(lanes));
-                }
-              }
-              function markLayoutEffectsStopped() {
-                if (!isProfiling) {
-                  return;
-                }
-                recordReactMeasureCompleted("layout-effects");
-                if (supportsUserTimingV3) {
-                  markAndClear("--layout-effects-stop");
-                }
-              }
-              function markPassiveEffectsStarted(lanes) {
-                if (!isProfiling) {
-                  return;
-                }
-                recordReactMeasureStarted("passive-effects", lanes);
-                if (supportsUserTimingV3) {
-                  markAndClear("--passive-effects-start-".concat(lanes));
-                }
-              }
-              function markPassiveEffectsStopped() {
-                if (!isProfiling) {
-                  return;
-                }
-                recordReactMeasureCompleted("passive-effects");
-                if (supportsUserTimingV3) {
-                  markAndClear("--passive-effects-stop");
-                }
-              }
-              function markRenderStarted(lanes) {
-                if (!isProfiling) {
-                  return;
-                }
-                if (nextRenderShouldStartNewBatch) {
-                  nextRenderShouldStartNewBatch = false;
-                  currentBatchUID++;
-                }
-                if (currentReactMeasuresStack.length === 0 || currentReactMeasuresStack[currentReactMeasuresStack.length - 1].type !== "render-idle") {
-                  recordReactMeasureStarted("render-idle", lanes);
-                }
-                recordReactMeasureStarted("render", lanes);
-                if (supportsUserTimingV3) {
-                  markAndClear("--render-start-".concat(lanes));
-                }
-              }
-              function markRenderYielded() {
-                if (!isProfiling) {
-                  return;
-                }
-                recordReactMeasureCompleted("render");
-                if (supportsUserTimingV3) {
-                  markAndClear("--render-yield");
-                }
-              }
-              function markRenderStopped() {
-                if (!isProfiling) {
-                  return;
-                }
-                recordReactMeasureCompleted("render");
-                if (supportsUserTimingV3) {
-                  markAndClear("--render-stop");
-                }
-              }
-              function markRenderScheduled(lane) {
-                if (!isProfiling) {
-                  return;
-                }
-                if (currentTimelineData) {
-                  currentTimelineData.schedulingEvents.push({
-                    lanes: laneToLanesArray(lane),
-                    timestamp: getRelativeTime(),
-                    type: "schedule-render",
-                    warning: null
-                  });
-                }
-                if (supportsUserTimingV3) {
-                  markAndClear("--schedule-render-".concat(lane));
-                }
-              }
-              function markForceUpdateScheduled(fiber, lane) {
-                if (!isProfiling) {
-                  return;
-                }
-                var componentName = getDisplayNameForFiber(fiber) || "Unknown";
-                if (currentTimelineData) {
-                  currentTimelineData.schedulingEvents.push({
-                    componentName,
-                    lanes: laneToLanesArray(lane),
-                    timestamp: getRelativeTime(),
-                    type: "schedule-force-update",
-                    warning: null
-                  });
-                }
-                if (supportsUserTimingV3) {
-                  markAndClear("--schedule-forced-update-".concat(lane, "-").concat(componentName));
-                }
-              }
-              function getParentFibers(fiber) {
-                var parents = [];
-                var parent = fiber;
-                while (parent !== null) {
-                  parents.push(parent);
-                  parent = parent.return;
-                }
-                return parents;
-              }
-              function markStateUpdateScheduled(fiber, lane) {
-                if (!isProfiling) {
-                  return;
-                }
-                var componentName = getDisplayNameForFiber(fiber) || "Unknown";
-                if (currentTimelineData) {
-                  var event = {
-                    componentName,
-                    lanes: laneToLanesArray(lane),
-                    timestamp: getRelativeTime(),
-                    type: "schedule-state-update",
-                    warning: null
-                  };
-                  currentFiberStacks.set(event, getParentFibers(fiber));
-                  currentTimelineData.schedulingEvents.push(event);
-                }
-                if (supportsUserTimingV3) {
-                  markAndClear("--schedule-state-update-".concat(lane, "-").concat(componentName));
-                }
-              }
-              function toggleProfilingStatus(value) {
-                var recordTimeline = arguments.length > 1 && arguments[1] !== void 0 ? arguments[1] : false;
-                if (isProfiling !== value) {
-                  isProfiling = value;
-                  if (isProfiling) {
-                    var internalModuleSourceToRanges = /* @__PURE__ */ new Map();
-                    if (supportsUserTimingV3) {
-                      var ranges = getInternalModuleRanges();
-                      if (ranges) {
-                        for (var i = 0; i < ranges.length; i++) {
-                          var range = ranges[i];
-                          if (shared_isArray(range) && range.length === 2) {
-                            var _ranges$i2 = profilingHooks_slicedToArray(ranges[i], 2), startStackFrame = _ranges$i2[0], stopStackFrame = _ranges$i2[1];
-                            markAndClear("--react-internal-module-start-".concat(startStackFrame));
-                            markAndClear("--react-internal-module-stop-".concat(stopStackFrame));
-                          }
-                        }
-                      }
-                    }
-                    var laneToReactMeasureMap = /* @__PURE__ */ new Map();
-                    var lane = 1;
-                    for (var index = 0; index < REACT_TOTAL_NUM_LANES; index++) {
-                      laneToReactMeasureMap.set(lane, []);
-                      lane *= 2;
-                    }
-                    currentBatchUID = 0;
-                    currentReactComponentMeasure = null;
-                    currentReactMeasuresStack = [];
-                    currentFiberStacks = /* @__PURE__ */ new Map();
-                    if (recordTimeline) {
-                      currentTimelineData = {
-                        internalModuleSourceToRanges,
-                        laneToLabelMap: laneToLabelMap || /* @__PURE__ */ new Map(),
-                        reactVersion: reactVersion2,
-                        componentMeasures: [],
-                        schedulingEvents: [],
-                        suspenseEvents: [],
-                        thrownErrors: [],
-                        batchUIDToMeasuresMap: /* @__PURE__ */ new Map(),
-                        duration: 0,
-                        laneToReactMeasureMap,
-                        startTime: 0,
-                        flamechart: [],
-                        nativeEvents: [],
-                        networkMeasures: [],
-                        otherUserTimingMarks: [],
-                        snapshots: [],
-                        snapshotHeight: 0
-                      };
-                    }
-                    nextRenderShouldStartNewBatch = true;
-                  } else {
-                    if (currentTimelineData !== null) {
-                      currentTimelineData.schedulingEvents.forEach(function(event) {
-                        if (event.type === "schedule-state-update") {
-                          var fiberStack = currentFiberStacks.get(event);
-                          if (fiberStack && currentDispatcherRef != null) {
-                            event.componentStack = fiberStack.reduce(function(trace, fiber) {
-                              return trace + describeFiber(workTagMap, fiber, currentDispatcherRef);
-                            }, "");
-                          }
-                        }
-                      });
-                    }
-                    currentFiberStacks.clear();
-                  }
-                }
-              }
-              return {
-                getTimelineData,
-                profilingHooks: {
-                  markCommitStarted,
-                  markCommitStopped,
-                  markComponentRenderStarted,
-                  markComponentRenderStopped,
-                  markComponentPassiveEffectMountStarted,
-                  markComponentPassiveEffectMountStopped,
-                  markComponentPassiveEffectUnmountStarted,
-                  markComponentPassiveEffectUnmountStopped,
-                  markComponentLayoutEffectMountStarted,
-                  markComponentLayoutEffectMountStopped,
-                  markComponentLayoutEffectUnmountStarted,
-                  markComponentLayoutEffectUnmountStopped,
-                  markComponentErrored,
-                  markComponentSuspended,
-                  markLayoutEffectsStarted,
-                  markLayoutEffectsStopped,
-                  markPassiveEffectsStarted,
-                  markPassiveEffectsStopped,
-                  markRenderStarted,
-                  markRenderYielded,
-                  markRenderStopped,
-                  markRenderScheduled,
-                  markForceUpdateScheduled,
-                  markStateUpdateScheduled
-                },
-                toggleProfilingStatus
-              };
+              return null;
             }
             ;
-            var _excluded = ["batchUIDToMeasuresMap", "internalModuleSourceToRanges", "laneToLabelMap", "laneToReactMeasureMap"];
-            function _objectWithoutProperties(source, excluded) {
-              if (source == null) return {};
-              var target = _objectWithoutPropertiesLoose(source, excluded);
-              var key, i;
-              if (Object.getOwnPropertySymbols) {
-                var sourceSymbolKeys = Object.getOwnPropertySymbols(source);
-                for (i = 0; i < sourceSymbolKeys.length; i++) {
-                  key = sourceSymbolKeys[i];
-                  if (excluded.indexOf(key) >= 0) continue;
-                  if (!Object.prototype.propertyIsEnumerable.call(source, key)) continue;
-                  target[key] = source[key];
-                }
-              }
-              return target;
+            var DevToolsFiberInspection_toString = Object.prototype.toString;
+            function DevToolsFiberInspection_isError(object) {
+              return DevToolsFiberInspection_toString.call(object) === "[object Error]";
             }
-            function _objectWithoutPropertiesLoose(source, excluded) {
-              if (source == null) return {};
-              var target = {};
-              for (var key in source) {
-                if (Object.prototype.hasOwnProperty.call(source, key)) {
-                  if (excluded.indexOf(key) >= 0) continue;
-                  target[key] = source[key];
-                }
-              }
-              return target;
+            function getFiberFlags(fiber) {
+              return fiber.flags !== void 0 ? fiber.flags : fiber.effectTag;
             }
-            function renderer_ownKeys(e, r) {
-              var t = Object.keys(e);
-              if (Object.getOwnPropertySymbols) {
-                var o = Object.getOwnPropertySymbols(e);
-                r && (o = o.filter(function(r2) {
-                  return Object.getOwnPropertyDescriptor(e, r2).enumerable;
-                })), t.push.apply(t, o);
-              }
-              return t;
-            }
-            function renderer_objectSpread(e) {
-              for (var r = 1; r < arguments.length; r++) {
-                var t = null != arguments[r] ? arguments[r] : {};
-                r % 2 ? renderer_ownKeys(Object(t), true).forEach(function(r2) {
-                  renderer_defineProperty(e, r2, t[r2]);
-                }) : Object.getOwnPropertyDescriptors ? Object.defineProperties(e, Object.getOwnPropertyDescriptors(t)) : renderer_ownKeys(Object(t)).forEach(function(r2) {
-                  Object.defineProperty(e, r2, Object.getOwnPropertyDescriptor(t, r2));
-                });
-              }
-              return e;
-            }
-            function renderer_defineProperty(obj, key, value) {
-              key = renderer_toPropertyKey(key);
-              if (key in obj) {
-                Object.defineProperty(obj, key, { value, enumerable: true, configurable: true, writable: true });
+            function rootSupportsProfiling(root) {
+              if (root.memoizedInteractions != null) {
+                return true;
+              } else if (root.current != null && root.current.hasOwnProperty("treeBaseDuration")) {
+                return true;
               } else {
-                obj[key] = value;
+                return false;
               }
-              return obj;
             }
-            function renderer_toPropertyKey(t) {
-              var i = renderer_toPrimitive(t, "string");
-              return "symbol" == renderer_typeof(i) ? i : i + "";
-            }
-            function renderer_toPrimitive(t, r) {
-              if ("object" != renderer_typeof(t) || !t) return t;
-              var e = t[Symbol.toPrimitive];
-              if (void 0 !== e) {
-                var i = e.call(t, r || "default");
-                if ("object" != renderer_typeof(i)) return i;
-                throw new TypeError("@@toPrimitive must return a primitive value.");
+            function isErrorBoundary(workTagMap, fiber) {
+              var tag = fiber.tag, type = fiber.type;
+              switch (tag) {
+                case workTagMap.ClassComponent:
+                case workTagMap.IncompleteClassComponent:
+                  var instance = fiber.stateNode;
+                  return typeof type.getDerivedStateFromError === "function" || instance !== null && typeof instance.componentDidCatch === "function";
+                default:
+                  return false;
               }
-              return ("string" === r ? String : Number)(t);
             }
-            function fiber_renderer_toConsumableArray(arr) {
-              return fiber_renderer_arrayWithoutHoles(arr) || fiber_renderer_iterableToArray(arr) || fiber_renderer_unsupportedIterableToArray(arr) || fiber_renderer_nonIterableSpread();
+            function getSecondaryEnvironmentName(debugInfo, index) {
+              if (debugInfo != null) {
+                var componentInfo = debugInfo[index];
+                for (var i = index + 1; i < debugInfo.length; i++) {
+                  var debugEntry = debugInfo[i];
+                  if (typeof debugEntry.env === "string") {
+                    return componentInfo.env !== debugEntry.env ? debugEntry.env : null;
+                  }
+                }
+              }
+              return null;
             }
-            function fiber_renderer_nonIterableSpread() {
-              throw new TypeError("Invalid attempt to spread non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method.");
+            function areEqualRects(a, b) {
+              if (a === null) {
+                return b === null;
+              }
+              if (b === null) {
+                return false;
+              }
+              if (a.length !== b.length) {
+                return false;
+              }
+              for (var i = 0; i < a.length; i++) {
+                var aRect = a[i];
+                var bRect = b[i];
+                if (aRect.x !== bRect.x || aRect.y !== bRect.y || aRect.width !== bRect.width || aRect.height !== bRect.height) {
+                  return false;
+                }
+              }
+              return true;
             }
-            function fiber_renderer_iterableToArray(iter) {
-              if (typeof Symbol !== "undefined" && iter[Symbol.iterator] != null || iter["@@iterator"] != null) return Array.from(iter);
+            ;
+            function is(x, y) {
+              return x === y && (x !== 0 || 1 / x === 1 / y) || x !== x && y !== y;
             }
-            function fiber_renderer_arrayWithoutHoles(arr) {
-              if (Array.isArray(arr)) return fiber_renderer_arrayLikeToArray(arr);
-            }
+            var objectIs = typeof Object.is === "function" ? Object.is : is;
+            const shared_objectIs = objectIs;
+            ;
             function _createForOfIteratorHelper(o, allowArrayLike) {
               var it = typeof Symbol !== "undefined" && o[Symbol.iterator] || o["@@iterator"];
               if (!it) {
-                if (Array.isArray(o) || (it = fiber_renderer_unsupportedIterableToArray(o)) || allowArrayLike && o && typeof o.length === "number") {
+                if (Array.isArray(o) || (it = DevToolsFiberChangeDetection_unsupportedIterableToArray(o)) || allowArrayLike && o && typeof o.length === "number") {
                   if (it) o = it;
                   var i = 0;
                   var F = function F2() {
@@ -37003,121 +35998,120 @@ var require_backend = __commonJS({
                 }
               } };
             }
-            function fiber_renderer_unsupportedIterableToArray(o, minLen) {
+            function DevToolsFiberChangeDetection_toConsumableArray(arr) {
+              return DevToolsFiberChangeDetection_arrayWithoutHoles(arr) || DevToolsFiberChangeDetection_iterableToArray(arr) || DevToolsFiberChangeDetection_unsupportedIterableToArray(arr) || DevToolsFiberChangeDetection_nonIterableSpread();
+            }
+            function DevToolsFiberChangeDetection_nonIterableSpread() {
+              throw new TypeError("Invalid attempt to spread non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method.");
+            }
+            function DevToolsFiberChangeDetection_unsupportedIterableToArray(o, minLen) {
               if (!o) return;
-              if (typeof o === "string") return fiber_renderer_arrayLikeToArray(o, minLen);
+              if (typeof o === "string") return DevToolsFiberChangeDetection_arrayLikeToArray(o, minLen);
               var n = Object.prototype.toString.call(o).slice(8, -1);
               if (n === "Object" && o.constructor) n = o.constructor.name;
               if (n === "Map" || n === "Set") return Array.from(o);
-              if (n === "Arguments" || /^(?:Ui|I)nt(?:8|16|32)(?:Clamped)?Array$/.test(n)) return fiber_renderer_arrayLikeToArray(o, minLen);
+              if (n === "Arguments" || /^(?:Ui|I)nt(?:8|16|32)(?:Clamped)?Array$/.test(n)) return DevToolsFiberChangeDetection_arrayLikeToArray(o, minLen);
             }
-            function fiber_renderer_arrayLikeToArray(arr, len) {
+            function DevToolsFiberChangeDetection_iterableToArray(iter) {
+              if (typeof Symbol !== "undefined" && iter[Symbol.iterator] != null || iter["@@iterator"] != null) return Array.from(iter);
+            }
+            function DevToolsFiberChangeDetection_arrayWithoutHoles(arr) {
+              if (Array.isArray(arr)) return DevToolsFiberChangeDetection_arrayLikeToArray(arr);
+            }
+            function DevToolsFiberChangeDetection_arrayLikeToArray(arr, len) {
               if (len == null || len > arr.length) len = arr.length;
               for (var i = 0, arr2 = new Array(len); i < len; i++) arr2[i] = arr[i];
               return arr2;
             }
-            function renderer_typeof(o) {
+            function getContextChanged(prevFiber, nextFiber) {
+              var prevContext = prevFiber.dependencies && prevFiber.dependencies.firstContext;
+              var nextContext = nextFiber.dependencies && nextFiber.dependencies.firstContext;
+              while (prevContext && nextContext) {
+                if (prevContext.context !== nextContext.context) {
+                  return false;
+                }
+                if (!shared_objectIs(prevContext.memoizedValue, nextContext.memoizedValue)) {
+                  return true;
+                }
+                prevContext = prevContext.next;
+                nextContext = nextContext.next;
+              }
+              return false;
+            }
+            function didStatefulHookChange(prev, next) {
+              var isStatefulHook = prev.isStateEditable === true || prev.name === "SyncExternalStore" || prev.name === "Transition" || prev.name === "ActionState" || prev.name === "FormState";
+              if (isStatefulHook) {
+                return prev.value !== next.value;
+              }
+              return false;
+            }
+            function getChangedHooksIndices(prevHooks, nextHooks) {
+              if (prevHooks == null || nextHooks == null) {
+                return null;
+              }
+              var indices = [];
+              var index = 0;
+              function traverse(prevTree, nextTree) {
+                for (var i = 0; i < prevTree.length; i++) {
+                  var prevHook = prevTree[i];
+                  var nextHook = nextTree[i];
+                  if (prevHook.subHooks.length > 0 && nextHook.subHooks.length > 0) {
+                    traverse(prevHook.subHooks, nextHook.subHooks);
+                    continue;
+                  }
+                  if (didStatefulHookChange(prevHook, nextHook)) {
+                    indices.push(index);
+                  }
+                  index++;
+                }
+              }
+              traverse(prevHooks, nextHooks);
+              return indices;
+            }
+            function getChangedKeys(prev, next) {
+              if (prev == null || next == null) {
+                return null;
+              }
+              var keys = new Set([].concat(DevToolsFiberChangeDetection_toConsumableArray(Object.keys(prev)), DevToolsFiberChangeDetection_toConsumableArray(Object.keys(next))));
+              var changedKeys = [];
+              var _iterator = _createForOfIteratorHelper(keys), _step;
+              try {
+                for (_iterator.s(); !(_step = _iterator.n()).done; ) {
+                  var key = _step.value;
+                  if (prev[key] !== next[key]) {
+                    changedKeys.push(key);
+                  }
+                }
+              } catch (err2) {
+                _iterator.e(err2);
+              } finally {
+                _iterator.f();
+              }
+              return changedKeys;
+            }
+            function didFiberRender(workTagMap, prevFiber, nextFiber) {
+              switch (nextFiber.tag) {
+                case workTagMap.ClassComponent:
+                case workTagMap.FunctionComponent:
+                case workTagMap.ContextConsumer:
+                case workTagMap.MemoComponent:
+                case workTagMap.SimpleMemoComponent:
+                case workTagMap.ForwardRef:
+                  var PerformedWork = 1;
+                  return (getFiberFlags(nextFiber) & PerformedWork) === PerformedWork;
+                default:
+                  return prevFiber.memoizedProps !== nextFiber.memoizedProps || prevFiber.memoizedState !== nextFiber.memoizedState || prevFiber.ref !== nextFiber.ref;
+              }
+            }
+            ;
+            function DevToolsFiberInternalReactConstants_typeof(o) {
               "@babel/helpers - typeof";
-              return renderer_typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function(o2) {
+              return DevToolsFiberInternalReactConstants_typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function(o2) {
                 return typeof o2;
               } : function(o2) {
                 return o2 && "function" == typeof Symbol && o2.constructor === Symbol && o2 !== Symbol.prototype ? "symbol" : typeof o2;
-              }, renderer_typeof(o);
+              }, DevToolsFiberInternalReactConstants_typeof(o);
             }
-            var renderer_toString = Object.prototype.toString;
-            function renderer_isError(object) {
-              return renderer_toString.call(object) === "[object Error]";
-            }
-            var FIBER_INSTANCE = 0;
-            var VIRTUAL_INSTANCE = 1;
-            var FILTERED_FIBER_INSTANCE = 2;
-            function createFiberInstance(fiber) {
-              return {
-                kind: FIBER_INSTANCE,
-                id: getUID(),
-                parent: null,
-                firstChild: null,
-                nextSibling: null,
-                source: null,
-                logCount: 0,
-                treeBaseDuration: 0,
-                suspendedBy: null,
-                suspenseNode: null,
-                data: fiber
-              };
-            }
-            function createFilteredFiberInstance(fiber) {
-              return {
-                kind: FILTERED_FIBER_INSTANCE,
-                id: 0,
-                parent: null,
-                firstChild: null,
-                nextSibling: null,
-                source: null,
-                logCount: 0,
-                treeBaseDuration: 0,
-                suspendedBy: null,
-                suspenseNode: null,
-                data: fiber
-              };
-            }
-            function createVirtualInstance(debugEntry) {
-              return {
-                kind: VIRTUAL_INSTANCE,
-                id: getUID(),
-                parent: null,
-                firstChild: null,
-                nextSibling: null,
-                source: null,
-                logCount: 0,
-                treeBaseDuration: 0,
-                suspendedBy: null,
-                suspenseNode: null,
-                data: debugEntry
-              };
-            }
-            var NoUpdate = 0;
-            var ShouldResetChildren = 1;
-            var ShouldResetSuspenseChildren = 2;
-            var ShouldResetParentSuspenseChildren = 4;
-            function createSuspenseNode(instance) {
-              return instance.suspenseNode = {
-                instance,
-                parent: null,
-                firstChild: null,
-                nextSibling: null,
-                rects: null,
-                suspendedBy: /* @__PURE__ */ new Map(),
-                environments: /* @__PURE__ */ new Map(),
-                hasUniqueSuspenders: false,
-                hasUnknownSuspenders: false
-              };
-            }
-            function getDispatcherRef(renderer2) {
-              if (renderer2.currentDispatcherRef === void 0) {
-                return void 0;
-              }
-              var injectedRef = renderer2.currentDispatcherRef;
-              if (typeof injectedRef.H === "undefined" && typeof injectedRef.current !== "undefined") {
-                return {
-                  get H() {
-                    return injectedRef.current;
-                  },
-                  set H(value) {
-                    injectedRef.current = value;
-                  }
-                };
-              }
-              return injectedRef;
-            }
-            function getFiberFlags(fiber) {
-              return fiber.flags !== void 0 ? fiber.flags : fiber.effectTag;
-            }
-            var renderer_getCurrentTime = (typeof performance === "undefined" ? "undefined" : renderer_typeof(performance)) === "object" && typeof performance.now === "function" ? function() {
-              return performance.now();
-            } : function() {
-              return Date.now();
-            };
             function getInternalReactConstants(version) {
               var ReactPriorityLevels = {
                 ImmediatePriority: 99,
@@ -37334,8 +36328,8 @@ var require_backend = __commonJS({
                 };
               }
               function getTypeSymbol(type) {
-                var symbolOrNumber = renderer_typeof(type) === "object" && type !== null ? type.$$typeof : type;
-                return renderer_typeof(symbolOrNumber) === "symbol" ? symbolOrNumber.toString() : symbolOrNumber;
+                var symbolOrNumber = DevToolsFiberInternalReactConstants_typeof(type) === "object" && type !== null ? type.$$typeof : type;
+                return DevToolsFiberInternalReactConstants_typeof(symbolOrNumber) === "symbol" ? symbolOrNumber.toString() : symbolOrNumber;
               }
               var _ReactTypeOfWork = ReactTypeOfWork, CacheComponent = _ReactTypeOfWork.CacheComponent, ClassComponent = _ReactTypeOfWork.ClassComponent, IncompleteClassComponent = _ReactTypeOfWork.IncompleteClassComponent, IncompleteFunctionComponent = _ReactTypeOfWork.IncompleteFunctionComponent, FunctionComponent = _ReactTypeOfWork.FunctionComponent, IndeterminateComponent = _ReactTypeOfWork.IndeterminateComponent, ForwardRef = _ReactTypeOfWork.ForwardRef, HostRoot = _ReactTypeOfWork.HostRoot, HostHoistable = _ReactTypeOfWork.HostHoistable, HostSingleton = _ReactTypeOfWork.HostSingleton, HostComponent = _ReactTypeOfWork.HostComponent, HostPortal = _ReactTypeOfWork.HostPortal, HostText = _ReactTypeOfWork.HostText, Fragment2 = _ReactTypeOfWork.Fragment, LazyComponent = _ReactTypeOfWork.LazyComponent, LegacyHiddenComponent = _ReactTypeOfWork.LegacyHiddenComponent, MemoComponent = _ReactTypeOfWork.MemoComponent, OffscreenComponent = _ReactTypeOfWork.OffscreenComponent, Profiler = _ReactTypeOfWork.Profiler, ScopeComponent = _ReactTypeOfWork.ScopeComponent, SimpleMemoComponent = _ReactTypeOfWork.SimpleMemoComponent, SuspenseComponent = _ReactTypeOfWork.SuspenseComponent, SuspenseListComponent = _ReactTypeOfWork.SuspenseListComponent, TracingMarkerComponent = _ReactTypeOfWork.TracingMarkerComponent, Throw = _ReactTypeOfWork.Throw, ViewTransitionComponent = _ReactTypeOfWork.ViewTransitionComponent, ActivityComponent = _ReactTypeOfWork.ActivityComponent;
               function resolveFiberType(type) {
@@ -37356,7 +36350,7 @@ var require_backend = __commonJS({
                 var shouldSkipForgetCheck = arguments.length > 1 && arguments[1] !== void 0 ? arguments[1] : false;
                 var elementType = fiber.elementType, type = fiber.type, tag = fiber.tag;
                 var resolvedType = type;
-                if (renderer_typeof(type) === "object" && type !== null) {
+                if (DevToolsFiberInternalReactConstants_typeof(type) === "object" && type !== null) {
                   resolvedType = resolveFiberType(type);
                 }
                 var resolvedContext = null;
@@ -37464,37 +36458,478 @@ var require_backend = __commonJS({
                 SuspenseyImagesMode
               };
             }
-            var knownEnvironmentNames = /* @__PURE__ */ new Set();
-            var rootToFiberInstanceMap = /* @__PURE__ */ new Map();
-            var idToDevToolsInstanceMap = /* @__PURE__ */ new Map();
-            var idToSuspenseNodeMap = /* @__PURE__ */ new Map();
-            var publicInstanceToDevToolsInstanceMap = /* @__PURE__ */ new Map();
-            var hostResourceToDevToolsInstanceMap = /* @__PURE__ */ new Map();
-            function getPublicInstance(instance) {
-              if (renderer_typeof(instance) === "object" && instance !== null) {
-                if (renderer_typeof(instance.canonical) === "object" && instance.canonical !== null) {
-                  if (renderer_typeof(instance.canonical.publicInstance) === "object" && instance.canonical.publicInstance !== null) {
-                    return instance.canonical.publicInstance;
-                  }
+            ;
+            function ioExistsInSuspenseAncestor(suspenseNode, ioInfo) {
+              var ancestor = suspenseNode.parent;
+              while (ancestor !== null) {
+                if (ancestor.suspendedBy.has(ioInfo)) {
+                  return true;
                 }
-                if (typeof instance._nativeTag === "number") {
-                  return instance._nativeTag;
-                }
+                ancestor = ancestor.parent;
               }
-              return instance;
+              return false;
             }
-            function getNativeTag(instance) {
-              if (renderer_typeof(instance) !== "object" || instance === null) {
-                return null;
-              }
-              if (instance.canonical != null && typeof instance.canonical.nativeTag === "number") {
-                return instance.canonical.nativeTag;
-              }
-              if (typeof instance._nativeTag === "number") {
-                return instance._nativeTag;
+            function getAwaitInSuspendedByFromIO(suspensedBy, ioInfo) {
+              for (var i = 0; i < suspensedBy.length; i++) {
+                var asyncInfo = suspensedBy[i];
+                if (asyncInfo.awaited === ioInfo) {
+                  return asyncInfo;
+                }
               }
               return null;
             }
+            function getVirtualEndTime(ioInfo) {
+              if (ioInfo.env != null) {
+                return ioInfo.end + 1e6;
+              }
+              return ioInfo.end;
+            }
+            ;
+            function describeFiber(workTagMap, workInProgress, currentDispatcherRef) {
+              var HostHoistable = workTagMap.HostHoistable, HostSingleton = workTagMap.HostSingleton, HostComponent = workTagMap.HostComponent, LazyComponent = workTagMap.LazyComponent, SuspenseComponent = workTagMap.SuspenseComponent, SuspenseListComponent = workTagMap.SuspenseListComponent, FunctionComponent = workTagMap.FunctionComponent, IndeterminateComponent = workTagMap.IndeterminateComponent, SimpleMemoComponent = workTagMap.SimpleMemoComponent, ForwardRef = workTagMap.ForwardRef, ClassComponent = workTagMap.ClassComponent, ViewTransitionComponent = workTagMap.ViewTransitionComponent, ActivityComponent = workTagMap.ActivityComponent;
+              switch (workInProgress.tag) {
+                case HostHoistable:
+                case HostSingleton:
+                case HostComponent:
+                  return describeBuiltInComponentFrame(workInProgress.type);
+                case LazyComponent:
+                  return describeBuiltInComponentFrame("Lazy");
+                case SuspenseComponent:
+                  return describeBuiltInComponentFrame("Suspense");
+                case SuspenseListComponent:
+                  return describeBuiltInComponentFrame("SuspenseList");
+                case ViewTransitionComponent:
+                  return describeBuiltInComponentFrame("ViewTransition");
+                case ActivityComponent:
+                  return describeBuiltInComponentFrame("Activity");
+                case FunctionComponent:
+                case IndeterminateComponent:
+                case SimpleMemoComponent:
+                  return describeFunctionComponentFrame(workInProgress.type, currentDispatcherRef);
+                case ForwardRef:
+                  return describeFunctionComponentFrame(workInProgress.type.render, currentDispatcherRef);
+                case ClassComponent:
+                  return describeClassComponentFrame(workInProgress.type, currentDispatcherRef);
+                default:
+                  return "";
+              }
+            }
+            function getStackByFiberInDevAndProd(workTagMap, workInProgress, currentDispatcherRef) {
+              try {
+                var info2 = "";
+                var node = workInProgress;
+                do {
+                  info2 += describeFiber(workTagMap, node, currentDispatcherRef);
+                  var debugInfo = node._debugInfo;
+                  if (debugInfo) {
+                    for (var i = debugInfo.length - 1; i >= 0; i--) {
+                      var entry = debugInfo[i];
+                      if (typeof entry.name === "string") {
+                        info2 += describeDebugInfoFrame(entry.name, entry.env);
+                      }
+                    }
+                  }
+                  node = node.return;
+                } while (node);
+                return info2;
+              } catch (x) {
+                return "\nError generating stack: " + x.message + "\n" + x.stack;
+              }
+            }
+            function getSourceLocationByFiber(workTagMap, fiber, currentDispatcherRef) {
+              try {
+                var info2 = describeFiber(workTagMap, fiber, currentDispatcherRef);
+                if (info2 !== "") {
+                  return info2.slice(1);
+                }
+              } catch (x) {
+                console.error(x);
+              }
+              return null;
+            }
+            function DevToolsFiberComponentStack_supportsConsoleTasks(fiber) {
+              return !!fiber._debugTask;
+            }
+            function supportsOwnerStacks(fiber) {
+              return fiber._debugStack !== void 0;
+            }
+            function getOwnerStackByFiberInDev(workTagMap, workInProgress, currentDispatcherRef) {
+              var HostHoistable = workTagMap.HostHoistable, HostSingleton = workTagMap.HostSingleton, HostText = workTagMap.HostText, HostComponent = workTagMap.HostComponent, SuspenseComponent = workTagMap.SuspenseComponent, SuspenseListComponent = workTagMap.SuspenseListComponent, ViewTransitionComponent = workTagMap.ViewTransitionComponent, ActivityComponent = workTagMap.ActivityComponent;
+              try {
+                var info2 = "";
+                if (workInProgress.tag === HostText) {
+                  workInProgress = workInProgress.return;
+                }
+                switch (workInProgress.tag) {
+                  case HostHoistable:
+                  case HostSingleton:
+                  case HostComponent:
+                    info2 += describeBuiltInComponentFrame(workInProgress.type);
+                    break;
+                  case SuspenseComponent:
+                    info2 += describeBuiltInComponentFrame("Suspense");
+                    break;
+                  case SuspenseListComponent:
+                    info2 += describeBuiltInComponentFrame("SuspenseList");
+                    break;
+                  case ViewTransitionComponent:
+                    info2 += describeBuiltInComponentFrame("ViewTransition");
+                    break;
+                  case ActivityComponent:
+                    info2 += describeBuiltInComponentFrame("Activity");
+                    break;
+                }
+                var owner = workInProgress;
+                while (owner) {
+                  if (typeof owner.tag === "number") {
+                    var fiber = owner;
+                    owner = fiber._debugOwner;
+                    var debugStack = fiber._debugStack;
+                    if (owner && debugStack) {
+                      if (typeof debugStack !== "string") {
+                        debugStack = formatOwnerStack(debugStack);
+                      }
+                      if (debugStack !== "") {
+                        info2 += "\n" + debugStack;
+                      }
+                    }
+                  } else if (owner.debugStack != null) {
+                    var ownerStack = owner.debugStack;
+                    owner = owner.owner;
+                    if (owner && ownerStack) {
+                      info2 += "\n" + formatOwnerStack(ownerStack);
+                    }
+                  } else {
+                    break;
+                  }
+                }
+                return info2;
+              } catch (x) {
+                return "\nError generating stack: " + x.message + "\n" + x.stack;
+              }
+            }
+            ;
+            var cachedStyleNameToValueMap = /* @__PURE__ */ new Map();
+            function getStyleXData(data) {
+              var sources = /* @__PURE__ */ new Set();
+              var resolvedStyles = {};
+              crawlData(data, sources, resolvedStyles);
+              return {
+                sources: Array.from(sources).sort(),
+                resolvedStyles
+              };
+            }
+            function crawlData(data, sources, resolvedStyles) {
+              if (data == null) {
+                return;
+              }
+              if (src_isArray(data)) {
+                data.forEach(function(entry) {
+                  if (entry == null) {
+                    return;
+                  }
+                  if (src_isArray(entry)) {
+                    crawlData(entry, sources, resolvedStyles);
+                  } else {
+                    crawlObjectProperties(entry, sources, resolvedStyles);
+                  }
+                });
+              } else {
+                crawlObjectProperties(data, sources, resolvedStyles);
+              }
+              resolvedStyles = Object.fromEntries(Object.entries(resolvedStyles).sort());
+            }
+            function crawlObjectProperties(entry, sources, resolvedStyles) {
+              var keys = Object.keys(entry);
+              keys.forEach(function(key) {
+                var value = entry[key];
+                if (typeof value === "string") {
+                  if (key === value) {
+                    sources.add(key);
+                  } else {
+                    var propertyValue = getPropertyValueForStyleName(value);
+                    if (propertyValue != null) {
+                      resolvedStyles[key] = propertyValue;
+                    }
+                  }
+                } else {
+                  var nestedStyle = {};
+                  resolvedStyles[key] = nestedStyle;
+                  crawlData([value], sources, nestedStyle);
+                }
+              });
+            }
+            function getPropertyValueForStyleName(styleName) {
+              if (cachedStyleNameToValueMap.has(styleName)) {
+                return cachedStyleNameToValueMap.get(styleName);
+              }
+              for (var styleSheetIndex = 0; styleSheetIndex < document.styleSheets.length; styleSheetIndex++) {
+                var styleSheet = document.styleSheets[styleSheetIndex];
+                var rules = null;
+                try {
+                  rules = styleSheet.cssRules;
+                } catch (_e) {
+                  continue;
+                }
+                for (var ruleIndex = 0; ruleIndex < rules.length; ruleIndex++) {
+                  if (!(rules[ruleIndex] instanceof CSSStyleRule)) {
+                    continue;
+                  }
+                  var rule = rules[ruleIndex];
+                  var cssText = rule.cssText, selectorText = rule.selectorText, style = rule.style;
+                  if (selectorText != null) {
+                    if (selectorText.startsWith(".".concat(styleName))) {
+                      var match = cssText.match(/{ *([a-z\-]+):/);
+                      if (match !== null) {
+                        var property = match[1];
+                        var value = style.getPropertyValue(property);
+                        cachedStyleNameToValueMap.set(styleName, value);
+                        return value;
+                      } else {
+                        return null;
+                      }
+                    }
+                  }
+                }
+              }
+              return null;
+            }
+            ;
+            var FIBER_INSTANCE = 0;
+            var VIRTUAL_INSTANCE = 1;
+            var FILTERED_FIBER_INSTANCE = 2;
+            ;
+            function getDispatcherRef(renderer2) {
+              if (renderer2.currentDispatcherRef === void 0) {
+                return void 0;
+              }
+              var injectedRef = renderer2.currentDispatcherRef;
+              if (typeof injectedRef.H === "undefined" && typeof injectedRef.current !== "undefined") {
+                return {
+                  get H() {
+                    return injectedRef.current;
+                  },
+                  set H(value) {
+                    injectedRef.current = value;
+                  }
+                };
+              }
+              return injectedRef;
+            }
+            ;
+            function renderer_ownKeys(e, r) {
+              var t = Object.keys(e);
+              if (Object.getOwnPropertySymbols) {
+                var o = Object.getOwnPropertySymbols(e);
+                r && (o = o.filter(function(r2) {
+                  return Object.getOwnPropertyDescriptor(e, r2).enumerable;
+                })), t.push.apply(t, o);
+              }
+              return t;
+            }
+            function renderer_objectSpread(e) {
+              for (var r = 1; r < arguments.length; r++) {
+                var t = null != arguments[r] ? arguments[r] : {};
+                r % 2 ? renderer_ownKeys(Object(t), true).forEach(function(r2) {
+                  renderer_defineProperty(e, r2, t[r2]);
+                }) : Object.getOwnPropertyDescriptors ? Object.defineProperties(e, Object.getOwnPropertyDescriptors(t)) : renderer_ownKeys(Object(t)).forEach(function(r2) {
+                  Object.defineProperty(e, r2, Object.getOwnPropertyDescriptor(t, r2));
+                });
+              }
+              return e;
+            }
+            function renderer_defineProperty(obj, key, value) {
+              key = renderer_toPropertyKey(key);
+              if (key in obj) {
+                Object.defineProperty(obj, key, { value, enumerable: true, configurable: true, writable: true });
+              } else {
+                obj[key] = value;
+              }
+              return obj;
+            }
+            function renderer_toPropertyKey(t) {
+              var i = renderer_toPrimitive(t, "string");
+              return "symbol" == renderer_typeof(i) ? i : i + "";
+            }
+            function renderer_toPrimitive(t, r) {
+              if ("object" != renderer_typeof(t) || !t) return t;
+              var e = t[Symbol.toPrimitive];
+              if (void 0 !== e) {
+                var i = e.call(t, r || "default");
+                if ("object" != renderer_typeof(i)) return i;
+                throw new TypeError("@@toPrimitive must return a primitive value.");
+              }
+              return ("string" === r ? String : Number)(t);
+            }
+            function renderer_typeof(o) {
+              "@babel/helpers - typeof";
+              return renderer_typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function(o2) {
+                return typeof o2;
+              } : function(o2) {
+                return o2 && "function" == typeof Symbol && o2.constructor === Symbol && o2 !== Symbol.prototype ? "symbol" : typeof o2;
+              }, renderer_typeof(o);
+            }
+            function renderer_slicedToArray(arr, i) {
+              return renderer_arrayWithHoles(arr) || renderer_iterableToArrayLimit(arr, i) || fiber_renderer_unsupportedIterableToArray(arr, i) || renderer_nonIterableRest();
+            }
+            function renderer_nonIterableRest() {
+              throw new TypeError("Invalid attempt to destructure non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method.");
+            }
+            function renderer_iterableToArrayLimit(r, l) {
+              var t = null == r ? null : "undefined" != typeof Symbol && r[Symbol.iterator] || r["@@iterator"];
+              if (null != t) {
+                var e, n, i, u, a = [], f = true, o = false;
+                try {
+                  if (i = (t = t.call(r)).next, 0 === l) {
+                    if (Object(t) !== t) return;
+                    f = false;
+                  } else for (; !(f = (e = i.call(t)).done) && (a.push(e.value), a.length !== l); f = true) ;
+                } catch (r2) {
+                  o = true, n = r2;
+                } finally {
+                  try {
+                    if (!f && null != t.return && (u = t.return(), Object(u) !== u)) return;
+                  } finally {
+                    if (o) throw n;
+                  }
+                }
+                return a;
+              }
+            }
+            function renderer_arrayWithHoles(arr) {
+              if (Array.isArray(arr)) return arr;
+            }
+            function fiber_renderer_toConsumableArray(arr) {
+              return fiber_renderer_arrayWithoutHoles(arr) || fiber_renderer_iterableToArray(arr) || fiber_renderer_unsupportedIterableToArray(arr) || fiber_renderer_nonIterableSpread();
+            }
+            function fiber_renderer_nonIterableSpread() {
+              throw new TypeError("Invalid attempt to spread non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method.");
+            }
+            function fiber_renderer_iterableToArray(iter) {
+              if (typeof Symbol !== "undefined" && iter[Symbol.iterator] != null || iter["@@iterator"] != null) return Array.from(iter);
+            }
+            function fiber_renderer_arrayWithoutHoles(arr) {
+              if (Array.isArray(arr)) return fiber_renderer_arrayLikeToArray(arr);
+            }
+            function renderer_createForOfIteratorHelper(o, allowArrayLike) {
+              var it = typeof Symbol !== "undefined" && o[Symbol.iterator] || o["@@iterator"];
+              if (!it) {
+                if (Array.isArray(o) || (it = fiber_renderer_unsupportedIterableToArray(o)) || allowArrayLike && o && typeof o.length === "number") {
+                  if (it) o = it;
+                  var i = 0;
+                  var F = function F2() {
+                  };
+                  return { s: F, n: function n() {
+                    if (i >= o.length) return { done: true };
+                    return { done: false, value: o[i++] };
+                  }, e: function e(_e) {
+                    throw _e;
+                  }, f: F };
+                }
+                throw new TypeError("Invalid attempt to iterate non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method.");
+              }
+              var normalCompletion = true, didErr = false, err2;
+              return { s: function s() {
+                it = it.call(o);
+              }, n: function n() {
+                var step = it.next();
+                normalCompletion = step.done;
+                return step;
+              }, e: function e(_e2) {
+                didErr = true;
+                err2 = _e2;
+              }, f: function f() {
+                try {
+                  if (!normalCompletion && it.return != null) it.return();
+                } finally {
+                  if (didErr) throw err2;
+                }
+              } };
+            }
+            function fiber_renderer_unsupportedIterableToArray(o, minLen) {
+              if (!o) return;
+              if (typeof o === "string") return fiber_renderer_arrayLikeToArray(o, minLen);
+              var n = Object.prototype.toString.call(o).slice(8, -1);
+              if (n === "Object" && o.constructor) n = o.constructor.name;
+              if (n === "Map" || n === "Set") return Array.from(o);
+              if (n === "Arguments" || /^(?:Ui|I)nt(?:8|16|32)(?:Clamped)?Array$/.test(n)) return fiber_renderer_arrayLikeToArray(o, minLen);
+            }
+            function fiber_renderer_arrayLikeToArray(arr, len) {
+              if (len == null || len > arr.length) len = arr.length;
+              for (var i = 0, arr2 = new Array(len); i < len; i++) arr2[i] = arr[i];
+              return arr2;
+            }
+            function createFiberInstance(fiber) {
+              return {
+                kind: FIBER_INSTANCE,
+                id: getUID(),
+                parent: null,
+                firstChild: null,
+                nextSibling: null,
+                source: null,
+                logCount: 0,
+                treeBaseDuration: 0,
+                suspendedBy: null,
+                suspenseNode: null,
+                data: fiber
+              };
+            }
+            function createFilteredFiberInstance(fiber) {
+              return {
+                kind: FILTERED_FIBER_INSTANCE,
+                id: 0,
+                parent: null,
+                firstChild: null,
+                nextSibling: null,
+                source: null,
+                logCount: 0,
+                treeBaseDuration: 0,
+                suspendedBy: null,
+                suspenseNode: null,
+                data: fiber
+              };
+            }
+            function createVirtualInstance(debugEntry) {
+              return {
+                kind: VIRTUAL_INSTANCE,
+                id: getUID(),
+                parent: null,
+                firstChild: null,
+                nextSibling: null,
+                source: null,
+                logCount: 0,
+                treeBaseDuration: 0,
+                suspendedBy: null,
+                suspenseNode: null,
+                data: debugEntry
+              };
+            }
+            var NoUpdate = 0;
+            var ShouldResetChildren = 1;
+            var ShouldResetSuspenseChildren = 2;
+            var ShouldResetParentSuspenseChildren = 4;
+            function createSuspenseNode(instance) {
+              return instance.suspenseNode = {
+                instance,
+                parent: null,
+                firstChild: null,
+                nextSibling: null,
+                rects: null,
+                suspendedBy: /* @__PURE__ */ new Map(),
+                environments: /* @__PURE__ */ new Map(),
+                endTime: 0,
+                hasUniqueSuspenders: false,
+                hasUnknownSuspenders: false
+              };
+            }
+            var knownEnvironmentNames = /* @__PURE__ */ new Set();
+            var rootToFiberInstanceMap = /* @__PURE__ */ new Map();
+            var idToDevToolsInstanceMap = /* @__PURE__ */ new Map();
+            var focusedActivityID = null;
+            var focusedActivity = null;
+            var idToSuspenseNodeMap = /* @__PURE__ */ new Map();
+            var publicInstanceToDevToolsInstanceMap = /* @__PURE__ */ new Map();
+            var hostResourceToDevToolsInstanceMap = /* @__PURE__ */ new Map();
             function aquireHostInstance(nearestInstance, hostInstance) {
               var publicInstance = getPublicInstance(hostInstance);
               publicInstanceToDevToolsInstanceMap.set(publicInstance, nearestInstance);
@@ -37529,11 +36964,11 @@ var require_backend = __commonJS({
                     hostResourceToDevToolsInstanceMap.delete(publicInstance);
                     publicInstanceToDevToolsInstanceMap.delete(publicInstance);
                   } else if (publicInstanceToDevToolsInstanceMap.get(publicInstance) === nearestInstance) {
-                    var _iterator = _createForOfIteratorHelper(resourceInstances), _step;
+                    var _iterator = renderer_createForOfIteratorHelper(resourceInstances), _step;
                     try {
                       for (_iterator.s(); !(_step = _iterator.n()).done; ) {
                         var firstInstance = _step.value;
-                        publicInstanceToDevToolsInstanceMap.set(firstInstance, nearestInstance);
+                        publicInstanceToDevToolsInstanceMap.set(publicInstance, firstInstance);
                         break;
                       }
                     } catch (err2) {
@@ -37545,12 +36980,12 @@ var require_backend = __commonJS({
                 }
               }
             }
-            function renderer_attach(hook, rendererID, renderer2, global, shouldStartProfilingNow, profilingSettings) {
+            function renderer_attach(hook, rendererID, renderer2, global, shouldStartProfilingNow, profilingSettings, componentFiltersOrComponentFiltersPromise) {
               var version = renderer2.reconcilerVersion || renderer2.version;
               var _getInternalReactCons = getInternalReactConstants(version), getDisplayNameForFiber = _getInternalReactCons.getDisplayNameForFiber, getTypeSymbol = _getInternalReactCons.getTypeSymbol, ReactPriorityLevels = _getInternalReactCons.ReactPriorityLevels, ReactTypeOfWork = _getInternalReactCons.ReactTypeOfWork, StrictModeBits = _getInternalReactCons.StrictModeBits, SuspenseyImagesMode = _getInternalReactCons.SuspenseyImagesMode;
-              var ActivityComponent = ReactTypeOfWork.ActivityComponent, ClassComponent = ReactTypeOfWork.ClassComponent, ContextConsumer = ReactTypeOfWork.ContextConsumer, DehydratedSuspenseComponent = ReactTypeOfWork.DehydratedSuspenseComponent, ForwardRef = ReactTypeOfWork.ForwardRef, Fragment2 = ReactTypeOfWork.Fragment, FunctionComponent = ReactTypeOfWork.FunctionComponent, HostRoot = ReactTypeOfWork.HostRoot, HostHoistable = ReactTypeOfWork.HostHoistable, HostSingleton = ReactTypeOfWork.HostSingleton, HostPortal = ReactTypeOfWork.HostPortal, HostComponent = ReactTypeOfWork.HostComponent, HostText = ReactTypeOfWork.HostText, IncompleteClassComponent = ReactTypeOfWork.IncompleteClassComponent, IncompleteFunctionComponent = ReactTypeOfWork.IncompleteFunctionComponent, IndeterminateComponent = ReactTypeOfWork.IndeterminateComponent, LegacyHiddenComponent = ReactTypeOfWork.LegacyHiddenComponent, MemoComponent = ReactTypeOfWork.MemoComponent, OffscreenComponent = ReactTypeOfWork.OffscreenComponent, SimpleMemoComponent = ReactTypeOfWork.SimpleMemoComponent, SuspenseComponent = ReactTypeOfWork.SuspenseComponent, SuspenseListComponent = ReactTypeOfWork.SuspenseListComponent, TracingMarkerComponent = ReactTypeOfWork.TracingMarkerComponent, Throw = ReactTypeOfWork.Throw, ViewTransitionComponent = ReactTypeOfWork.ViewTransitionComponent;
+              var ActivityComponent = ReactTypeOfWork.ActivityComponent, ClassComponent = ReactTypeOfWork.ClassComponent, DehydratedSuspenseComponent = ReactTypeOfWork.DehydratedSuspenseComponent, ForwardRef = ReactTypeOfWork.ForwardRef, Fragment2 = ReactTypeOfWork.Fragment, FunctionComponent = ReactTypeOfWork.FunctionComponent, HostRoot = ReactTypeOfWork.HostRoot, HostHoistable = ReactTypeOfWork.HostHoistable, HostSingleton = ReactTypeOfWork.HostSingleton, HostPortal = ReactTypeOfWork.HostPortal, HostComponent = ReactTypeOfWork.HostComponent, HostText = ReactTypeOfWork.HostText, IncompleteClassComponent = ReactTypeOfWork.IncompleteClassComponent, IncompleteFunctionComponent = ReactTypeOfWork.IncompleteFunctionComponent, IndeterminateComponent = ReactTypeOfWork.IndeterminateComponent, LegacyHiddenComponent = ReactTypeOfWork.LegacyHiddenComponent, MemoComponent = ReactTypeOfWork.MemoComponent, OffscreenComponent = ReactTypeOfWork.OffscreenComponent, SimpleMemoComponent = ReactTypeOfWork.SimpleMemoComponent, SuspenseComponent = ReactTypeOfWork.SuspenseComponent, SuspenseListComponent = ReactTypeOfWork.SuspenseListComponent, TracingMarkerComponent = ReactTypeOfWork.TracingMarkerComponent, Throw = ReactTypeOfWork.Throw, ViewTransitionComponent = ReactTypeOfWork.ViewTransitionComponent;
               var ImmediatePriority = ReactPriorityLevels.ImmediatePriority, UserBlockingPriority = ReactPriorityLevels.UserBlockingPriority, NormalPriority = ReactPriorityLevels.NormalPriority, LowPriority = ReactPriorityLevels.LowPriority, IdlePriority = ReactPriorityLevels.IdlePriority, NoPriority = ReactPriorityLevels.NoPriority;
-              var getLaneLabelMap = renderer2.getLaneLabelMap, injectProfilingHooks = renderer2.injectProfilingHooks, overrideHookState = renderer2.overrideHookState, overrideHookStateDeletePath = renderer2.overrideHookStateDeletePath, overrideHookStateRenamePath = renderer2.overrideHookStateRenamePath, overrideProps = renderer2.overrideProps, overridePropsDeletePath = renderer2.overridePropsDeletePath, overridePropsRenamePath = renderer2.overridePropsRenamePath, scheduleRefresh = renderer2.scheduleRefresh, setErrorHandler = renderer2.setErrorHandler, setSuspenseHandler = renderer2.setSuspenseHandler, scheduleUpdate = renderer2.scheduleUpdate, scheduleRetry = renderer2.scheduleRetry, getCurrentFiber = renderer2.getCurrentFiber;
+              var overrideHookState = renderer2.overrideHookState, overrideHookStateDeletePath = renderer2.overrideHookStateDeletePath, overrideHookStateRenamePath = renderer2.overrideHookStateRenamePath, overrideProps = renderer2.overrideProps, overridePropsDeletePath = renderer2.overridePropsDeletePath, overridePropsRenamePath = renderer2.overridePropsRenamePath, scheduleRefresh = renderer2.scheduleRefresh, setErrorHandler = renderer2.setErrorHandler, setSuspenseHandler = renderer2.setSuspenseHandler, scheduleUpdate = renderer2.scheduleUpdate, scheduleRetry = renderer2.scheduleRetry, getCurrentFiber = renderer2.getCurrentFiber;
               var supportsTogglingError = typeof setErrorHandler === "function" && typeof scheduleUpdate === "function";
               var supportsTogglingSuspense = typeof setSuspenseHandler === "function" && typeof scheduleUpdate === "function";
               var supportsPerformanceTracks = gte(version, "19.2.0");
@@ -37563,34 +36998,17 @@ var require_backend = __commonJS({
                   }
                 };
               }
-              var getTimelineData = null;
-              var toggleProfilingStatus = null;
-              if (typeof injectProfilingHooks === "function") {
-                var response = createProfilingHooks({
-                  getDisplayNameForFiber,
-                  getIsProfiling: function getIsProfiling() {
-                    return isProfiling;
-                  },
-                  getLaneLabelMap,
-                  currentDispatcherRef: getDispatcherRef(renderer2),
-                  workTagMap: ReactTypeOfWork,
-                  reactVersion: version
-                });
-                injectProfilingHooks(response.profilingHooks);
-                getTimelineData = response.getTimelineData;
-                toggleProfilingStatus = response.toggleProfilingStatus;
-              }
               var fiberToComponentLogsMap = /* @__PURE__ */ new WeakMap();
               var needsToFlushComponentLogs = false;
-              function bruteForceFlushErrorsAndWarnings() {
+              function bruteForceFlushErrorsAndWarnings(root) {
                 var hasChanges = false;
-                var _iterator2 = _createForOfIteratorHelper(idToDevToolsInstanceMap.values()), _step2;
+                var _iterator2 = renderer_createForOfIteratorHelper(idToDevToolsInstanceMap.values()), _step2;
                 try {
                   for (_iterator2.s(); !(_step2 = _iterator2.n()).done; ) {
                     var devtoolsInstance = _step2.value;
                     if (devtoolsInstance.kind === FIBER_INSTANCE) {
-                      var _fiber = devtoolsInstance.data;
-                      var componentLogsEntry = fiberToComponentLogsMap.get(_fiber);
+                      var fiber = devtoolsInstance.data;
+                      var componentLogsEntry = fiberToComponentLogsMap.get(fiber);
                       var changed = recordConsoleLogs(devtoolsInstance, componentLogsEntry);
                       if (changed) {
                         hasChanges = true;
@@ -37605,19 +37023,19 @@ var require_backend = __commonJS({
                   _iterator2.f();
                 }
                 if (hasChanges) {
-                  flushPendingEvents();
+                  flushPendingEvents(root);
                 }
               }
               function clearErrorsAndWarnings() {
-                var _iterator3 = _createForOfIteratorHelper(idToDevToolsInstanceMap.values()), _step3;
+                var _iterator3 = renderer_createForOfIteratorHelper(idToDevToolsInstanceMap.values()), _step3;
                 try {
                   for (_iterator3.s(); !(_step3 = _iterator3.n()).done; ) {
                     var devtoolsInstance = _step3.value;
                     if (devtoolsInstance.kind === FIBER_INSTANCE) {
-                      var _fiber2 = devtoolsInstance.data;
-                      fiberToComponentLogsMap.delete(_fiber2);
-                      if (_fiber2.alternate) {
-                        fiberToComponentLogsMap.delete(_fiber2.alternate);
+                      var fiber = devtoolsInstance.data;
+                      fiberToComponentLogsMap.delete(fiber);
+                      if (fiber.alternate) {
+                        fiberToComponentLogsMap.delete(fiber.alternate);
                       }
                     } else {
                       componentInfoToComponentLogsMap["delete"](devtoolsInstance.data);
@@ -37632,17 +37050,17 @@ var require_backend = __commonJS({
                 } finally {
                   _iterator3.f();
                 }
-                flushPendingEvents();
+                flushPendingEvents(null);
               }
               function clearConsoleLogsHelper(instanceID, type) {
                 var devtoolsInstance = idToDevToolsInstanceMap.get(instanceID);
                 if (devtoolsInstance !== void 0) {
                   var componentLogsEntry;
                   if (devtoolsInstance.kind === FIBER_INSTANCE) {
-                    var _fiber3 = devtoolsInstance.data;
-                    componentLogsEntry = fiberToComponentLogsMap.get(_fiber3);
-                    if (componentLogsEntry === void 0 && _fiber3.alternate !== null) {
-                      componentLogsEntry = fiberToComponentLogsMap.get(_fiber3.alternate);
+                    var fiber = devtoolsInstance.data;
+                    componentLogsEntry = fiberToComponentLogsMap.get(fiber);
+                    if (componentLogsEntry === void 0 && fiber.alternate !== null) {
+                      componentLogsEntry = fiberToComponentLogsMap.get(fiber.alternate);
                     }
                   } else {
                     var componentInfo = devtoolsInstance.data;
@@ -37658,7 +37076,7 @@ var require_backend = __commonJS({
                     }
                     var changed = recordConsoleLogs(devtoolsInstance, componentLogsEntry);
                     if (changed) {
-                      flushPendingEvents();
+                      flushPendingEvents(null);
                       updateMostRecentlyInspectedElementIfNecessary(devtoolsInstance.id);
                     }
                   }
@@ -37774,13 +37192,18 @@ var require_backend = __commonJS({
               var hideElementsWithPaths = /* @__PURE__ */ new Set();
               var hideElementsWithTypes = /* @__PURE__ */ new Set();
               var hideElementsWithEnvs = /* @__PURE__ */ new Set();
+              var isInFocusedActivity = true;
               var traceUpdatesEnabled = false;
               var traceUpdatesForNodes = /* @__PURE__ */ new Set();
-              function applyComponentFilters(componentFilters) {
+              function applyComponentFilters(componentFilters, nextActivitySlice) {
                 hideElementsWithTypes.clear();
                 hideElementsWithDisplayNames.clear();
                 hideElementsWithPaths.clear();
                 hideElementsWithEnvs.clear();
+                var previousFocusedActivityID = focusedActivityID;
+                focusedActivityID = null;
+                focusedActivity = null;
+                isInFocusedActivity = true;
                 componentFilters.forEach(function(componentFilter) {
                   if (!componentFilter.isEnabled) {
                     return;
@@ -37794,7 +37217,7 @@ var require_backend = __commonJS({
                     case ComponentFilterElementType:
                       hideElementsWithTypes.add(componentFilter.value);
                       break;
-                    case ComponentFilterLocation:
+                    case types_ComponentFilterLocation:
                       if (componentFilter.isValid && componentFilter.value !== "") {
                         hideElementsWithPaths.add(new RegExp(componentFilter.value, "i"));
                       }
@@ -37805,21 +37228,46 @@ var require_backend = __commonJS({
                     case ComponentFilterEnvironmentName:
                       hideElementsWithEnvs.add(componentFilter.value);
                       break;
+                    case types_ComponentFilterActivitySlice:
+                      if (nextActivitySlice !== null && nextActivitySlice.tag === ActivityComponent) {
+                        focusedActivity = nextActivitySlice;
+                        isInFocusedActivity = false;
+                        if (componentFilter.rendererID !== rendererID) {
+                          focusedActivityID = previousFocusedActivityID;
+                        }
+                      } else {
+                      }
+                      break;
                     default:
                       console.warn('Invalid component filter type "'.concat(componentFilter.type, '"'));
                       break;
                   }
                 });
               }
-              if (window.__REACT_DEVTOOLS_COMPONENT_FILTERS__ != null) {
-                var componentFiltersWithoutLocationBasedOnes = filterOutLocationComponentFilters(window.__REACT_DEVTOOLS_COMPONENT_FILTERS__);
-                applyComponentFilters(componentFiltersWithoutLocationBasedOnes);
+              if (Array.isArray(componentFiltersOrComponentFiltersPromise)) {
+                applyComponentFilters(componentFiltersOrComponentFiltersPromise, null);
               } else {
-                applyComponentFilters(getDefaultComponentFilters());
+                componentFiltersOrComponentFiltersPromise.then(function(componentFilters) {
+                  applyComponentFilters(componentFilters, null);
+                });
               }
               function updateComponentFilters(componentFilters) {
                 if (isProfiling) {
                   throw Error("Cannot modify filter preferences while profiling");
+                }
+                var previousForcedFallbacks = forceFallbackForFibers.size > 0 ? new Set(forceFallbackForFibers) : null;
+                var previousForcedErrors = forceErrorForFibers.size > 0 ? new Map(forceErrorForFibers) : null;
+                var nextFocusedActivity = null;
+                var focusedActivityFilter = null;
+                for (var i = 0; i < componentFilters.length; i++) {
+                  var filter = componentFilters[i];
+                  if (filter.type === types_ComponentFilterActivitySlice && filter.isEnabled) {
+                    focusedActivityFilter = filter;
+                    var instance = idToDevToolsInstanceMap.get(filter.activityID);
+                    if (instance !== void 0 && instance.kind === FIBER_INSTANCE) {
+                      nextFocusedActivity = instance.data;
+                    }
+                  }
                 }
                 hook.getFiberRoots(rendererID).forEach(function(root) {
                   var rootInstance = rootToFiberInstanceMap.get(root);
@@ -37829,11 +37277,54 @@ var require_backend = __commonJS({
                   currentRoot = rootInstance;
                   unmountInstanceRecursively(rootInstance);
                   rootToFiberInstanceMap.delete(root);
-                  flushPendingEvents();
                   currentRoot = null;
                 });
-                applyComponentFilters(componentFilters);
+                if (nextFocusedActivity !== focusedActivity && (focusedActivityFilter === null || focusedActivityFilter.rendererID === rendererID)) {
+                  pushOperation(TREE_OPERATION_APPLIED_ACTIVITY_SLICE_CHANGE);
+                  pushOperation(0);
+                }
+                applyComponentFilters(componentFilters, nextFocusedActivity);
                 rootDisplayNameCounter.clear();
+                if (typeof scheduleUpdate === "function") {
+                  if (previousForcedFallbacks !== null) {
+                    var _iterator4 = renderer_createForOfIteratorHelper(previousForcedFallbacks), _step4;
+                    try {
+                      for (_iterator4.s(); !(_step4 = _iterator4.n()).done; ) {
+                        var fiber = _step4.value;
+                        if (typeof scheduleRetry === "function") {
+                          scheduleRetry(fiber);
+                        } else {
+                          scheduleUpdate(fiber);
+                        }
+                      }
+                    } catch (err2) {
+                      _iterator4.e(err2);
+                    } finally {
+                      _iterator4.f();
+                    }
+                  }
+                  if (previousForcedErrors !== null && typeof setErrorHandler === "function") {
+                    setErrorHandler(shouldErrorFiberAccordingToMap);
+                    var _iterator5 = renderer_createForOfIteratorHelper(previousForcedErrors), _step5;
+                    try {
+                      for (_iterator5.s(); !(_step5 = _iterator5.n()).done; ) {
+                        var _step5$value = renderer_slicedToArray(_step5.value, 2), _fiber = _step5$value[0], shouldError = _step5$value[1];
+                        forceErrorForFibers.set(_fiber, false);
+                        if (shouldError) {
+                          if (typeof scheduleRetry === "function") {
+                            scheduleRetry(_fiber);
+                          } else {
+                            scheduleUpdate(_fiber);
+                          }
+                        }
+                      }
+                    } catch (err2) {
+                      _iterator5.e(err2);
+                    } finally {
+                      _iterator5.f();
+                    }
+                  }
+                }
                 hook.getFiberRoots(rendererID).forEach(function(root) {
                   var current = root.current;
                   var newRoot = createFiberInstance(current);
@@ -37845,10 +37336,12 @@ var require_backend = __commonJS({
                   currentRoot = newRoot;
                   setRootPseudoKey(currentRoot.id, root.current);
                   mountFiberRecursively(root.current, false);
-                  flushPendingEvents();
                   currentRoot = null;
                 });
-                flushPendingEvents();
+                if (focusedActivityFilter !== null && focusedActivityID !== null) {
+                  focusedActivityFilter.activityID = focusedActivityID;
+                }
+                flushPendingEvents(null);
                 needsToFlushComponentLogs = false;
               }
               function getEnvironmentNames() {
@@ -37870,24 +37363,27 @@ var require_backend = __commonJS({
                 }
               }
               function shouldFilterVirtual(data, secondaryEnv) {
+                if (!isInFocusedActivity) {
+                  return true;
+                }
                 if (hideElementsWithTypes.has(types_ElementTypeFunction)) {
                   return true;
                 }
                 if (hideElementsWithDisplayNames.size > 0) {
                   var displayName = data.name;
                   if (displayName != null) {
-                    var _iterator4 = _createForOfIteratorHelper(hideElementsWithDisplayNames), _step4;
+                    var _iterator6 = renderer_createForOfIteratorHelper(hideElementsWithDisplayNames), _step6;
                     try {
-                      for (_iterator4.s(); !(_step4 = _iterator4.n()).done; ) {
-                        var displayNameRegExp = _step4.value;
+                      for (_iterator6.s(); !(_step6 = _iterator6.n()).done; ) {
+                        var displayNameRegExp = _step6.value;
                         if (displayNameRegExp.test(displayName)) {
                           return true;
                         }
                       }
                     } catch (err2) {
-                      _iterator4.e(err2);
+                      _iterator6.e(err2);
                     } finally {
-                      _iterator4.f();
+                      _iterator6.f();
                     }
                   }
                 }
@@ -37898,6 +37394,9 @@ var require_backend = __commonJS({
               }
               function shouldFilterFiber(fiber) {
                 var tag = fiber.tag, type = fiber.type, key = fiber.key;
+                if (tag !== HostRoot && !isInFocusedActivity) {
+                  return true;
+                }
                 switch (tag) {
                   case DehydratedSuspenseComponent:
                     return true;
@@ -37931,18 +37430,18 @@ var require_backend = __commonJS({
                 if (hideElementsWithDisplayNames.size > 0) {
                   var displayName = getDisplayNameForFiber(fiber);
                   if (displayName != null) {
-                    var _iterator5 = _createForOfIteratorHelper(hideElementsWithDisplayNames), _step5;
+                    var _iterator7 = renderer_createForOfIteratorHelper(hideElementsWithDisplayNames), _step7;
                     try {
-                      for (_iterator5.s(); !(_step5 = _iterator5.n()).done; ) {
-                        var displayNameRegExp = _step5.value;
+                      for (_iterator7.s(); !(_step7 = _iterator7.n()).done; ) {
+                        var displayNameRegExp = _step7.value;
                         if (displayNameRegExp.test(displayName)) {
                           return true;
                         }
                       }
                     } catch (err2) {
-                      _iterator5.e(err2);
+                      _iterator7.e(err2);
                     } finally {
-                      _iterator5.f();
+                      _iterator7.f();
                     }
                   }
                 }
@@ -38087,7 +37586,9 @@ var require_backend = __commonJS({
                         state: null
                       };
                     } else {
-                      var indices = getChangedHooksIndices(prevFiber.memoizedState, nextFiber.memoizedState);
+                      var prevHooks = inspectHooks(prevFiber);
+                      var nextHooks = inspectHooks(nextFiber);
+                      var indices = getChangedHooksIndices(prevHooks, nextHooks);
                       var _data = {
                         context: getContextChanged(prevFiber, nextFiber),
                         didHooksChange: indices !== null && indices.length > 0,
@@ -38102,91 +37603,6 @@ var require_backend = __commonJS({
                     return null;
                 }
               }
-              function getContextChanged(prevFiber, nextFiber) {
-                var prevContext = prevFiber.dependencies && prevFiber.dependencies.firstContext;
-                var nextContext = nextFiber.dependencies && nextFiber.dependencies.firstContext;
-                while (prevContext && nextContext) {
-                  if (prevContext.context !== nextContext.context) {
-                    return false;
-                  }
-                  if (!shared_objectIs(prevContext.memoizedValue, nextContext.memoizedValue)) {
-                    return true;
-                  }
-                  prevContext = prevContext.next;
-                  nextContext = nextContext.next;
-                }
-                return false;
-              }
-              function isHookThatCanScheduleUpdate(hookObject) {
-                var queue = hookObject.queue;
-                if (!queue) {
-                  return false;
-                }
-                var boundHasOwnProperty = shared_hasOwnProperty.bind(queue);
-                if (boundHasOwnProperty("pending")) {
-                  return true;
-                }
-                return boundHasOwnProperty("value") && boundHasOwnProperty("getSnapshot") && typeof queue.getSnapshot === "function";
-              }
-              function didStatefulHookChange(prev, next) {
-                var prevMemoizedState = prev.memoizedState;
-                var nextMemoizedState = next.memoizedState;
-                if (isHookThatCanScheduleUpdate(prev)) {
-                  return prevMemoizedState !== nextMemoizedState;
-                }
-                return false;
-              }
-              function getChangedHooksIndices(prev, next) {
-                if (prev == null || next == null) {
-                  return null;
-                }
-                var indices = [];
-                var index = 0;
-                while (next !== null) {
-                  if (didStatefulHookChange(prev, next)) {
-                    indices.push(index);
-                  }
-                  next = next.next;
-                  prev = prev.next;
-                  index++;
-                }
-                return indices;
-              }
-              function getChangedKeys(prev, next) {
-                if (prev == null || next == null) {
-                  return null;
-                }
-                var keys = new Set([].concat(fiber_renderer_toConsumableArray(Object.keys(prev)), fiber_renderer_toConsumableArray(Object.keys(next))));
-                var changedKeys = [];
-                var _iterator6 = _createForOfIteratorHelper(keys), _step6;
-                try {
-                  for (_iterator6.s(); !(_step6 = _iterator6.n()).done; ) {
-                    var key = _step6.value;
-                    if (prev[key] !== next[key]) {
-                      changedKeys.push(key);
-                    }
-                  }
-                } catch (err2) {
-                  _iterator6.e(err2);
-                } finally {
-                  _iterator6.f();
-                }
-                return changedKeys;
-              }
-              function didFiberRender(prevFiber, nextFiber) {
-                switch (nextFiber.tag) {
-                  case ClassComponent:
-                  case FunctionComponent:
-                  case ContextConsumer:
-                  case MemoComponent:
-                  case SimpleMemoComponent:
-                  case ForwardRef:
-                    var PerformedWork = 1;
-                    return (getFiberFlags(nextFiber) & PerformedWork) === PerformedWork;
-                  default:
-                    return prevFiber.memoizedProps !== nextFiber.memoizedProps || prevFiber.memoizedState !== nextFiber.memoizedState || prevFiber.ref !== nextFiber.ref;
-                }
-              }
               var pendingOperations = [];
               var pendingRealUnmountedIDs = [];
               var pendingRealUnmountedSuspenseIDs = [];
@@ -38194,7 +37610,6 @@ var require_backend = __commonJS({
               var pendingOperationsQueue = [];
               var pendingStringTable = /* @__PURE__ */ new Map();
               var pendingStringTableLength = 0;
-              var pendingUnmountedRootID = null;
               function pushOperation(op) {
                 if (false) {
                 }
@@ -38206,7 +37621,7 @@ var require_backend = __commonJS({
                     return false;
                   }
                 }
-                return pendingOperations.length === 0 && pendingRealUnmountedIDs.length === 0 && pendingRealUnmountedSuspenseIDs.length === 0 && pendingSuspenderChanges.size === 0 && pendingUnmountedRootID === null;
+                return pendingOperations.length === 0 && pendingRealUnmountedIDs.length === 0 && pendingRealUnmountedSuspenseIDs.length === 0 && pendingSuspenderChanges.size === 0;
               }
               function flushOrQueueOperations(operations) {
                 if (shouldBailoutWithPendingOperations()) {
@@ -38242,20 +37657,20 @@ var require_backend = __commonJS({
                   return true;
                 }
               }
-              function flushPendingEvents() {
+              function flushPendingEvents(root) {
                 if (shouldBailoutWithPendingOperations()) {
                   return;
                 }
-                var numUnmountIDs = pendingRealUnmountedIDs.length + (pendingUnmountedRootID === null ? 0 : 1);
+                var numUnmountIDs = pendingRealUnmountedIDs.length;
                 var numUnmountSuspenseIDs = pendingRealUnmountedSuspenseIDs.length;
                 var numSuspenderChanges = pendingSuspenderChanges.size;
-                var operations = new Array(2 + 1 + pendingStringTableLength + (numUnmountSuspenseIDs > 0 ? 2 + numUnmountSuspenseIDs : 0) + (numUnmountIDs > 0 ? 2 + numUnmountIDs : 0) + pendingOperations.length + (numSuspenderChanges > 0 ? 2 + numSuspenderChanges * 3 : 0));
+                var operations = new Array(2 + 1 + pendingStringTableLength + (numUnmountSuspenseIDs > 0 ? 2 + numUnmountSuspenseIDs : 0) + (numUnmountIDs > 0 ? 2 + numUnmountIDs : 0) + pendingOperations.length + (numSuspenderChanges > 0 ? 2 + numSuspenderChanges * 4 : 0));
                 var i = 0;
                 operations[i++] = rendererID;
-                if (currentRoot === null) {
+                if (root === null) {
                   operations[i++] = -1;
                 } else {
-                  operations[i++] = currentRoot.id;
+                  operations[i++] = root.id;
                 }
                 operations[i++] = pendingStringTableLength;
                 pendingStringTable.forEach(function(entry, stringKey) {
@@ -38280,10 +37695,6 @@ var require_backend = __commonJS({
                   for (var _j = 0; _j < pendingRealUnmountedIDs.length; _j++) {
                     operations[i++] = pendingRealUnmountedIDs[_j];
                   }
-                  if (pendingUnmountedRootID !== null) {
-                    operations[i] = pendingUnmountedRootID;
-                    i++;
-                  }
                 }
                 for (var _j2 = 0; _j2 < pendingOperations.length; _j2++) {
                   operations[i + _j2] = pendingOperations[_j2];
@@ -38299,6 +37710,7 @@ var require_backend = __commonJS({
                     }
                     operations[i++] = fiberIdWithChanges;
                     operations[i++] = suspense.hasUniqueSuspenders ? 1 : 0;
+                    operations[i++] = Math.round(suspense.endTime * 1e3);
                     var instance = suspense.instance;
                     var isSuspended = (instance.kind === FIBER_INSTANCE || instance.kind === FILTERED_FIBER_INSTANCE) && instance.data.tag === SuspenseComponent && instance.data.memoizedState !== null;
                     operations[i++] = isSuspended ? 1 : 0;
@@ -38313,7 +37725,6 @@ var require_backend = __commonJS({
                 pendingRealUnmountedIDs.length = 0;
                 pendingRealUnmountedSuspenseIDs.length = 0;
                 pendingSuspenderChanges.clear();
-                pendingUnmountedRootID = null;
                 pendingStringTable.clear();
                 pendingStringTableLength = 0;
               }
@@ -38439,9 +37850,6 @@ var require_backend = __commonJS({
                   var profilingFlags = 0;
                   if (isProfilingSupported) {
                     profilingFlags = PROFILING_FLAG_BASIC_SUPPORT;
-                    if (typeof injectProfilingHooks === "function") {
-                      profilingFlags |= PROFILING_FLAG_TIMELINE_SUPPORT;
-                    }
                     if (supportsPerformanceTracks) {
                       profilingFlags |= PROFILING_FLAG_PERFORMANCE_TRACKS_SUPPORT;
                     }
@@ -38460,6 +37868,15 @@ var require_backend = __commonJS({
                     }
                   }
                 } else {
+                  var suspenseNode = fiberInstance.suspenseNode;
+                  if (suspenseNode !== null && fiber.memoizedState === null) {
+                    var prevRects = suspenseNode.rects;
+                    var nextRects = measureInstance(fiberInstance);
+                    if (!areEqualRects(prevRects, nextRects)) {
+                      suspenseNode.rects = nextRects;
+                      recordSuspenseResize(suspenseNode);
+                    }
+                  }
                   var key = fiber.key;
                   var displayName = getDisplayNameForFiber(fiber);
                   var elementType = getElementTypeForFiber(fiber);
@@ -38475,7 +37892,7 @@ var require_backend = __commonJS({
                   var ownerID = ownerInstance === null ? 0 : ownerInstance.id;
                   var parentID = unfilteredParent === null ? 0 : unfilteredParent.id;
                   var displayNameStringID = getStringID(displayName);
-                  var keyString = key === null ? null : String(key);
+                  var keyString = key === null ? null : key === ReactSymbols_REACT_OPTIMISTIC_KEY ? "React.optimisticKey" : String(key);
                   var keyStringID = getStringID(keyString);
                   var nameProp = fiber.tag === SuspenseComponent ? fiber.memoizedProps.name : fiber.tag === ActivityComponent ? fiber.memoizedProps.name : null;
                   var namePropString = nameProp == null ? null : String(nameProp);
@@ -38502,6 +37919,14 @@ var require_backend = __commonJS({
                       pushOperation(TREE_OPERATION_SET_SUBTREE_MODE);
                       pushOperation(id);
                       pushOperation(StrictMode);
+                    }
+                  }
+                  if (fiber.tag === ActivityComponent) {
+                    var offscreenChild = fiber.child;
+                    if (offscreenChild !== null && offscreenChild.tag === OffscreenComponent && offscreenChild.memoizedState !== null) {
+                      pushOperation(TREE_OPERATION_SET_SUBTREE_MODE);
+                      pushOperation(id);
+                      pushOperation(ActivityHiddenMode);
                     }
                   }
                 }
@@ -38620,17 +38045,11 @@ var require_backend = __commonJS({
                 if (isInDisconnectedSubtree) {
                   return;
                 }
-                var fiber = fiberInstance.data;
                 if (trackedPathMatchInstance === fiberInstance) {
                   setTrackedPath(null);
                 }
                 var id = fiberInstance.id;
-                var isRoot = fiber.tag === HostRoot;
-                if (isRoot) {
-                  pendingUnmountedRootID = id;
-                } else {
-                  pendingRealUnmountedIDs.push(id);
-                }
+                pendingRealUnmountedIDs.push(id);
               }
               function recordSuspenseResize(suspenseNode) {
                 if (__DEBUG__) {
@@ -38689,16 +38108,6 @@ var require_backend = __commonJS({
               var remainingReconcilingChildrenSuspenseNodes = null;
               var previouslyReconciledSiblingSuspenseNode = null;
               var reconcilingParentSuspenseNode = null;
-              function ioExistsInSuspenseAncestor(suspenseNode, ioInfo) {
-                var ancestor = suspenseNode.parent;
-                while (ancestor !== null) {
-                  if (ancestor.suspendedBy.has(ioInfo)) {
-                    return true;
-                  }
-                  ancestor = ancestor.parent;
-                }
-                return false;
-              }
               function insertSuspendedBy(asyncInfo) {
                 if (reconcilingParent === null || reconcilingParentSuspenseNode === null) {
                   throw new Error("It should not be possible to have suspended data outside the root. Even suspending at the first position is still a child of the root.");
@@ -38707,6 +38116,16 @@ var require_backend = __commonJS({
                 var parentInstance = reconcilingParent;
                 while (parentInstance.kind === FILTERED_FIBER_INSTANCE && parentInstance.parent !== null && parentInstance !== parentSuspenseNode.instance) {
                   parentInstance = parentInstance.parent;
+                }
+                if (parentInstance.kind === FIBER_INSTANCE) {
+                  var fiber = parentInstance.data;
+                  if (fiber.tag === SuspenseComponent && parentInstance !== parentSuspenseNode.instance) {
+                    var parent = parentInstance.parent;
+                    if (parent === null) {
+                      throw new Error("Did not find a suitable instance for this async info. This is a bug in React.");
+                    }
+                    parentInstance = parent;
+                  }
                 }
                 var suspenseNodeSuspendedBy = parentSuspenseNode.suspendedBy;
                 var ioInfo = asyncInfo.awaited;
@@ -38728,8 +38147,15 @@ var require_backend = __commonJS({
                 }
                 if (!suspendedBySet.has(parentInstance)) {
                   suspendedBySet.add(parentInstance);
+                  var virtualEndTime = getVirtualEndTime(ioInfo);
                   if (!parentSuspenseNode.hasUniqueSuspenders && !ioExistsInSuspenseAncestor(parentSuspenseNode, ioInfo)) {
                     parentSuspenseNode.hasUniqueSuspenders = true;
+                    if (parentSuspenseNode.endTime < virtualEndTime) {
+                      parentSuspenseNode.endTime = virtualEndTime;
+                    }
+                    recordSuspenseSuspenders(parentSuspenseNode);
+                  } else if (parentSuspenseNode.endTime < virtualEndTime) {
+                    parentSuspenseNode.endTime = virtualEndTime;
                     recordSuspenseSuspenders(parentSuspenseNode);
                   }
                 }
@@ -38740,15 +38166,6 @@ var require_backend = __commonJS({
                 } else if (suspendedBy.indexOf(asyncInfo) === -1) {
                   suspendedBy.push(asyncInfo);
                 }
-              }
-              function getAwaitInSuspendedByFromIO(suspensedBy, ioInfo) {
-                for (var i = 0; i < suspensedBy.length; i++) {
-                  var asyncInfo = suspensedBy[i];
-                  if (asyncInfo.awaited === ioInfo) {
-                    return asyncInfo;
-                  }
-                }
-                return null;
               }
               function unblockSuspendedBy(parentSuspenseNode, ioInfo) {
                 var firstChild = parentSuspenseNode.firstChild;
@@ -38776,16 +38193,30 @@ var require_backend = __commonJS({
                   node = node.nextSibling;
                 }
               }
+              function computeEndTime(suspenseNode) {
+                var maxEndTime = 0;
+                suspenseNode.suspendedBy.forEach(function(set, ioInfo) {
+                  var virtualEndTime = getVirtualEndTime(ioInfo);
+                  if (virtualEndTime > maxEndTime) {
+                    maxEndTime = virtualEndTime;
+                  }
+                });
+                return maxEndTime;
+              }
               function removePreviousSuspendedBy(instance, previousSuspendedBy, parentSuspenseNode) {
                 var suspenseNode = instance.suspenseNode === null ? parentSuspenseNode : instance.suspenseNode;
                 if (previousSuspendedBy !== null && suspenseNode !== null) {
                   var nextSuspendedBy = instance.suspendedBy;
                   var changedEnvironment = false;
+                  var mayHaveChangedEndTime = false;
                   for (var i = 0; i < previousSuspendedBy.length; i++) {
                     var asyncInfo = previousSuspendedBy[i];
                     if (nextSuspendedBy === null || nextSuspendedBy.indexOf(asyncInfo) === -1 && getAwaitInSuspendedByFromIO(nextSuspendedBy, asyncInfo.awaited) === null) {
                       var ioInfo = asyncInfo.awaited;
                       var suspendedBySet = suspenseNode.suspendedBy.get(ioInfo);
+                      if (suspenseNode.endTime === getVirtualEndTime(ioInfo)) {
+                        mayHaveChangedEndTime = true;
+                      }
                       if (suspendedBySet === void 0 || !suspendedBySet.delete(instance)) {
                         var alreadyRemovedIO = false;
                         for (var j = 0; j < i; j++) {
@@ -38815,13 +38246,15 @@ var require_backend = __commonJS({
                             environmentCounts.set(env3, count - 1);
                           }
                         }
-                      }
-                      if (suspenseNode.hasUniqueSuspenders && !ioExistsInSuspenseAncestor(suspenseNode, ioInfo)) {
-                        unblockSuspendedBy(suspenseNode, ioInfo);
+                        if (suspenseNode.hasUniqueSuspenders && !ioExistsInSuspenseAncestor(suspenseNode, ioInfo)) {
+                          unblockSuspendedBy(suspenseNode, ioInfo);
+                        }
                       }
                     }
                   }
-                  if (changedEnvironment) {
+                  var newEndTime = mayHaveChangedEndTime ? computeEndTime(suspenseNode) : suspenseNode.endTime;
+                  if (changedEnvironment || newEndTime !== suspenseNode.endTime) {
+                    suspenseNode.endTime = newEndTime;
                     recordSuspenseSuspenders(suspenseNode);
                   }
                 }
@@ -38920,6 +38353,9 @@ var require_backend = __commonJS({
                     return false;
                 }
               }
+              function isActivityHiddenOffscreen(fiber) {
+                return isHiddenOffscreen(fiber) && fiber.return !== null && fiber.return.tag === ActivityComponent;
+              }
               function isSuspendedOffscreen(fiber) {
                 switch (fiber.tag) {
                   case LegacyHiddenComponent:
@@ -38968,25 +38404,6 @@ var require_backend = __commonJS({
                   instance = instance.parent;
                 }
                 return false;
-              }
-              function areEqualRects(a, b) {
-                if (a === null) {
-                  return b === null;
-                }
-                if (b === null) {
-                  return false;
-                }
-                if (a.length !== b.length) {
-                  return false;
-                }
-                for (var i = 0; i < a.length; i++) {
-                  var aRect = a[i];
-                  var bRect = b[i];
-                  if (aRect.x !== bRect.x || aRect.y !== bRect.y || aRect.width !== bRect.width || aRect.height !== bRect.height) {
-                    return false;
-                  }
-                }
-                return true;
               }
               function measureUnchangedSuspenseNodesRecursively(suspenseNode) {
                 if (isInDisconnectedSubtree) {
@@ -39086,18 +38503,6 @@ var require_backend = __commonJS({
                 }
                 var id = instance.id;
                 pendingRealUnmountedIDs.push(id);
-              }
-              function getSecondaryEnvironmentName(debugInfo, index) {
-                if (debugInfo != null) {
-                  var componentInfo = debugInfo[index];
-                  for (var i = index + 1; i < debugInfo.length; i++) {
-                    var debugEntry = debugInfo[i];
-                    if (typeof debugEntry.env === "string") {
-                      return componentInfo.env !== debugEntry.env ? debugEntry.env : null;
-                    }
-                  }
-                }
-                return null;
               }
               function trackDebugInfoFromLazyType(fiber) {
                 var type = fiber.elementType;
@@ -39354,11 +38759,20 @@ var require_backend = __commonJS({
                 }
               }
               function mountFiberRecursively(fiber, traceNearestHostComponentUpdate) {
+                var isFocusedActivityEntry = focusedActivity !== null && (fiber === focusedActivity || fiber.alternate === focusedActivity);
+                if (isFocusedActivityEntry) {
+                  isInFocusedActivity = true;
+                }
                 var shouldIncludeInTree = !shouldFilterFiber(fiber);
                 var newInstance = null;
                 var newSuspenseNode = null;
                 if (shouldIncludeInTree) {
                   newInstance = recordMount(fiber, reconcilingParent);
+                  if (isFocusedActivityEntry) {
+                    focusedActivityID = newInstance.id;
+                    pushOperation(TREE_OPERATION_APPLIED_ACTIVITY_SLICE_CHANGE);
+                    pushOperation(newInstance.id);
+                  }
                   if (fiber.tag === SuspenseComponent || fiber.tag === HostRoot) {
                     newSuspenseNode = createSuspenseNode(newInstance);
                     if (fiber.tag === SuspenseComponent) {
@@ -39430,6 +38844,7 @@ var require_backend = __commonJS({
                 var stashedSuspenseParent = reconcilingParentSuspenseNode;
                 var stashedSuspensePrevious = previouslyReconciledSiblingSuspenseNode;
                 var stashedSuspenseRemaining = remainingReconcilingChildrenSuspenseNodes;
+                var stashedIsInActivitySlice = isInFocusedActivity;
                 if (newInstance !== null) {
                   reconcilingParent = newInstance;
                   previouslyReconciledSibling = null;
@@ -39441,6 +38856,8 @@ var require_backend = __commonJS({
                   previouslyReconciledSiblingSuspenseNode = null;
                   remainingReconcilingChildrenSuspenseNodes = null;
                   shouldPopSuspenseNode = true;
+                }
+                if (!isFocusedActivityEntry && focusedActivity !== null && fiber.tag === ActivityComponent) {
                 }
                 try {
                   if (traceUpdatesEnabled) {
@@ -39480,6 +38897,11 @@ var require_backend = __commonJS({
                       isInDisconnectedSubtree = stashedDisconnected;
                     }
                   } else if (isHiddenOffscreen(fiber)) {
+                    if (isActivityHiddenOffscreen(fiber)) {
+                      if (fiber.child !== null) {
+                        mountChildrenRecursively(fiber.child, traceNearestHostComponentUpdate);
+                      }
+                    }
                   } else if (fiber.tag === SuspenseComponent && OffscreenComponent === -1) {
                     if (newSuspenseNode !== null) {
                       trackThrownPromisesFromRetryCache(newSuspenseNode, fiber.stateNode);
@@ -39519,6 +38941,7 @@ var require_backend = __commonJS({
                     }
                   }
                 } finally {
+                  isInFocusedActivity = stashedIsInActivitySlice;
                   if (newInstance !== null) {
                     reconcilingParent = stashedParent;
                     previouslyReconciledSibling = stashedPrevious;
@@ -39543,6 +38966,7 @@ var require_backend = __commonJS({
                 var stashedSuspenseParent = reconcilingParentSuspenseNode;
                 var stashedSuspensePrevious = previouslyReconciledSiblingSuspenseNode;
                 var stashedSuspenseRemaining = remainingReconcilingChildrenSuspenseNodes;
+                var stashedIsInActivitySlice = isInFocusedActivity;
                 var previousSuspendedBy = instance.suspendedBy;
                 reconcilingParent = instance;
                 previouslyReconciledSibling = null;
@@ -39555,11 +38979,17 @@ var require_backend = __commonJS({
                   remainingReconcilingChildrenSuspenseNodes = instance.suspenseNode.firstChild;
                   shouldPopSuspenseNode = true;
                 }
+                if (focusedActivity !== null) {
+                  if (instance.id === focusedActivityID) {
+                    isInFocusedActivity = true;
+                  } else if (instance.kind === FIBER_INSTANCE && instance.data !== null && instance.data.tag === ActivityComponent) {
+                  }
+                }
                 try {
                   if ((instance.kind === FIBER_INSTANCE || instance.kind === FILTERED_FIBER_INSTANCE) && instance.data.tag === SuspenseComponent && OffscreenComponent !== -1) {
-                    var _fiber4 = instance.data;
+                    var fiber = instance.data;
                     var contentFiberInstance = remainingReconcilingChildren;
-                    var hydrated = isFiberHydrated(_fiber4);
+                    var hydrated = isFiberHydrated(fiber);
                     if (hydrated) {
                       if (contentFiberInstance === null) {
                         throw new Error("There should always be an Offscreen Fiber child in a hydrated Suspense boundary.");
@@ -39584,6 +39014,7 @@ var require_backend = __commonJS({
                     previouslyReconciledSiblingSuspenseNode = stashedSuspensePrevious;
                     remainingReconcilingChildrenSuspenseNodes = stashedSuspenseRemaining;
                   }
+                  isInFocusedActivity = stashedIsInActivitySlice;
                 }
                 if (instance.kind === FIBER_INSTANCE) {
                   recordUnmount(instance);
@@ -39606,7 +39037,7 @@ var require_backend = __commonJS({
                     pushOperation(id);
                     pushOperation(convertedTreeBaseDuration);
                   }
-                  if (prevFiber == null || didFiberRender(prevFiber, fiber)) {
+                  if (prevFiber == null || prevFiber !== fiber && didFiberRender(ReactTypeOfWork, prevFiber, fiber)) {
                     if (actualDuration != null) {
                       var selfDuration = actualDuration;
                       var child = fiber.child;
@@ -39659,8 +39090,8 @@ var require_backend = __commonJS({
                 var child = parentInstance.firstChild;
                 while (child !== null) {
                   if (child.kind === FILTERED_FIBER_INSTANCE) {
-                    var _fiber5 = child.data;
-                    if (isHiddenOffscreen(_fiber5)) {
+                    var fiber = child.data;
+                    if (isHiddenOffscreen(fiber) && !isActivityHiddenOffscreen(fiber)) {
                     } else {
                       addUnfilteredChildrenIDs(child, nextChildren);
                     }
@@ -39730,7 +39161,7 @@ var require_backend = __commonJS({
                 virtualInstance.firstChild = null;
                 virtualInstance.suspendedBy = null;
                 try {
-                  var updateFlags = updateVirtualChildrenRecursively(nextFirstChild, nextLastChild, prevFirstChild, traceNearestHostComponentUpdate, virtualLevel + 1);
+                  var updateFlags = updateVirtualChildrenRecursively(nextFirstChild, nextLastChild, prevFirstChild, null, traceNearestHostComponentUpdate, virtualLevel + 1);
                   if ((updateFlags & ShouldResetChildren) !== NoUpdate) {
                     if (!isInDisconnectedSubtree) {
                       recordResetChildren(virtualInstance);
@@ -39749,7 +39180,7 @@ var require_backend = __commonJS({
                   remainingReconcilingChildren = stashedRemaining;
                 }
               }
-              function updateVirtualChildrenRecursively(nextFirstChild, nextLastChild, prevFirstChild, traceNearestHostComponentUpdate, virtualLevel) {
+              function updateVirtualChildrenRecursively(nextFirstChild, nextLastChild, prevFirstChild, prevLastChild, traceNearestHostComponentUpdate, virtualLevel) {
                 var updateFlags = NoUpdate;
                 var nextChild = nextFirstChild;
                 var prevChildAtSameIndex = prevFirstChild;
@@ -39795,7 +39226,7 @@ var require_backend = __commonJS({
                           }
                           var previousSiblingOfBestMatch = null;
                           var bestMatch = remainingReconcilingChildren;
-                          if (componentInfo.key != null) {
+                          if (componentInfo.key != null && componentInfo.key !== ReactSymbols_REACT_OPTIMISTIC_KEY) {
                             bestMatch = remainingReconcilingChildren;
                             while (bestMatch !== null) {
                               if (bestMatch.kind === VIRTUAL_INSTANCE && bestMatch.data.key === componentInfo.key) {
@@ -39886,7 +39317,7 @@ var require_backend = __commonJS({
                     updateFlags |= updateVirtualInstanceRecursively(previousVirtualInstance, previousVirtualInstanceNextFirstFiber, null, previousVirtualInstancePrevFirstFiber, traceNearestHostComponentUpdate, virtualLevel);
                   }
                 }
-                if (prevChildAtSameIndex !== null) {
+                if (prevChildAtSameIndex !== null && prevChildAtSameIndex !== prevLastChild) {
                   updateFlags |= ShouldResetChildren | ShouldResetSuspenseChildren;
                 }
                 return updateFlags;
@@ -39895,13 +39326,13 @@ var require_backend = __commonJS({
                 if (nextFirstChild === null) {
                   return prevFirstChild !== null ? ShouldResetChildren : NoUpdate;
                 }
-                return updateVirtualChildrenRecursively(nextFirstChild, null, prevFirstChild, traceNearestHostComponentUpdate, 0);
+                return updateVirtualChildrenRecursively(nextFirstChild, null, prevFirstChild, null, traceNearestHostComponentUpdate, 0);
               }
               function updateSuspenseChildrenRecursively(nextContentFiber, prevContentFiber, traceNearestHostComponentUpdate, stashedSuspenseParent, stashedSuspensePrevious, stashedSuspenseRemaining) {
                 var updateFlags = NoUpdate;
                 var prevFallbackFiber = prevContentFiber.sibling;
                 var nextFallbackFiber = nextContentFiber.sibling;
-                updateFlags |= updateVirtualChildrenRecursively(nextContentFiber, nextFallbackFiber, prevContentFiber, traceNearestHostComponentUpdate, 0);
+                updateFlags |= updateVirtualChildrenRecursively(nextContentFiber, nextFallbackFiber, prevContentFiber, prevFallbackFiber, traceNearestHostComponentUpdate, 0);
                 reconcilingParentSuspenseNode = stashedSuspenseParent;
                 previouslyReconciledSiblingSuspenseNode = stashedSuspensePrevious;
                 remainingReconcilingChildrenSuspenseNodes = stashedSuspenseRemaining;
@@ -39909,7 +39340,7 @@ var require_backend = __commonJS({
                   if (nextFallbackFiber === null) {
                     unmountRemainingChildren();
                   } else {
-                    updateFlags |= updateVirtualChildrenRecursively(nextFallbackFiber, null, prevFallbackFiber, traceNearestHostComponentUpdate, 0);
+                    updateFlags |= updateVirtualChildrenRecursively(nextFallbackFiber, null, prevFallbackFiber, null, traceNearestHostComponentUpdate, 0);
                     if ((updateFlags & ShouldResetSuspenseChildren) !== NoUpdate) {
                       updateFlags |= ShouldResetParentSuspenseChildren;
                       updateFlags &= ~ShouldResetSuspenseChildren;
@@ -39933,7 +39364,9 @@ var require_backend = __commonJS({
                     }
                   } else {
                     if (elementType === types_ElementTypeFunction || elementType === types_ElementTypeClass || elementType === ElementTypeContext || elementType === types_ElementTypeMemo || elementType === types_ElementTypeForwardRef) {
-                      traceNearestHostComponentUpdate = didFiberRender(prevFiber, nextFiber);
+                      if (prevFiber !== nextFiber) {
+                        traceNearestHostComponentUpdate = didFiberRender(ReactTypeOfWork, prevFiber, nextFiber);
+                      }
                     }
                   }
                 }
@@ -39943,6 +39376,7 @@ var require_backend = __commonJS({
                 var stashedSuspenseParent = reconcilingParentSuspenseNode;
                 var stashedSuspensePrevious = previouslyReconciledSiblingSuspenseNode;
                 var stashedSuspenseRemaining = remainingReconcilingChildrenSuspenseNodes;
+                var stashedIsInActivitySlice = isInFocusedActivity;
                 var updateFlags = NoUpdate;
                 var shouldMeasureSuspenseNode = false;
                 var shouldPopSuspenseNode = false;
@@ -39950,8 +39384,10 @@ var require_backend = __commonJS({
                 if (fiberInstance !== null) {
                   previousSuspendedBy = fiberInstance.suspendedBy;
                   fiberInstance.data = nextFiber;
-                  if (mostRecentlyInspectedElement !== null && (mostRecentlyInspectedElement.id === fiberInstance.id || mostRecentlyInspectedElement.type === ElementTypeRoot && nextFiber.tag === HostRoot) && didFiberRender(prevFiber, nextFiber)) {
-                    hasElementUpdatedSinceLastInspected = true;
+                  if (prevFiber !== nextFiber) {
+                    if (mostRecentlyInspectedElement !== null && (mostRecentlyInspectedElement.id === fiberInstance.id || mostRecentlyInspectedElement.type === ElementTypeRoot && nextFiber.tag === HostRoot) && didFiberRender(ReactTypeOfWork, prevFiber, nextFiber)) {
+                      hasElementUpdatedSinceLastInspected = true;
+                    }
                   }
                   reconcilingParent = fiberInstance;
                   previouslyReconciledSibling = null;
@@ -39966,6 +39402,12 @@ var require_backend = __commonJS({
                     suspenseNode.firstChild = null;
                     shouldMeasureSuspenseNode = true;
                     shouldPopSuspenseNode = true;
+                  }
+                  if (focusedActivity !== null) {
+                    if (fiberInstance.id === focusedActivityID) {
+                      isInFocusedActivity = true;
+                    } else if (nextFiber.tag === ActivityComponent) {
+                    }
                   }
                 }
                 try {
@@ -40064,9 +39506,21 @@ var require_backend = __commonJS({
                       updateFlags |= ShouldResetChildren | ShouldResetSuspenseChildren;
                     }
                   } else if (nextIsHidden) {
-                    if (prevWasHidden) {
+                    if (isActivityHiddenOffscreen(nextFiber)) {
+                      updateFlags |= updateChildrenRecursively(nextFiber.child, prevFiber.child, traceNearestHostComponentUpdate);
+                    } else if (prevWasHidden) {
                     } else {
                       unmountRemainingChildren();
+                    }
+                  } else if (prevWasHidden && !nextIsHidden) {
+                    if (nextFiber.return !== null && nextFiber.return.tag === ActivityComponent) {
+                      updateFlags |= updateChildrenRecursively(nextFiber.child, prevFiber.child, traceNearestHostComponentUpdate);
+                    } else {
+                      var nextChildSet = nextFiber.child;
+                      if (nextChildSet !== null) {
+                        mountChildrenRecursively(nextChildSet, traceNearestHostComponentUpdate);
+                        updateFlags |= ShouldResetChildren | ShouldResetSuspenseChildren;
+                      }
                     }
                   } else if (nextFiber.tag === SuspenseComponent && OffscreenComponent !== -1 && fiberInstance !== null && fiberInstance.suspenseNode !== null) {
                     var _suspenseNode2 = fiberInstance.suspenseNode;
@@ -40128,6 +39582,19 @@ var require_backend = __commonJS({
                     }
                   }
                   if (fiberInstance !== null) {
+                    if (prevFiber.tag === ActivityComponent && nextFiber.tag === ActivityComponent && fiberInstance.kind === FIBER_INSTANCE) {
+                      var prevOffscreen = prevFiber.child;
+                      var nextOffscreen = nextFiber.child;
+                      if (prevOffscreen !== null && nextOffscreen !== null) {
+                        var prevHidden = isHiddenOffscreen(prevOffscreen);
+                        var nextHidden = isHiddenOffscreen(nextOffscreen);
+                        if (prevHidden !== nextHidden) {
+                          pushOperation(TREE_OPERATION_SET_SUBTREE_MODE);
+                          pushOperation(fiberInstance.id);
+                          pushOperation(nextHidden ? ActivityHiddenMode : ActivityVisibleMode);
+                        }
+                      }
+                    }
                     removePreviousSuspendedBy(fiberInstance, previousSuspendedBy, shouldPopSuspenseNode ? reconcilingParentSuspenseNode : stashedSuspenseParent);
                     if (fiberInstance.kind === FIBER_INSTANCE) {
                       var componentLogsEntry = fiberToComponentLogsMap.get(fiberInstance.data);
@@ -40135,9 +39602,11 @@ var require_backend = __commonJS({
                         componentLogsEntry = fiberToComponentLogsMap.get(fiberInstance.data.alternate);
                       }
                       recordConsoleLogs(fiberInstance, componentLogsEntry);
-                      var isProfilingSupported = nextFiber.hasOwnProperty("treeBaseDuration");
-                      if (isProfilingSupported) {
-                        recordProfilingDurations(fiberInstance, prevFiber);
+                      if (!isInDisconnectedSubtree) {
+                        var isProfilingSupported = nextFiber.hasOwnProperty("treeBaseDuration");
+                        if (isProfilingSupported) {
+                          recordProfilingDurations(fiberInstance, prevFiber);
+                        }
                       }
                     }
                   }
@@ -40197,6 +39666,7 @@ var require_backend = __commonJS({
                       previouslyReconciledSiblingSuspenseNode = stashedSuspensePrevious;
                       remainingReconcilingChildrenSuspenseNodes = stashedSuspenseRemaining;
                     }
+                    isInFocusedActivity = stashedIsInActivitySlice;
                   }
                 }
               }
@@ -40221,7 +39691,7 @@ var require_backend = __commonJS({
                     var secondaryEnv = null;
                     recordVirtualReconnect(child, parentInstance, secondaryEnv);
                   }
-                  if ((child.kind === FIBER_INSTANCE || child.kind === FILTERED_FIBER_INSTANCE) && isHiddenOffscreen(child.data)) {
+                  if ((child.kind === FIBER_INSTANCE || child.kind === FILTERED_FIBER_INSTANCE) && isHiddenOffscreen(child.data) && !isActivityHiddenOffscreen(child.data)) {
                   } else {
                     reconnectChildrenRecursively(child);
                   }
@@ -40229,15 +39699,6 @@ var require_backend = __commonJS({
               }
               function cleanup() {
                 isProfiling = false;
-              }
-              function rootSupportsProfiling(root) {
-                if (root.memoizedInteractions != null) {
-                  return true;
-                } else if (root.current != null && root.current.hasOwnProperty("treeBaseDuration")) {
-                  return true;
-                } else {
-                  return false;
-                }
               }
               function flushInitialOperations() {
                 var localPendingOperationsQueue = pendingOperationsQueue;
@@ -40261,7 +39722,7 @@ var require_backend = __commonJS({
                       currentCommitProfilingMetadata = {
                         changeDescriptions: recordChangeDescriptions ? /* @__PURE__ */ new Map() : null,
                         durations: [],
-                        commitTime: renderer_getCurrentTime() - profilingStartTime,
+                        commitTime: DevToolsNativeHost_getCurrentTime() - profilingStartTime,
                         maxActualDuration: 0,
                         priorityLevel: null,
                         updaters: null,
@@ -40270,10 +39731,10 @@ var require_backend = __commonJS({
                       };
                     }
                     mountFiberRecursively(root.current, false);
-                    flushPendingEvents();
-                    needsToFlushComponentLogs = false;
+                    flushPendingEvents(currentRoot);
                     currentRoot = null;
                   });
+                  needsToFlushComponentLogs = false;
                 }
               }
               function handleCommitFiberUnmount(fiber) {
@@ -40287,7 +39748,11 @@ var require_backend = __commonJS({
                   }
                 }
                 if (needsToFlushComponentLogs) {
-                  bruteForceFlushErrorsAndWarnings();
+                  var rootInstance = rootToFiberInstanceMap.get(root);
+                  if (rootInstance === void 0) {
+                    throw new Error("Should have a root instance for a committed root. This is a bug in React DevTools.");
+                  }
+                  bruteForceFlushErrorsAndWarnings(rootInstance);
                 }
               }
               function handleCommitFiberRoot(root, priorityLevel) {
@@ -40313,7 +39778,7 @@ var require_backend = __commonJS({
                   currentCommitProfilingMetadata = {
                     changeDescriptions: recordChangeDescriptions ? /* @__PURE__ */ new Map() : null,
                     durations: [],
-                    commitTime: renderer_getCurrentTime() - profilingStartTime,
+                    commitTime: DevToolsNativeHost_getCurrentTime() - profilingStartTime,
                     maxActualDuration: 0,
                     priorityLevel: priorityLevel == null ? null : formatPriorityLevel(priorityLevel),
                     updaters: null,
@@ -40348,7 +39813,7 @@ var require_backend = __commonJS({
                     }
                   }
                 }
-                flushPendingEvents();
+                flushPendingEvents(currentRoot);
                 needsToFlushComponentLogs = false;
                 if (traceUpdatesEnabled) {
                   hook.emit("traceUpdates", traceUpdatesForNodes);
@@ -40366,8 +39831,8 @@ var require_backend = __commonJS({
               }
               function appendHostInstancesByDevToolsInstance(devtoolsInstance, hostInstances) {
                 if (devtoolsInstance.kind !== VIRTUAL_INSTANCE) {
-                  var _fiber6 = devtoolsInstance.data;
-                  appendHostInstancesByFiber(_fiber6, hostInstances);
+                  var fiber = devtoolsInstance.data;
+                  appendHostInstancesByFiber(fiber, hostInstances);
                   return;
                 }
                 for (var child = devtoolsInstance.firstChild; child !== null; child = child.nextSibling) {
@@ -40438,16 +39903,16 @@ var require_backend = __commonJS({
                   return null;
                 }
                 if (devtoolsInstance.kind === FIBER_INSTANCE) {
-                  var _fiber7 = devtoolsInstance.data;
-                  if (_fiber7.tag === HostRoot) {
+                  var fiber = devtoolsInstance.data;
+                  if (fiber.tag === HostRoot) {
                     return "Initial Paint";
                   }
-                  if (_fiber7.tag === SuspenseComponent || _fiber7.tag === ActivityComponent) {
-                    var props = _fiber7.memoizedProps;
+                  if (fiber.tag === SuspenseComponent || fiber.tag === ActivityComponent) {
+                    var props = fiber.memoizedProps;
                     if (props.name != null) {
                       return props.name;
                     }
-                    var owner = getUnfilteredOwner(_fiber7);
+                    var owner = getUnfilteredOwner(fiber);
                     if (owner != null) {
                       if (typeof owner.tag === "number") {
                         return getDisplayNameForFiber(owner);
@@ -40456,7 +39921,7 @@ var require_backend = __commonJS({
                       }
                     }
                   }
-                  return getDisplayNameForFiber(_fiber7);
+                  return getDisplayNameForFiber(fiber);
                 } else {
                   return devtoolsInstance.data.name || "";
                 }
@@ -40536,21 +40001,21 @@ var require_backend = __commonJS({
               }
               function instanceToSerializedElement(instance) {
                 if (instance.kind === FIBER_INSTANCE) {
-                  var _fiber8 = instance.data;
+                  var fiber = instance.data;
                   return {
-                    displayName: getDisplayNameForFiber(_fiber8) || "Anonymous",
+                    displayName: getDisplayNameForFiber(fiber) || "Anonymous",
                     id: instance.id,
-                    key: _fiber8.key,
+                    key: fiber.key === ReactSymbols_REACT_OPTIMISTIC_KEY ? "React.optimisticKey" : fiber.key,
                     env: null,
-                    stack: _fiber8._debugOwner == null || _fiber8._debugStack == null ? null : parseStackTrace(_fiber8._debugStack, 1),
-                    type: getElementTypeForFiber(_fiber8)
+                    stack: fiber._debugOwner == null || fiber._debugStack == null ? null : parseStackTrace(fiber._debugStack, 1),
+                    type: getElementTypeForFiber(fiber)
                   };
                 } else {
                   var componentInfo = instance.data;
                   return {
                     displayName: componentInfo.name || "Anonymous",
                     id: instance.id,
-                    key: componentInfo.key == null ? null : componentInfo.key,
+                    key: componentInfo.key == null || componentInfo.key === ReactSymbols_REACT_OPTIMISTIC_KEY ? "React.optimisticKey" : componentInfo.key,
                     env: componentInfo.env == null ? null : componentInfo.env,
                     stack: componentInfo.owner == null || componentInfo.debugStack == null ? null : parseStackTrace(componentInfo.debugStack, 1),
                     type: types_ElementTypeVirtual
@@ -40678,10 +40143,10 @@ var require_backend = __commonJS({
                   if (filterByChildInstance === null) {
                     firstInstance = set.values().next().value;
                   } else {
-                    var _iterator7 = _createForOfIteratorHelper(set.values()), _step7;
+                    var _iterator8 = renderer_createForOfIteratorHelper(set.values()), _step8;
                     try {
-                      for (_iterator7.s(); !(_step7 = _iterator7.n()).done; ) {
-                        var childInstance = _step7.value;
+                      for (_iterator8.s(); !(_step8 = _iterator8.n()).done; ) {
+                        var childInstance = _step8.value;
                         if (firstInstance === null) {
                           firstInstance = childInstance;
                         }
@@ -40690,9 +40155,9 @@ var require_backend = __commonJS({
                         }
                       }
                     } catch (err2) {
-                      _iterator7.e(err2);
+                      _iterator8.e(err2);
                     } finally {
-                      _iterator7.f();
+                      _iterator8.f();
                     }
                   }
                   if (firstInstance !== null && firstInstance.suspendedBy !== null) {
@@ -40703,10 +40168,10 @@ var require_backend = __commonJS({
                         if (hooksCacheKey === firstInstance) {
                           hooks = hooksCache;
                         } else if (firstInstance.kind !== VIRTUAL_INSTANCE) {
-                          var _fiber9 = firstInstance.data;
-                          if (_fiber9.dependencies && _fiber9.dependencies._debugThenableState) {
+                          var fiber = firstInstance.data;
+                          if (fiber.dependencies && fiber.dependencies._debugThenableState) {
                             hooksCacheKey = firstInstance;
-                            hooksCache = hooks = inspectHooks(_fiber9);
+                            hooksCache = hooks = inspectHooks(fiber);
                           }
                         }
                       }
@@ -40857,8 +40322,8 @@ var require_backend = __commonJS({
                   awaitStack = null;
                   awaitOwnerInstance = parentInstance.kind === FILTERED_FIBER_INSTANCE ? null : parentInstance;
                   if (parentInstance.kind === FIBER_INSTANCE || parentInstance.kind === FILTERED_FIBER_INSTANCE) {
-                    var _fiber10 = parentInstance.data;
-                    switch (_fiber10.tag) {
+                    var fiber = parentInstance.data;
+                    switch (fiber.tag) {
                       case ClassComponent:
                       case FunctionComponent:
                       case IncompleteClassComponent:
@@ -40871,9 +40336,9 @@ var require_backend = __commonJS({
                         }
                         break;
                       default:
-                        if (_fiber10._debugOwner != null && _fiber10._debugStack != null && typeof _fiber10._debugStack !== "string") {
-                          awaitStack = parseStackTrace(_fiber10._debugStack, 1);
-                          awaitOwnerInstance = findNearestOwnerInstance(parentInstance, _fiber10._debugOwner);
+                        if (fiber._debugOwner != null && fiber._debugStack != null && typeof fiber._debugStack !== "string") {
+                          awaitStack = parseStackTrace(fiber._debugStack, 1);
+                          awaitOwnerInstance = findNearestOwnerInstance(parentInstance, fiber._debugOwner);
                         }
                     }
                   }
@@ -40937,17 +40402,6 @@ var require_backend = __commonJS({
                   instance,
                   style
                 };
-              }
-              function isErrorBoundary(fiber) {
-                var tag = fiber.tag, type = fiber.type;
-                switch (tag) {
-                  case ClassComponent:
-                  case IncompleteClassComponent:
-                    var instance = fiber.stateNode;
-                    return typeof type.getDerivedStateFromError === "function" || instance !== null && typeof instance.componentDidCatch === "function";
-                  default:
-                    return false;
-                }
               }
               function inspectElementRaw(id) {
                 var devtoolsInstance = idToDevToolsInstanceMap.get(id);
@@ -41039,7 +40493,7 @@ var require_backend = __commonJS({
                   current = current.return;
                   if (temp.tag === SuspenseComponent) {
                     hasSuspenseBoundary = true;
-                  } else if (isErrorBoundary(temp)) {
+                  } else if (isErrorBoundary(ReactTypeOfWork, temp)) {
                     hasErrorBoundary = true;
                   }
                 }
@@ -41048,7 +40502,7 @@ var require_backend = __commonJS({
                   rootType = fiberRoot._debugRootType;
                 }
                 var isErrored = false;
-                if (isErrorBoundary(fiber)) {
+                if (isErrorBoundary(ReactTypeOfWork, fiber)) {
                   var DidCapture = 128;
                   isErrored = (fiber.flags & DidCapture) !== 0 || forceErrorForFibers.get(fiber) === true || fiber.alternate !== null && forceErrorForFibers.get(fiber.alternate) === true;
                 }
@@ -41103,7 +40557,7 @@ var require_backend = __commonJS({
                   source,
                   stack: fiber._debugOwner == null || fiber._debugStack == null ? null : parseStackTrace(fiber._debugStack, 1),
                   hasLegacyContext,
-                  key: key != null ? key : null,
+                  key: key != null ? key === ReactSymbols_REACT_OPTIMISTIC_KEY ? "React.optimisticKey" : key : null,
                   type: elementType,
                   context,
                   hooks,
@@ -41140,7 +40594,7 @@ var require_backend = __commonJS({
                     current = current.return;
                     if (temp.tag === SuspenseComponent) {
                       hasSuspenseBoundary = true;
-                    } else if (isErrorBoundary(temp)) {
+                    } else if (isErrorBoundary(ReactTypeOfWork, temp)) {
                       hasErrorBoundary = true;
                     }
                   }
@@ -41563,8 +41017,13 @@ var require_backend = __commonJS({
                       }
                       break;
                     case "state":
-                      deletePathInObject(instance.state, path);
-                      instance.forceUpdate();
+                      switch (fiber.tag) {
+                        case ClassComponent:
+                        case IncompleteClassComponent:
+                          deletePathInObject(instance.state, path);
+                          instance.forceUpdate();
+                          break;
+                      }
                       break;
                   }
                 }
@@ -41603,18 +41062,26 @@ var require_backend = __commonJS({
                       }
                       break;
                     case "props":
-                      if (instance === null) {
-                        if (typeof overridePropsRenamePath === "function") {
-                          overridePropsRenamePath(fiber, oldPath, newPath);
-                        }
-                      } else {
-                        fiber.pendingProps = copyWithRename(instance.props, oldPath, newPath);
-                        instance.forceUpdate();
+                      switch (fiber.tag) {
+                        case ClassComponent:
+                          fiber.pendingProps = copyWithRename(instance.props, oldPath, newPath);
+                          instance.forceUpdate();
+                          break;
+                        default:
+                          if (typeof overridePropsRenamePath === "function") {
+                            overridePropsRenamePath(fiber, oldPath, newPath);
+                          }
+                          break;
                       }
                       break;
                     case "state":
-                      renamePathInObject(instance.state, oldPath, newPath);
-                      instance.forceUpdate();
+                      switch (fiber.tag) {
+                        case ClassComponent:
+                        case IncompleteClassComponent:
+                          renamePathInObject(instance.state, oldPath, newPath);
+                          instance.forceUpdate();
+                          break;
+                      }
                       break;
                   }
                 }
@@ -41668,6 +41135,7 @@ var require_backend = __commonJS({
                     case "state":
                       switch (fiber.tag) {
                         case ClassComponent:
+                        case IncompleteClassComponent:
                           utils_setInObject(instance.state, path, value);
                           instance.forceUpdate();
                           break;
@@ -41682,7 +41150,6 @@ var require_backend = __commonJS({
               var isProfiling = false;
               var profilingStartTime = 0;
               var recordChangeDescriptions = false;
-              var recordTimeline = false;
               var rootToCommitProfilingMetadataMap = null;
               function getProfilingData() {
                 var dataForRoots = [];
@@ -41721,23 +41188,9 @@ var require_backend = __commonJS({
                     rootID
                   });
                 });
-                var timelineData = null;
-                if (typeof getTimelineData === "function") {
-                  var currentTimelineData = getTimelineData();
-                  if (currentTimelineData) {
-                    var batchUIDToMeasuresMap = currentTimelineData.batchUIDToMeasuresMap, internalModuleSourceToRanges = currentTimelineData.internalModuleSourceToRanges, laneToLabelMap = currentTimelineData.laneToLabelMap, laneToReactMeasureMap = currentTimelineData.laneToReactMeasureMap, rest = _objectWithoutProperties(currentTimelineData, _excluded);
-                    timelineData = renderer_objectSpread(renderer_objectSpread({}, rest), {}, {
-                      batchUIDToMeasuresKeyValueArray: Array.from(batchUIDToMeasuresMap.entries()),
-                      internalModuleSourceToRanges: Array.from(internalModuleSourceToRanges.entries()),
-                      laneToLabelKeyValueArray: Array.from(laneToLabelMap.entries()),
-                      laneToReactMeasureKeyValueArray: Array.from(laneToReactMeasureMap.entries())
-                    });
-                  }
-                }
                 return {
                   dataForRoots,
-                  rendererID,
-                  timelineData
+                  rendererID
                 };
               }
               function snapshotTreeBaseDurations(instance, target) {
@@ -41748,12 +41201,11 @@ var require_backend = __commonJS({
                   snapshotTreeBaseDurations(child, target);
                 }
               }
-              function startProfiling(shouldRecordChangeDescriptions, shouldRecordTimeline) {
+              function startProfiling(shouldRecordChangeDescriptions) {
                 if (isProfiling) {
                   return;
                 }
                 recordChangeDescriptions = shouldRecordChangeDescriptions;
-                recordTimeline = shouldRecordTimeline;
                 displayNamesByRootID = /* @__PURE__ */ new Map();
                 initialTreeBaseDurationsMap = /* @__PURE__ */ new Map();
                 hook.getFiberRoots(rendererID).forEach(function(root) {
@@ -41768,22 +41220,15 @@ var require_backend = __commonJS({
                   initialTreeBaseDurationsMap.set(rootID, initialTreeBaseDurations);
                 });
                 isProfiling = true;
-                profilingStartTime = renderer_getCurrentTime();
+                profilingStartTime = DevToolsNativeHost_getCurrentTime();
                 rootToCommitProfilingMetadataMap = /* @__PURE__ */ new Map();
-                if (toggleProfilingStatus !== null) {
-                  toggleProfilingStatus(true, recordTimeline);
-                }
               }
               function stopProfiling() {
                 isProfiling = false;
                 recordChangeDescriptions = false;
-                if (toggleProfilingStatus !== null) {
-                  toggleProfilingStatus(false, recordTimeline);
-                }
-                recordTimeline = false;
               }
               if (shouldStartProfilingNow) {
-                startProfiling(profilingSettings.recordChangeDescriptions, profilingSettings.recordTimeline);
+                startProfiling(profilingSettings.recordChangeDescriptions);
               }
               function getNearestFiber(devtoolsInstance) {
                 if (devtoolsInstance.kind === VIRTUAL_INSTANCE) {
@@ -41825,7 +41270,7 @@ var require_backend = __commonJS({
                   }
                 }
                 if (status === void 0) {
-                  return false;
+                  return null;
                 }
                 return status;
               }
@@ -41842,7 +41287,7 @@ var require_backend = __commonJS({
                   return;
                 }
                 var fiber = nearestFiber;
-                while (!isErrorBoundary(fiber)) {
+                while (!isErrorBoundary(ReactTypeOfWork, fiber)) {
                   if (fiber.return === null) {
                     return;
                   }
@@ -41920,27 +41365,27 @@ var require_backend = __commonJS({
                     continue;
                   }
                   if (instance.kind === FIBER_INSTANCE) {
-                    var _fiber11 = instance.data;
-                    if (forceFallbackForFibers.has(_fiber11) || _fiber11.alternate !== null && forceFallbackForFibers.has(_fiber11.alternate)) {
-                      unsuspendedSet.delete(_fiber11);
-                      if (_fiber11.alternate !== null) {
-                        unsuspendedSet.delete(_fiber11.alternate);
+                    var fiber = instance.data;
+                    if (forceFallbackForFibers.has(fiber) || fiber.alternate !== null && forceFallbackForFibers.has(fiber.alternate)) {
+                      unsuspendedSet.delete(fiber);
+                      if (fiber.alternate !== null) {
+                        unsuspendedSet.delete(fiber.alternate);
                       }
                     } else {
-                      forceFallbackForFibers.add(_fiber11);
-                      scheduleUpdate(_fiber11);
+                      forceFallbackForFibers.add(fiber);
+                      scheduleUpdate(fiber);
                       resuspended = true;
                     }
                   } else {
                     console.warn("Cannot not suspend ID '".concat(suspendedSet[i], "'."));
                   }
                 }
-                unsuspendedSet.forEach(function(fiber) {
-                  forceFallbackForFibers.delete(fiber);
+                unsuspendedSet.forEach(function(fiber2) {
+                  forceFallbackForFibers.delete(fiber2);
                   if (!resuspended && typeof scheduleRetry === "function") {
-                    scheduleRetry(fiber);
+                    scheduleRetry(fiber2);
                   } else {
-                    scheduleUpdate(fiber);
+                    scheduleUpdate(fiber2);
                   }
                 });
                 if (forceFallbackForFibers.size > 0) {
@@ -42099,14 +41544,14 @@ var require_backend = __commonJS({
                 }
                 return {
                   displayName,
-                  key,
+                  key: key === ReactSymbols_REACT_OPTIMISTIC_KEY ? null : key,
                   index
                 };
               }
               function getVirtualPathFrame(virtualInstance) {
                 return {
                   displayName: virtualInstance.data.name || "",
-                  key: virtualInstance.data.key == null ? null : virtualInstance.data.key,
+                  key: virtualInstance.data.key == null || virtualInstance.data.key === ReactSymbols_REACT_OPTIMISTIC_KEY ? null : virtualInstance.data.key,
                   index: -1
                 };
               }
@@ -42195,7 +41640,7 @@ var require_backend = __commonJS({
                     unresolvedSource = debugLocation;
                   }
                 }
-                if (renderer_isError(unresolvedSource)) {
+                if (DevToolsFiberInspection_isError(unresolvedSource)) {
                   return instance.source = extractLocationFromOwnerStack(unresolvedSource);
                 }
                 if (typeof unresolvedSource === "string") {
@@ -42205,10 +41650,7 @@ var require_backend = __commonJS({
                 }
                 return unresolvedSource;
               }
-              var internalMcpFunctions = {};
-              if (false) {
-              }
-              return renderer_objectSpread({
+              return {
                 cleanup,
                 clearErrorsAndWarnings,
                 clearErrorsForElementID,
@@ -42251,7 +41693,7 @@ var require_backend = __commonJS({
                 supportsTogglingSuspense,
                 updateComponentFilters,
                 getEnvironmentNames
-              }, internalMcpFunctions);
+              };
             }
             ;
             function decorate(object, attr, fn) {
@@ -43236,7 +42678,7 @@ var require_backend = __commonJS({
             function isMatchingRender(version) {
               return !hasAssignedBackend(version);
             }
-            function attachRenderer(hook, id, renderer2, global, shouldStartProfilingNow, profilingSettings) {
+            function attachRenderer(hook, id, renderer2, global, shouldStartProfilingNow, profilingSettings, componentFiltersOrComponentFiltersPromise) {
               if (!isMatchingRender(renderer2.reconcilerVersion || renderer2.version)) {
                 return;
               }
@@ -43245,7 +42687,7 @@ var require_backend = __commonJS({
                 if (typeof renderer2.getCurrentComponentInfo === "function") {
                   rendererInterface = attach(hook, id, renderer2, global);
                 } else if (typeof renderer2.findFiberByHostInstance === "function" || renderer2.currentDispatcherRef != null) {
-                  rendererInterface = renderer_attach(hook, id, renderer2, global, shouldStartProfilingNow, profilingSettings);
+                  rendererInterface = renderer_attach(hook, id, renderer2, global, shouldStartProfilingNow, profilingSettings, componentFiltersOrComponentFiltersPromise);
                 } else if (renderer2.ComponentTree) {
                   rendererInterface = legacy_renderer_attach(hook, id, renderer2, global);
                 } else {
@@ -43337,22 +42779,38 @@ var require_backend = __commonJS({
                   }
                   case "d":
                   case "i": {
+                    if (argumentsPointer >= args.length) {
+                      template += "%".concat(nextChar);
+                      break;
+                    }
                     var _args$splice = args.splice(argumentsPointer, 1), _args$splice2 = formatConsoleArguments_slicedToArray(_args$splice, 1), arg = _args$splice2[0];
                     template += parseInt(arg, 10).toString();
                     break;
                   }
                   case "f": {
+                    if (argumentsPointer >= args.length) {
+                      template += "%".concat(nextChar);
+                      break;
+                    }
                     var _args$splice3 = args.splice(argumentsPointer, 1), _args$splice4 = formatConsoleArguments_slicedToArray(_args$splice3, 1), _arg = _args$splice4[0];
                     template += parseFloat(_arg).toString();
                     break;
                   }
                   case "s": {
+                    if (argumentsPointer >= args.length) {
+                      template += "%".concat(nextChar);
+                      break;
+                    }
                     var _args$splice5 = args.splice(argumentsPointer, 1), _args$splice6 = formatConsoleArguments_slicedToArray(_args$splice5, 1), _arg2 = _args$splice6[0];
                     template += String(_arg2);
                     break;
                   }
                   default:
-                    template += "%".concat(nextChar);
+                    if (nextChar === void 0) {
+                      template += "%";
+                    } else {
+                      template += "%".concat(nextChar);
+                    }
                 }
               }
               return [template].concat(formatConsoleArguments_toConsumableArray(args));
@@ -43429,12 +42887,11 @@ var require_backend = __commonJS({
             }
             var targetConsole = console;
             var defaultProfilingSettings = {
-              recordChangeDescriptions: false,
-              recordTimeline: false
+              recordChangeDescriptions: false
             };
-            function installHook(target, maybeSettingsOrSettingsPromise) {
-              var shouldStartProfilingNow = arguments.length > 2 && arguments[2] !== void 0 ? arguments[2] : false;
-              var profilingSettings = arguments.length > 3 && arguments[3] !== void 0 ? arguments[3] : defaultProfilingSettings;
+            function installHook(target, componentFiltersOrComponentFiltersPromise, maybeSettingsOrSettingsPromise) {
+              var shouldStartProfilingNow = arguments.length > 3 && arguments[3] !== void 0 ? arguments[3] : false;
+              var profilingSettings = arguments.length > 4 && arguments[4] !== void 0 ? arguments[4] : defaultProfilingSettings;
               if (target.hasOwnProperty("__REACT_DEVTOOLS_GLOBAL_HOOK__")) {
                 return null;
               }
@@ -43504,7 +42961,7 @@ var require_backend = __commonJS({
                   renderer: renderer2,
                   reactBuildType
                 });
-                var rendererInterface = attachRenderer(hook, id, renderer2, target, isProfiling, profilingSettings);
+                var rendererInterface = attachRenderer(hook, id, renderer2, target, isProfiling, profilingSettings, componentFiltersOrComponentFiltersPromise);
                 if (rendererInterface != null) {
                   hook.rendererInterfaces.set(id, rendererInterface);
                   hook.emit("renderer-attached", {
@@ -43616,9 +43073,13 @@ var require_backend = __commonJS({
                     if (settings.hideConsoleLogsInStrictMode) {
                       return;
                     }
-                    if (false) {
+                    if (settings.disableSecondConsoleLogDimmingInStrictMode) {
+                      originalMethod.apply(void 0, args);
                     } else {
-                      originalMethod.apply(void 0, [ANSI_STYLE_DIMMING_TEMPLATE].concat(hook_toConsumableArray(formatConsoleArguments.apply(void 0, args))));
+                      if (false) {
+                      } else {
+                        originalMethod.apply(void 0, [ANSI_STYLE_DIMMING_TEMPLATE].concat(hook_toConsumableArray(formatConsoleArguments.apply(void 0, args))));
+                      }
                     }
                   };
                   targetConsole[method] = overrideMethod;
@@ -43635,31 +43096,6 @@ var require_backend = __commonJS({
                   return callback();
                 });
                 unpatchConsoleCallbacks.length = 0;
-              }
-              var openModuleRangesStack = [];
-              var moduleRanges = [];
-              function getTopStackFrameString(error) {
-                var frames = error.stack.split("\n");
-                var frame = frames.length > 1 ? frames[1] : null;
-                return frame;
-              }
-              function getInternalModuleRanges() {
-                return moduleRanges;
-              }
-              function registerInternalModuleStart(error) {
-                var startStackFrame = getTopStackFrameString(error);
-                if (startStackFrame !== null) {
-                  openModuleRangesStack.push(startStackFrame);
-                }
-              }
-              function registerInternalModuleStop(error) {
-                if (openModuleRangesStack.length > 0) {
-                  var startStackFrame = openModuleRangesStack.pop();
-                  var stopStackFrame = getTopStackFrameString(error);
-                  if (stopStackFrame !== null) {
-                    moduleRanges.push([startStackFrame, stopStackFrame]);
-                  }
-                }
               }
               function patchConsoleForErrorsAndWarnings() {
                 if (!hook.settings) {
@@ -43751,7 +43187,7 @@ var require_backend = __commonJS({
                     if (settings.breakOnConsoleErrors) {
                       debugger;
                     }
-                    if (isRunningDuringStrictModeInvocation) {
+                    if (isRunningDuringStrictModeInvocation && !settings.disableSecondConsoleLogDimmingInStrictMode) {
                       if (false) {
                         var argsWithCSSStyles;
                       } else {
@@ -43790,17 +43226,15 @@ var require_backend = __commonJS({
                 onCommitFiberUnmount,
                 onCommitFiberRoot,
                 onPostCommitFiberRoot,
-                setStrictMode,
-                getInternalModuleRanges,
-                registerInternalModuleStart,
-                registerInternalModuleStop
+                setStrictMode
               };
               if (maybeSettingsOrSettingsPromise == null) {
                 hook.settings = {
                   appendComponentStack: true,
                   breakOnConsoleErrors: false,
                   showInlineWarningsAndErrors: true,
-                  hideConsoleLogsInStrictMode: false
+                  hideConsoleLogsInStrictMode: false,
+                  disableSecondConsoleLogDimmingInStrictMode: false
                 };
                 patchConsoleForErrorsAndWarnings();
               } else {
@@ -44198,17 +43632,20 @@ var require_backend = __commonJS({
             function backend_initialize(maybeSettingsOrSettingsPromise) {
               var shouldStartProfilingNow = arguments.length > 1 && arguments[1] !== void 0 ? arguments[1] : false;
               var profilingSettings = arguments.length > 2 ? arguments[2] : void 0;
-              installHook(window, maybeSettingsOrSettingsPromise, shouldStartProfilingNow, profilingSettings);
+              var maybeComponentFiltersOrComponentFiltersPromise = arguments.length > 3 ? arguments[3] : void 0;
+              var componentFiltersOrComponentFiltersPromise = maybeComponentFiltersOrComponentFiltersPromise ? maybeComponentFiltersOrComponentFiltersPromise : savedComponentFilters;
+              installHook(window, componentFiltersOrComponentFiltersPromise, maybeSettingsOrSettingsPromise, shouldStartProfilingNow, profilingSettings);
             }
             function connectToDevTools(options) {
               var hook = window.__REACT_DEVTOOLS_GLOBAL_HOOK__;
               if (hook == null) {
                 return;
               }
-              var _ref = options || {}, _ref$host = _ref.host, host = _ref$host === void 0 ? "localhost" : _ref$host, nativeStyleEditorValidAttributes = _ref.nativeStyleEditorValidAttributes, _ref$useHttps = _ref.useHttps, useHttps = _ref$useHttps === void 0 ? false : _ref$useHttps, _ref$port = _ref.port, port = _ref$port === void 0 ? 8097 : _ref$port, websocket = _ref.websocket, _ref$resolveRNStyle = _ref.resolveRNStyle, resolveRNStyle = _ref$resolveRNStyle === void 0 ? null : _ref$resolveRNStyle, _ref$retryConnectionD = _ref.retryConnectionDelay, retryConnectionDelay = _ref$retryConnectionD === void 0 ? 2e3 : _ref$retryConnectionD, _ref$isAppActive = _ref.isAppActive, isAppActive = _ref$isAppActive === void 0 ? function() {
+              var _ref = options || {}, _ref$host = _ref.host, host = _ref$host === void 0 ? "localhost" : _ref$host, nativeStyleEditorValidAttributes = _ref.nativeStyleEditorValidAttributes, _ref$path = _ref.path, path = _ref$path === void 0 ? "" : _ref$path, _ref$useHttps = _ref.useHttps, useHttps = _ref$useHttps === void 0 ? false : _ref$useHttps, _ref$port = _ref.port, port = _ref$port === void 0 ? 8097 : _ref$port, websocket = _ref.websocket, _ref$resolveRNStyle = _ref.resolveRNStyle, resolveRNStyle = _ref$resolveRNStyle === void 0 ? null : _ref$resolveRNStyle, _ref$retryConnectionD = _ref.retryConnectionDelay, retryConnectionDelay = _ref$retryConnectionD === void 0 ? 2e3 : _ref$retryConnectionD, _ref$isAppActive = _ref.isAppActive, isAppActive = _ref$isAppActive === void 0 ? function() {
                 return true;
               } : _ref$isAppActive, onSettingsUpdated = _ref.onSettingsUpdated, _ref$isReloadAndProfi = _ref.isReloadAndProfileSupported, isReloadAndProfileSupported = _ref$isReloadAndProfi === void 0 ? getIsReloadAndProfileSupported() : _ref$isReloadAndProfi, isProfiling = _ref.isProfiling, onReloadAndProfile2 = _ref.onReloadAndProfile, onReloadAndProfileFlagsReset2 = _ref.onReloadAndProfileFlagsReset;
               var protocol = useHttps ? "wss" : "ws";
+              var prefixedPath = path !== "" && !path.startsWith("/") ? "/" + path : path;
               var retryTimeoutID = null;
               function scheduleRetry() {
                 if (retryTimeoutID === null) {
@@ -44222,8 +43659,15 @@ var require_backend = __commonJS({
                 return;
               }
               var bridge = null;
+              function shutdownBridge() {
+                var bridgeToShutdown = bridge;
+                if (bridgeToShutdown !== null) {
+                  bridge = null;
+                  bridgeToShutdown.shutdown();
+                }
+              }
               var messageListeners = [];
-              var uri = protocol + "://" + host + ":" + port;
+              var uri = protocol + "://" + host + ":" + port + prefixedPath;
               var ws = websocket ? websocket : new window.WebSocket(uri);
               ws.onclose = handleClose;
               ws.onerror = handleFailed;
@@ -44252,9 +43696,7 @@ var require_backend = __commonJS({
                       if (__DEBUG__) {
                         backend_debug("wall.send()", "Shutting down bridge because of closed WebSocket connection");
                       }
-                      if (bridge !== null) {
-                        bridge.shutdown();
-                      }
+                      shutdownBridge();
                       scheduleRetry();
                     }
                   }
@@ -44262,9 +43704,6 @@ var require_backend = __commonJS({
                 bridge.addListener("updateComponentFilters", function(componentFilters) {
                   savedComponentFilters = componentFilters;
                 });
-                if (window.__REACT_DEVTOOLS_COMPONENT_FILTERS__ == null) {
-                  bridge.send("overrideComponentFilters", savedComponentFilters);
-                }
                 var agent2 = new Agent(bridge, isProfiling, onReloadAndProfile2);
                 if (typeof onReloadAndProfileFlagsReset2 === "function") {
                   onReloadAndProfileFlagsReset2();
@@ -44319,9 +43758,7 @@ var require_backend = __commonJS({
                 if (__DEBUG__) {
                   backend_debug("WebSocket.onclose");
                 }
-                if (bridge !== null) {
-                  bridge.emit("shutdown");
-                }
+                shutdownBridge();
                 scheduleRetry();
               }
               function handleFailed() {
@@ -44377,9 +43814,6 @@ var require_backend = __commonJS({
               bridge.addListener("updateComponentFilters", function(componentFilters) {
                 savedComponentFilters = componentFilters;
               });
-              if (window.__REACT_DEVTOOLS_COMPONENT_FILTERS__ == null) {
-                bridge.send("overrideComponentFilters", savedComponentFilters);
-              }
               var agent2 = new Agent(bridge, isProfiling, onReloadAndProfile2);
               if (typeof onReloadAndProfileFlagsReset2 === "function") {
                 onReloadAndProfileFlagsReset2();
@@ -44409,11 +43843,11 @@ var require_backend = __commonJS({
   }
 });
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/devtools.js
+// node_modules/ink/build/devtools.js
 var devtools_exports = {};
 var import_react_devtools_core, isDevToolsReachable;
 var init_devtools = __esm({
-  async "node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/devtools.js"() {
+  async "node_modules/ink/build/devtools.js"() {
     "use strict";
     init_devtools_window_polyfill();
     init_wrapper();
@@ -44445,9 +43879,9 @@ var init_devtools = __esm({
   }
 });
 
-// node_modules/.pnpm/mimic-fn@2.1.0/node_modules/mimic-fn/index.js
+// node_modules/mimic-fn/index.js
 var require_mimic_fn = __commonJS({
-  "node_modules/.pnpm/mimic-fn@2.1.0/node_modules/mimic-fn/index.js"(exports, module) {
+  "node_modules/mimic-fn/index.js"(exports, module) {
     "use strict";
     var mimicFn = (to, from) => {
       for (const prop of Reflect.ownKeys(from)) {
@@ -44460,9 +43894,9 @@ var require_mimic_fn = __commonJS({
   }
 });
 
-// node_modules/.pnpm/onetime@5.1.2/node_modules/onetime/index.js
+// node_modules/onetime/index.js
 var require_onetime = __commonJS({
-  "node_modules/.pnpm/onetime@5.1.2/node_modules/onetime/index.js"(exports, module) {
+  "node_modules/onetime/index.js"(exports, module) {
     "use strict";
     var mimicFn = require_mimic_fn();
     var calledFunctions = /* @__PURE__ */ new WeakMap();
@@ -44498,9 +43932,9 @@ var require_onetime = __commonJS({
   }
 });
 
-// node_modules/.pnpm/escape-string-regexp@2.0.0/node_modules/escape-string-regexp/index.js
+// node_modules/stack-utils/node_modules/escape-string-regexp/index.js
 var require_escape_string_regexp = __commonJS({
-  "node_modules/.pnpm/escape-string-regexp@2.0.0/node_modules/escape-string-regexp/index.js"(exports, module) {
+  "node_modules/stack-utils/node_modules/escape-string-regexp/index.js"(exports, module) {
     "use strict";
     var matchOperatorsRegex = /[|\\{}()[\]^$+*?.-]/g;
     module.exports = (string) => {
@@ -44512,9 +43946,9 @@ var require_escape_string_regexp = __commonJS({
   }
 });
 
-// node_modules/.pnpm/stack-utils@2.0.6/node_modules/stack-utils/index.js
+// node_modules/stack-utils/index.js
 var require_stack_utils = __commonJS({
-  "node_modules/.pnpm/stack-utils@2.0.6/node_modules/stack-utils/index.js"(exports, module) {
+  "node_modules/stack-utils/index.js"(exports, module) {
     "use strict";
     var escapeStringRegexp = require_escape_string_regexp();
     var cwd2 = typeof process === "object" && process && typeof process.cwd === "function" ? process.cwd() : ".";
@@ -44765,9 +44199,9 @@ var require_stack_utils = __commonJS({
   }
 });
 
-// node_modules/.pnpm/react@19.2.5/node_modules/react/cjs/react-jsx-runtime.production.js
+// node_modules/react/cjs/react-jsx-runtime.production.js
 var require_react_jsx_runtime_production = __commonJS({
-  "node_modules/.pnpm/react@19.2.5/node_modules/react/cjs/react-jsx-runtime.production.js"(exports) {
+  "node_modules/react/cjs/react-jsx-runtime.production.js"(exports) {
     "use strict";
     var REACT_ELEMENT_TYPE = /* @__PURE__ */ Symbol.for("react.transitional.element");
     var REACT_FRAGMENT_TYPE = /* @__PURE__ */ Symbol.for("react.fragment");
@@ -44795,9 +44229,9 @@ var require_react_jsx_runtime_production = __commonJS({
   }
 });
 
-// node_modules/.pnpm/react@19.2.5/node_modules/react/cjs/react-jsx-runtime.development.js
+// node_modules/react/cjs/react-jsx-runtime.development.js
 var require_react_jsx_runtime_development = __commonJS({
-  "node_modules/.pnpm/react@19.2.5/node_modules/react/cjs/react-jsx-runtime.development.js"(exports) {
+  "node_modules/react/cjs/react-jsx-runtime.development.js"(exports) {
     "use strict";
     "production" !== process.env.NODE_ENV && (function() {
       function getComponentNameFromType(type) {
@@ -44818,6 +44252,8 @@ var require_react_jsx_runtime_development = __commonJS({
             return "SuspenseList";
           case REACT_ACTIVITY_TYPE:
             return "Activity";
+          case REACT_VIEW_TRANSITION_TYPE:
+            return "ViewTransition";
         }
         if ("object" === typeof type)
           switch ("number" === typeof type.tag && console.error(
@@ -45009,7 +44445,7 @@ var require_react_jsx_runtime_development = __commonJS({
       function isValidElement(object) {
         return "object" === typeof object && null !== object && object.$$typeof === REACT_ELEMENT_TYPE;
       }
-      var React11 = require_react(), REACT_ELEMENT_TYPE = /* @__PURE__ */ Symbol.for("react.transitional.element"), REACT_PORTAL_TYPE = /* @__PURE__ */ Symbol.for("react.portal"), REACT_FRAGMENT_TYPE = /* @__PURE__ */ Symbol.for("react.fragment"), REACT_STRICT_MODE_TYPE = /* @__PURE__ */ Symbol.for("react.strict_mode"), REACT_PROFILER_TYPE = /* @__PURE__ */ Symbol.for("react.profiler"), REACT_CONSUMER_TYPE = /* @__PURE__ */ Symbol.for("react.consumer"), REACT_CONTEXT_TYPE = /* @__PURE__ */ Symbol.for("react.context"), REACT_FORWARD_REF_TYPE = /* @__PURE__ */ Symbol.for("react.forward_ref"), REACT_SUSPENSE_TYPE = /* @__PURE__ */ Symbol.for("react.suspense"), REACT_SUSPENSE_LIST_TYPE = /* @__PURE__ */ Symbol.for("react.suspense_list"), REACT_MEMO_TYPE = /* @__PURE__ */ Symbol.for("react.memo"), REACT_LAZY_TYPE = /* @__PURE__ */ Symbol.for("react.lazy"), REACT_ACTIVITY_TYPE = /* @__PURE__ */ Symbol.for("react.activity"), REACT_CLIENT_REFERENCE = /* @__PURE__ */ Symbol.for("react.client.reference"), ReactSharedInternals = React11.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE, hasOwnProperty = Object.prototype.hasOwnProperty, isArrayImpl = Array.isArray, createTask = console.createTask ? console.createTask : function() {
+      var React11 = require_react(), REACT_ELEMENT_TYPE = /* @__PURE__ */ Symbol.for("react.transitional.element"), REACT_PORTAL_TYPE = /* @__PURE__ */ Symbol.for("react.portal"), REACT_FRAGMENT_TYPE = /* @__PURE__ */ Symbol.for("react.fragment"), REACT_STRICT_MODE_TYPE = /* @__PURE__ */ Symbol.for("react.strict_mode"), REACT_PROFILER_TYPE = /* @__PURE__ */ Symbol.for("react.profiler"), REACT_CONSUMER_TYPE = /* @__PURE__ */ Symbol.for("react.consumer"), REACT_CONTEXT_TYPE = /* @__PURE__ */ Symbol.for("react.context"), REACT_FORWARD_REF_TYPE = /* @__PURE__ */ Symbol.for("react.forward_ref"), REACT_SUSPENSE_TYPE = /* @__PURE__ */ Symbol.for("react.suspense"), REACT_SUSPENSE_LIST_TYPE = /* @__PURE__ */ Symbol.for("react.suspense_list"), REACT_MEMO_TYPE = /* @__PURE__ */ Symbol.for("react.memo"), REACT_LAZY_TYPE = /* @__PURE__ */ Symbol.for("react.lazy"), REACT_ACTIVITY_TYPE = /* @__PURE__ */ Symbol.for("react.activity"), REACT_VIEW_TRANSITION_TYPE = /* @__PURE__ */ Symbol.for("react.view_transition"), REACT_CLIENT_REFERENCE = /* @__PURE__ */ Symbol.for("react.client.reference"), ReactSharedInternals = React11.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE, hasOwnProperty = Object.prototype.hasOwnProperty, isArrayImpl = Array.isArray, createTask = console.createTask ? console.createTask : function() {
         return null;
       };
       React11 = {
@@ -45028,23 +44464,35 @@ var require_react_jsx_runtime_development = __commonJS({
       exports.Fragment = REACT_FRAGMENT_TYPE;
       exports.jsx = function(type, config, maybeKey) {
         var trackActualOwner = 1e4 > ReactSharedInternals.recentlyCreatedOwnerStacks++;
+        if (trackActualOwner) {
+          var previousStackTraceLimit = Error.stackTraceLimit;
+          Error.stackTraceLimit = 10;
+          var debugStackDEV = Error("react-stack-top-frame");
+          Error.stackTraceLimit = previousStackTraceLimit;
+        } else debugStackDEV = unknownOwnerDebugStack;
         return jsxDEVImpl(
           type,
           config,
           maybeKey,
           false,
-          trackActualOwner ? Error("react-stack-top-frame") : unknownOwnerDebugStack,
+          debugStackDEV,
           trackActualOwner ? createTask(getTaskName(type)) : unknownOwnerDebugTask
         );
       };
       exports.jsxs = function(type, config, maybeKey) {
         var trackActualOwner = 1e4 > ReactSharedInternals.recentlyCreatedOwnerStacks++;
+        if (trackActualOwner) {
+          var previousStackTraceLimit = Error.stackTraceLimit;
+          Error.stackTraceLimit = 10;
+          var debugStackDEV = Error("react-stack-top-frame");
+          Error.stackTraceLimit = previousStackTraceLimit;
+        } else debugStackDEV = unknownOwnerDebugStack;
         return jsxDEVImpl(
           type,
           config,
           maybeKey,
           true,
-          trackActualOwner ? Error("react-stack-top-frame") : unknownOwnerDebugStack,
+          debugStackDEV,
           trackActualOwner ? createTask(getTaskName(type)) : unknownOwnerDebugTask
         );
       };
@@ -45052,9 +44500,9 @@ var require_react_jsx_runtime_development = __commonJS({
   }
 });
 
-// node_modules/.pnpm/react@19.2.5/node_modules/react/jsx-runtime.js
+// node_modules/react/jsx-runtime.js
 var require_jsx_runtime = __commonJS({
-  "node_modules/.pnpm/react@19.2.5/node_modules/react/jsx-runtime.js"(exports, module) {
+  "node_modules/react/jsx-runtime.js"(exports, module) {
     "use strict";
     if (process.env.NODE_ENV === "production") {
       module.exports = require_react_jsx_runtime_production();
@@ -45064,15 +44512,15 @@ var require_jsx_runtime = __commonJS({
   }
 });
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/render.js
+// node_modules/ink/build/render.js
 import { Stream } from "stream";
 import process13 from "process";
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/ink.js
+// node_modules/ink/build/ink.js
 var import_react16 = __toESM(require_react(), 1);
 import process12 from "process";
 
-// node_modules/.pnpm/es-toolkit@1.45.1/node_modules/es-toolkit/dist/function/debounce.mjs
+// node_modules/es-toolkit/dist/function/debounce.mjs
 function debounce(func, debounceMs, { signal, edges } = {}) {
   let pendingThis = void 0;
   let pendingArgs = null;
@@ -45086,16 +44534,12 @@ function debounce(func, debounceMs, { signal, edges } = {}) {
     }
   };
   const onTimerEnd = () => {
-    if (trailing) {
-      invoke();
-    }
+    if (trailing) invoke();
     cancel();
   };
   let timeoutId = null;
   const schedule = () => {
-    if (timeoutId != null) {
-      clearTimeout(timeoutId);
-    }
+    if (timeoutId != null) clearTimeout(timeoutId);
     timeoutId = setTimeout(() => {
       timeoutId = null;
       onTimerEnd();
@@ -45116,37 +44560,27 @@ function debounce(func, debounceMs, { signal, edges } = {}) {
     invoke();
   };
   const debounced = function(...args) {
-    if (signal?.aborted) {
-      return;
-    }
+    if (signal === null || signal === void 0 ? void 0 : signal.aborted) return;
     pendingThis = this;
     pendingArgs = args;
     const isFirstCall = timeoutId == null;
     schedule();
-    if (leading && isFirstCall) {
-      invoke();
-    }
+    if (leading && isFirstCall) invoke();
   };
   debounced.schedule = schedule;
   debounced.cancel = cancel;
   debounced.flush = flush;
-  signal?.addEventListener("abort", cancel, { once: true });
+  signal === null || signal === void 0 || signal.addEventListener("abort", cancel, { once: true });
   return debounced;
 }
 
-// node_modules/.pnpm/es-toolkit@1.45.1/node_modules/es-toolkit/dist/compat/function/debounce.mjs
+// node_modules/es-toolkit/dist/compat/function/debounce.mjs
 function debounce2(func, debounceMs = 0, options = {}) {
-  if (typeof options !== "object") {
-    options = {};
-  }
+  if (typeof options !== "object") options = {};
   const { leading = false, trailing = true, maxWait } = options;
   const edges = Array(2);
-  if (leading) {
-    edges[0] = "leading";
-  }
-  if (trailing) {
-    edges[1] = "trailing";
-  }
+  if (leading) edges[0] = "leading";
+  if (trailing) edges[1] = "trailing";
   let result = void 0;
   let pendingAt = null;
   const _debounced = debounce(function(...args) {
@@ -45155,11 +44589,9 @@ function debounce2(func, debounceMs = 0, options = {}) {
   }, debounceMs, { edges });
   const debounced = function(...args) {
     if (maxWait != null) {
-      if (pendingAt === null) {
-        pendingAt = Date.now();
-      }
+      if (pendingAt === null) pendingAt = Date.now();
       if (Date.now() - pendingAt >= maxWait) {
-        result = func.apply(this, args);
+        if (leading || trailing) result = func.apply(this, args);
         pendingAt = Date.now();
         _debounced.cancel();
         _debounced.schedule();
@@ -45178,7 +44610,7 @@ function debounce2(func, debounceMs = 0, options = {}) {
   return debounced;
 }
 
-// node_modules/.pnpm/es-toolkit@1.45.1/node_modules/es-toolkit/dist/compat/function/throttle.mjs
+// node_modules/es-toolkit/dist/compat/function/throttle.mjs
 function throttle(func, throttleMs = 0, options = {}) {
   const { leading = true, trailing = true } = options;
   return debounce2(func, throttleMs, {
@@ -45188,7 +44620,7 @@ function throttle(func, throttleMs = 0, options = {}) {
   });
 }
 
-// node_modules/.pnpm/ansi-escapes@7.3.0/node_modules/ansi-escapes/base.js
+// node_modules/ansi-escapes/base.js
 var base_exports = {};
 __export(base_exports, {
   ConEmu: () => ConEmu,
@@ -45232,7 +44664,7 @@ __export(base_exports, {
 import process2 from "process";
 import os from "os";
 
-// node_modules/.pnpm/environment@1.1.0/node_modules/environment/index.js
+// node_modules/environment/index.js
 var isBrowser = globalThis.window?.document !== void 0;
 var isNode = globalThis.process?.versions?.node !== void 0;
 var isBun = globalThis.process?.versions?.bun !== void 0;
@@ -45250,7 +44682,7 @@ var isLinux = platform === "Linux" || globalThis.navigator?.platform?.startsWith
 var isIos = platform === "iOS" || globalThis.navigator?.platform === "MacIntel" && globalThis.navigator?.maxTouchPoints > 1 || /iPad|iPhone|iPod/.test(globalThis.navigator?.platform);
 var isAndroid = platform === "Android" || globalThis.navigator?.platform === "Android" || globalThis.navigator?.userAgent?.includes(" Android ") === true || globalThis.process?.platform === "android";
 
-// node_modules/.pnpm/ansi-escapes@7.3.0/node_modules/ansi-escapes/base.js
+// node_modules/ansi-escapes/base.js
 var ESC = "\x1B[";
 var OSC = "\x1B]";
 var BEL = "\x07";
@@ -45390,13 +44822,13 @@ var ConEmu = {
 };
 var setCwd = (cwd2 = cwdFunction()) => iTerm.setCwd(cwd2) + ConEmu.setCwd(cwd2);
 
-// node_modules/.pnpm/is-in-ci@2.0.0/node_modules/is-in-ci/index.js
+// node_modules/is-in-ci/index.js
 import { env } from "process";
 var check = (key) => key in env && env[key] !== "0" && env[key] !== "false";
 var isInCi = check("CI") || check("CONTINUOUS_INTEGRATION");
 var is_in_ci_default = isInCi;
 
-// node_modules/.pnpm/auto-bind@5.0.1/node_modules/auto-bind/index.js
+// node_modules/auto-bind/index.js
 var getAllProperties = (object) => {
   const properties = /* @__PURE__ */ new Set();
   do {
@@ -45408,7 +44840,7 @@ var getAllProperties = (object) => {
 };
 function autoBind(self2, { include, exclude } = {}) {
   const filter = (key) => {
-    const match = (pattern) => typeof pattern === "string" ? key === pattern : pattern.test(key);
+    const match = (pattern2) => typeof pattern2 === "string" ? key === pattern2 : pattern2.test(key);
     if (include) {
       return include.some(match);
     }
@@ -45429,10 +44861,10 @@ function autoBind(self2, { include, exclude } = {}) {
   return self2;
 }
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/ink.js
+// node_modules/ink/build/ink.js
 import signalExit2 from "signal-exit";
 
-// node_modules/.pnpm/patch-console@2.0.0/node_modules/patch-console/dist/index.js
+// node_modules/patch-console/dist/index.js
 import { PassThrough } from "stream";
 var consoleMethods = [
   "assert",
@@ -45478,10 +44910,10 @@ var patchConsole = (callback) => {
 };
 var dist_default = patchConsole;
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/ink.js
+// node_modules/ink/build/ink.js
 var import_constants2 = __toESM(require_constants(), 1);
 
-// node_modules/.pnpm/yoga-layout@3.2.1/node_modules/yoga-layout/dist/binaries/yoga-wasm-base64-esm.js
+// node_modules/yoga-layout/dist/binaries/yoga-wasm-base64-esm.js
 var loadYoga = (() => {
   var _scriptDir = import.meta.url;
   return (function(loadYoga2) {
@@ -46712,7 +46144,7 @@ var loadYoga = (() => {
 })();
 var yoga_wasm_base64_esm_default = loadYoga;
 
-// node_modules/.pnpm/yoga-layout@3.2.1/node_modules/yoga-layout/dist/src/generated/YGEnums.js
+// node_modules/yoga-layout/dist/src/generated/YGEnums.js
 var Align = /* @__PURE__ */ (function(Align2) {
   Align2[Align2["Auto"] = 0] = "Auto";
   Align2[Align2["FlexStart"] = 1] = "FlexStart";
@@ -46915,7 +46347,7 @@ var constants = {
 };
 var YGEnums_default = constants;
 
-// node_modules/.pnpm/yoga-layout@3.2.1/node_modules/yoga-layout/dist/src/wrapAssembly.js
+// node_modules/yoga-layout/dist/src/wrapAssembly.js
 function wrapAssembly(lib) {
   function patch(prototype, name, fn) {
     const original = prototype[name];
@@ -47016,20 +46448,24 @@ function wrapAssembly(lib) {
   };
 }
 
-// node_modules/.pnpm/yoga-layout@3.2.1/node_modules/yoga-layout/dist/src/index.js
+// node_modules/yoga-layout/dist/src/index.js
 var Yoga = wrapAssembly(await yoga_wasm_base64_esm_default());
 var src_default = Yoga;
 
-// node_modules/.pnpm/ansi-regex@6.2.2/node_modules/ansi-regex/index.js
+// node_modules/ansi-regex/index.js
+var ST = String.raw`(?:\u001B\u005C|\u009C)`;
+var stringControls = String.raw`\u0018\u001A\u001B\u0080-\u009F`;
+var osc = String.raw`(?:\u001B\]|\u009D)[^\u0007${stringControls}]*(?:\u0007|${ST})`;
+var controlString = String.raw`(?:\u001B[PX^_k]|[\u0090\u0098\u009E\u009F])[^${stringControls}]*${ST}`;
+var linuxPalette = String.raw`\u001B\](?:P[\dA-Fa-f]{7}|R)(?:\u0007|${ST})?`;
+var csi = String.raw`(?:\u001B\[|\u009B)[\u0030-\u003F]*[\u0020-\u002F]*[\u0040-\u007E]`;
+var escape = String.raw`\u001B(?:[\u0020-\u002F]+[\u0030-\u007E]|[\dA-PR-TZcf-oq-uy=><~|}])`;
+var pattern = `${linuxPalette}|${osc}|${controlString}|${csi}|${escape}`;
 function ansiRegex({ onlyFirst = false } = {}) {
-  const ST = "(?:\\u0007|\\u001B\\u005C|\\u009C)";
-  const osc = `(?:\\u001B\\][\\s\\S]*?${ST})`;
-  const csi = "[\\u001B\\u009B][[\\]()#;?]*(?:\\d{1,4}(?:[;:]\\d{0,4})*)?[\\dA-PR-TZcf-nq-uy=><~]";
-  const pattern = `${osc}|${csi}`;
   return new RegExp(pattern, onlyFirst ? void 0 : "g");
 }
 
-// node_modules/.pnpm/strip-ansi@7.2.0/node_modules/strip-ansi/index.js
+// node_modules/strip-ansi/index.js
 var regex = ansiRegex();
 function stripAnsi(string) {
   if (typeof string !== "string") {
@@ -47041,14 +46477,18 @@ function stripAnsi(string) {
   return string.replace(regex, "");
 }
 
-// node_modules/.pnpm/get-east-asian-width@1.5.0/node_modules/get-east-asian-width/lookup-data.js
+// node_modules/get-east-asian-width/lookup-data.js
+var ambiguousMinimalCodePoint = 161;
+var ambiguousMaximumCodePoint = 1114109;
 var ambiguousRanges = [161, 161, 164, 164, 167, 168, 170, 170, 173, 174, 176, 180, 182, 186, 188, 191, 198, 198, 208, 208, 215, 216, 222, 225, 230, 230, 232, 234, 236, 237, 240, 240, 242, 243, 247, 250, 252, 252, 254, 254, 257, 257, 273, 273, 275, 275, 283, 283, 294, 295, 299, 299, 305, 307, 312, 312, 319, 322, 324, 324, 328, 331, 333, 333, 338, 339, 358, 359, 363, 363, 462, 462, 464, 464, 466, 466, 468, 468, 470, 470, 472, 472, 474, 474, 476, 476, 593, 593, 609, 609, 708, 708, 711, 711, 713, 715, 717, 717, 720, 720, 728, 731, 733, 733, 735, 735, 768, 879, 913, 929, 931, 937, 945, 961, 963, 969, 1025, 1025, 1040, 1103, 1105, 1105, 8208, 8208, 8211, 8214, 8216, 8217, 8220, 8221, 8224, 8226, 8228, 8231, 8240, 8240, 8242, 8243, 8245, 8245, 8251, 8251, 8254, 8254, 8308, 8308, 8319, 8319, 8321, 8324, 8364, 8364, 8451, 8451, 8453, 8453, 8457, 8457, 8467, 8467, 8470, 8470, 8481, 8482, 8486, 8486, 8491, 8491, 8531, 8532, 8539, 8542, 8544, 8555, 8560, 8569, 8585, 8585, 8592, 8601, 8632, 8633, 8658, 8658, 8660, 8660, 8679, 8679, 8704, 8704, 8706, 8707, 8711, 8712, 8715, 8715, 8719, 8719, 8721, 8721, 8725, 8725, 8730, 8730, 8733, 8736, 8739, 8739, 8741, 8741, 8743, 8748, 8750, 8750, 8756, 8759, 8764, 8765, 8776, 8776, 8780, 8780, 8786, 8786, 8800, 8801, 8804, 8807, 8810, 8811, 8814, 8815, 8834, 8835, 8838, 8839, 8853, 8853, 8857, 8857, 8869, 8869, 8895, 8895, 8978, 8978, 9312, 9449, 9451, 9547, 9552, 9587, 9600, 9615, 9618, 9621, 9632, 9633, 9635, 9641, 9650, 9651, 9654, 9655, 9660, 9661, 9664, 9665, 9670, 9672, 9675, 9675, 9678, 9681, 9698, 9701, 9711, 9711, 9733, 9734, 9737, 9737, 9742, 9743, 9756, 9756, 9758, 9758, 9792, 9792, 9794, 9794, 9824, 9825, 9827, 9829, 9831, 9834, 9836, 9837, 9839, 9839, 9886, 9887, 9919, 9919, 9926, 9933, 9935, 9939, 9941, 9953, 9955, 9955, 9960, 9961, 9963, 9969, 9972, 9972, 9974, 9977, 9979, 9980, 9982, 9983, 10045, 10045, 10102, 10111, 11094, 11097, 12872, 12879, 57344, 63743, 65024, 65039, 65533, 65533, 127232, 127242, 127248, 127277, 127280, 127337, 127344, 127373, 127375, 127376, 127387, 127404, 917760, 917999, 983040, 1048573, 1048576, 1114109];
+var fullwidthMinimalCodePoint = 12288;
+var fullwidthMaximumCodePoint = 65510;
 var fullwidthRanges = [12288, 12288, 65281, 65376, 65504, 65510];
-var halfwidthRanges = [8361, 8361, 65377, 65470, 65474, 65479, 65482, 65487, 65490, 65495, 65498, 65500, 65512, 65518];
-var narrowRanges = [32, 126, 162, 163, 165, 166, 172, 172, 175, 175, 10214, 10221, 10629, 10630];
-var wideRanges = [4352, 4447, 8986, 8987, 9001, 9002, 9193, 9196, 9200, 9200, 9203, 9203, 9725, 9726, 9748, 9749, 9776, 9783, 9800, 9811, 9855, 9855, 9866, 9871, 9875, 9875, 9889, 9889, 9898, 9899, 9917, 9918, 9924, 9925, 9934, 9934, 9940, 9940, 9962, 9962, 9970, 9971, 9973, 9973, 9978, 9978, 9981, 9981, 9989, 9989, 9994, 9995, 10024, 10024, 10060, 10060, 10062, 10062, 10067, 10069, 10071, 10071, 10133, 10135, 10160, 10160, 10175, 10175, 11035, 11036, 11088, 11088, 11093, 11093, 11904, 11929, 11931, 12019, 12032, 12245, 12272, 12287, 12289, 12350, 12353, 12438, 12441, 12543, 12549, 12591, 12593, 12686, 12688, 12773, 12783, 12830, 12832, 12871, 12880, 42124, 42128, 42182, 43360, 43388, 44032, 55203, 63744, 64255, 65040, 65049, 65072, 65106, 65108, 65126, 65128, 65131, 94176, 94180, 94192, 94198, 94208, 101589, 101631, 101662, 101760, 101874, 110576, 110579, 110581, 110587, 110589, 110590, 110592, 110882, 110898, 110898, 110928, 110930, 110933, 110933, 110948, 110951, 110960, 111355, 119552, 119638, 119648, 119670, 126980, 126980, 127183, 127183, 127374, 127374, 127377, 127386, 127488, 127490, 127504, 127547, 127552, 127560, 127568, 127569, 127584, 127589, 127744, 127776, 127789, 127797, 127799, 127868, 127870, 127891, 127904, 127946, 127951, 127955, 127968, 127984, 127988, 127988, 127992, 128062, 128064, 128064, 128066, 128252, 128255, 128317, 128331, 128334, 128336, 128359, 128378, 128378, 128405, 128406, 128420, 128420, 128507, 128591, 128640, 128709, 128716, 128716, 128720, 128722, 128725, 128728, 128732, 128735, 128747, 128748, 128756, 128764, 128992, 129003, 129008, 129008, 129292, 129338, 129340, 129349, 129351, 129535, 129648, 129660, 129664, 129674, 129678, 129734, 129736, 129736, 129741, 129756, 129759, 129770, 129775, 129784, 131072, 196605, 196608, 262141];
+var wideMinimalCodePoint = 4352;
+var wideMaximumCodePoint = 262141;
+var wideRanges = [4352, 4447, 8986, 8987, 9001, 9002, 9193, 9196, 9200, 9200, 9203, 9203, 9725, 9726, 9748, 9749, 9776, 9783, 9800, 9811, 9855, 9855, 9866, 9871, 9875, 9875, 9889, 9889, 9898, 9899, 9917, 9918, 9924, 9925, 9934, 9934, 9940, 9940, 9962, 9962, 9970, 9971, 9973, 9973, 9978, 9978, 9981, 9981, 9989, 9989, 9994, 9995, 10024, 10024, 10060, 10060, 10062, 10062, 10067, 10069, 10071, 10071, 10133, 10135, 10160, 10160, 10175, 10175, 11035, 11036, 11088, 11088, 11093, 11093, 11904, 11929, 11931, 12019, 12032, 12245, 12272, 12287, 12289, 12350, 12353, 12438, 12441, 12543, 12549, 12591, 12593, 12686, 12688, 12773, 12783, 12830, 12832, 12871, 12880, 42124, 42128, 42182, 43360, 43388, 44032, 55203, 63744, 64255, 65040, 65049, 65072, 65106, 65108, 65126, 65128, 65131, 94176, 94180, 94192, 94198, 94208, 101594, 101631, 101664, 101760, 101874, 101888, 102801, 102816, 102866, 110576, 110579, 110581, 110587, 110589, 110590, 110592, 110888, 110898, 110898, 110928, 110930, 110933, 110933, 110948, 110952, 110960, 111355, 119552, 119638, 119648, 119670, 126980, 126980, 127183, 127183, 127374, 127374, 127377, 127386, 127406, 127406, 127488, 127490, 127504, 127547, 127552, 127560, 127568, 127569, 127584, 127589, 127744, 127776, 127789, 127797, 127799, 127868, 127870, 127891, 127904, 127946, 127951, 127955, 127968, 127984, 127988, 127988, 127992, 128062, 128064, 128064, 128066, 128252, 128255, 128317, 128331, 128334, 128336, 128359, 128378, 128378, 128405, 128406, 128420, 128420, 128507, 128591, 128640, 128709, 128716, 128716, 128720, 128722, 128725, 128729, 128732, 128735, 128747, 128748, 128756, 128764, 128986, 128986, 128992, 129003, 129008, 129008, 129292, 129338, 129340, 129349, 129351, 129535, 129648, 129660, 129664, 129734, 129736, 129736, 129740, 129757, 129759, 129771, 129775, 129786, 131072, 196605, 196608, 262141];
 
-// node_modules/.pnpm/get-east-asian-width@1.5.0/node_modules/get-east-asian-width/utilities.js
+// node_modules/get-east-asian-width/utilities.js
 var isInRange = (ranges, codePoint) => {
   let low = 0;
   let high = Math.floor(ranges.length / 2) - 1;
@@ -47066,19 +46506,9 @@ var isInRange = (ranges, codePoint) => {
   return false;
 };
 
-// node_modules/.pnpm/get-east-asian-width@1.5.0/node_modules/get-east-asian-width/lookup.js
-var minimumAmbiguousCodePoint = ambiguousRanges[0];
-var maximumAmbiguousCodePoint = ambiguousRanges.at(-1);
-var minimumFullWidthCodePoint = fullwidthRanges[0];
-var maximumFullWidthCodePoint = fullwidthRanges.at(-1);
-var minimumHalfWidthCodePoint = halfwidthRanges[0];
-var maximumHalfWidthCodePoint = halfwidthRanges.at(-1);
-var minimumNarrowCodePoint = narrowRanges[0];
-var maximumNarrowCodePoint = narrowRanges.at(-1);
-var minimumWideCodePoint = wideRanges[0];
-var maximumWideCodePoint = wideRanges.at(-1);
+// node_modules/get-east-asian-width/lookup.js
 var commonCjkCodePoint = 19968;
-var [wideFastPathStart, wideFastPathEnd] = findWideFastPathRange(wideRanges);
+var [wideFastPathStart, wideFastPathEnd] = /* @__PURE__ */ findWideFastPathRange(wideRanges);
 function findWideFastPathRange(ranges) {
   let fastPathStart = ranges[0];
   let fastPathEnd = ranges[1];
@@ -47096,13 +46526,13 @@ function findWideFastPathRange(ranges) {
   return [fastPathStart, fastPathEnd];
 }
 var isAmbiguous = (codePoint) => {
-  if (codePoint < minimumAmbiguousCodePoint || codePoint > maximumAmbiguousCodePoint) {
+  if (codePoint < ambiguousMinimalCodePoint || codePoint > ambiguousMaximumCodePoint) {
     return false;
   }
   return isInRange(ambiguousRanges, codePoint);
 };
-var isFullWidth = (codePoint) => {
-  if (codePoint < minimumFullWidthCodePoint || codePoint > maximumFullWidthCodePoint) {
+var isFullwidth = (codePoint) => {
+  if (codePoint < fullwidthMinimalCodePoint || codePoint > fullwidthMaximumCodePoint) {
     return false;
   }
   return isInRange(fullwidthRanges, codePoint);
@@ -47111,13 +46541,13 @@ var isWide = (codePoint) => {
   if (codePoint >= wideFastPathStart && codePoint <= wideFastPathEnd) {
     return true;
   }
-  if (codePoint < minimumWideCodePoint || codePoint > maximumWideCodePoint) {
+  if (codePoint < wideMinimalCodePoint || codePoint > wideMaximumCodePoint) {
     return false;
   }
   return isInRange(wideRanges, codePoint);
 };
 
-// node_modules/.pnpm/get-east-asian-width@1.5.0/node_modules/get-east-asian-width/index.js
+// node_modules/get-east-asian-width/index.js
 function validate(codePoint) {
   if (!Number.isSafeInteger(codePoint)) {
     throw new TypeError(`Expected a code point, got \`${typeof codePoint}\`.`);
@@ -47125,16 +46555,16 @@ function validate(codePoint) {
 }
 function eastAsianWidth(codePoint, { ambiguousAsWide = false } = {}) {
   validate(codePoint);
-  if (isFullWidth(codePoint) || isWide(codePoint) || ambiguousAsWide && isAmbiguous(codePoint)) {
+  if (isFullwidth(codePoint) || isWide(codePoint) || ambiguousAsWide && isAmbiguous(codePoint)) {
     return 2;
   }
   return 1;
 }
 
-// node_modules/.pnpm/string-width@8.2.0/node_modules/string-width/index.js
+// node_modules/string-width/index.js
 var segmenter = new Intl.Segmenter();
-var zeroWidthClusterRegex = new RegExp("^(?:\\p{Default_Ignorable_Code_Point}|\\p{Control}|\\p{Format}|\\p{Mark}|\\p{Surrogate})+$", "v");
-var leadingNonPrintingRegex = new RegExp("^[\\p{Default_Ignorable_Code_Point}\\p{Control}\\p{Format}\\p{Mark}\\p{Surrogate}]+", "v");
+var visibleCharacterRegex = new RegExp("[^\\p{Default_Ignorable_Code_Point}\\p{Control}\\p{Format}\\p{Nonspacing_Mark}\\p{Enclosing_Mark}\\p{Surrogate}]", "v");
+var spacingMarkRegex = new RegExp("\\p{Spacing_Mark}", "v");
 var rgiEmojiRegex = new RegExp("^\\p{RGI_Emoji}$", "v");
 var unqualifiedKeycapRegex = /^[\d#*]\u20E3$/;
 var extendedPictographicRegex = new RegExp("\\p{Extended_Pictographic}", "gu");
@@ -47152,18 +46582,63 @@ function isDoubleWidthNonRgiEmojiSequence(segment) {
   return false;
 }
 function baseVisible(segment) {
-  return segment.replace(leadingNonPrintingRegex, "");
+  const index = segment.search(visibleCharacterRegex);
+  return index === -1 ? void 0 : segment.slice(index);
 }
-function isZeroWidthCluster(segment) {
-  return zeroWidthClusterRegex.test(segment);
+function isHangulLeadingJamo(codePoint) {
+  return codePoint >= 4352 && codePoint <= 4447 || codePoint >= 43360 && codePoint <= 43388;
 }
-function trailingHalfwidthWidth(segment, eastAsianWidthOptions) {
-  let extra = 0;
-  if (segment.length > 1) {
-    for (const char of segment.slice(1)) {
-      if (char >= "\uFF00" && char <= "\uFFEF") {
-        extra += eastAsianWidth(char.codePointAt(0), eastAsianWidthOptions);
+function isHangulVowelJamo(codePoint) {
+  return codePoint >= 4448 && codePoint <= 4519 || codePoint >= 55216 && codePoint <= 55238;
+}
+function isHangulTrailingJamo(codePoint) {
+  return codePoint >= 4520 && codePoint <= 4607 || codePoint >= 55243 && codePoint <= 55291;
+}
+function isHangulJamo(codePoint) {
+  return isHangulLeadingJamo(codePoint) || isHangulVowelJamo(codePoint) || isHangulTrailingJamo(codePoint);
+}
+function hangulClusterWidth(visibleSegment, eastAsianWidthOptions) {
+  const codePoints = [];
+  for (const character of visibleSegment) {
+    if (!visibleCharacterRegex.test(character)) {
+      continue;
+    }
+    codePoints.push(character.codePointAt(0));
+  }
+  if (codePoints.length === 0) {
+    return void 0;
+  }
+  let width = 0;
+  for (let index = 0; index < codePoints.length; index++) {
+    const codePoint = codePoints[index];
+    if (!isHangulJamo(codePoint)) {
+      if (width === 0) {
+        return void 0;
       }
+      for (let remaining = index; remaining < codePoints.length; remaining++) {
+        width += eastAsianWidth(codePoints[remaining], eastAsianWidthOptions);
+      }
+      return width;
+    }
+    if (isHangulLeadingJamo(codePoint) && isHangulVowelJamo(codePoints[index + 1])) {
+      width += 2;
+      index += isHangulTrailingJamo(codePoints[index + 2]) ? 2 : 1;
+      continue;
+    }
+    width += eastAsianWidth(codePoint, eastAsianWidthOptions);
+  }
+  return width;
+}
+function trailingWidth(visibleSegment, eastAsianWidthOptions) {
+  let extra = 0;
+  let first = true;
+  for (const character of visibleSegment) {
+    if (first) {
+      first = false;
+      continue;
+    }
+    if (spacingMarkRegex.test(character) || character >= "\uFF00" && character <= "\uFFEF") {
+      extra += eastAsianWidth(character.codePointAt(0), eastAsianWidthOptions);
     }
   }
   return extra;
@@ -47189,21 +46664,27 @@ function stringWidth(input, options = {}) {
   let width = 0;
   const eastAsianWidthOptions = { ambiguousAsWide: !ambiguousIsNarrow };
   for (const { segment } of segmenter.segment(string)) {
-    if (isZeroWidthCluster(segment)) {
+    const visibleSegment = baseVisible(segment);
+    if (visibleSegment === void 0) {
       continue;
     }
     if (rgiEmojiRegex.test(segment) || isDoubleWidthNonRgiEmojiSequence(segment)) {
       width += 2;
       continue;
     }
-    const codePoint = baseVisible(segment).codePointAt(0);
+    const hangulWidth = hangulClusterWidth(visibleSegment, eastAsianWidthOptions);
+    if (hangulWidth !== void 0) {
+      width += hangulWidth;
+      continue;
+    }
+    const codePoint = visibleSegment.codePointAt(0);
     width += eastAsianWidth(codePoint, eastAsianWidthOptions);
-    width += trailingHalfwidthWidth(segment, eastAsianWidthOptions);
+    width += trailingWidth(visibleSegment, eastAsianWidthOptions);
   }
   return width;
 }
 
-// node_modules/.pnpm/ansi-styles@6.2.3/node_modules/ansi-styles/index.js
+// node_modules/ansi-styles/index.js
 var ANSI_BACKGROUND_OFFSET = 10;
 var wrapAnsi16 = (offset = 0) => (code) => `\x1B[${code + offset}m`;
 var wrapAnsi256 = (offset = 0) => (code) => `\x1B[${38 + offset};5;${code}m`;
@@ -47389,14 +46870,10 @@ function assembleStyles() {
 var ansiStyles = assembleStyles();
 var ansi_styles_default = ansiStyles;
 
-// node_modules/.pnpm/wrap-ansi@10.0.0/node_modules/wrap-ansi/index.js
+// node_modules/wrap-ansi/index.js
 var ANSI_ESCAPE = "\x1B";
-var ANSI_ESCAPE_CSI = "\x9B";
-var ESCAPES = /* @__PURE__ */ new Set([
-  ANSI_ESCAPE,
-  ANSI_ESCAPE_CSI
-]);
 var ANSI_ESCAPE_BELL = "\x07";
+var C1_CSI = "\x9B";
 var ANSI_CSI = "[";
 var ANSI_OSC = "]";
 var ANSI_SGR_TERMINATOR = "m";
@@ -47407,47 +46884,168 @@ var ANSI_SGR_RESET_UNDERLINE_COLOR = 59;
 var ANSI_SGR_FOREGROUND_EXTENDED = 38;
 var ANSI_SGR_BACKGROUND_EXTENDED = 48;
 var ANSI_SGR_UNDERLINE_COLOR_EXTENDED = 58;
-var ANSI_SGR_COLOR_MODE_256 = 5;
 var ANSI_SGR_COLOR_MODE_RGB = 2;
-var ANSI_ESCAPE_LINK = `${ANSI_OSC}8;;`;
-var ANSI_ESCAPE_REGEX = new RegExp(`^\\u001B(?:\\${ANSI_CSI}(?<sgr>[0-9;]*)${ANSI_SGR_TERMINATOR}|${ANSI_ESCAPE_LINK}(?<uri>[^\\u0007\\u001B]*)(?:\\u0007|\\u001B\\\\))`);
-var ANSI_ESCAPE_CSI_REGEX = new RegExp(`^\\u009B(?<sgr>[0-9;]*)${ANSI_SGR_TERMINATOR}`);
+var ANSI_SGR_COLOR_MODE_256 = 5;
+var ANSI_ESCAPE_LINK = `${ANSI_OSC}8;`;
+var ESCAPES = /* @__PURE__ */ new Set([
+  ANSI_ESCAPE,
+  C1_CSI
+]);
+var ESCAPE_CHARACTERS = [...ESCAPES].join("");
+var CSI_INTRODUCER = `(?:${ANSI_ESCAPE}\\${ANSI_CSI}|${C1_CSI})`;
+var CSI_PARAMETERS = "[0-?]*[ -/]*[@-~]";
+var SGR_PARAMETERS = `(?<sgr>[0-9;:]*)${ANSI_SGR_TERMINATOR}`;
+var OSC_STRING_TERMINATOR = `(?:${ANSI_ESCAPE_BELL}|${ANSI_ESCAPE}\\\\)`;
+var OSC_STRING_PAYLOAD = String.raw`[^\u0000-\u001F\u007F-\u009F]*`;
+var LINK_PARAMETERS = String.raw`8;(?<parameters>[^;\u0000-\u001F\u007F-\u009F]*);(?<uri>${OSC_STRING_PAYLOAD})${OSC_STRING_TERMINATOR}`;
+var OSC_STRING = `${OSC_STRING_PAYLOAD}${OSC_STRING_TERMINATOR}`;
+var ANSI_ESCAPE_REGEX = new RegExp(
+  `${CSI_INTRODUCER}(?:${SGR_PARAMETERS}|${CSI_PARAMETERS})|${ANSI_ESCAPE}\\${ANSI_OSC}(?:${LINK_PARAMETERS}|${OSC_STRING})`,
+  "y"
+);
 var ANSI_SGR_MODIFIER_CLOSE_CODES = new Set(ansi_styles_default.codes.values());
 ANSI_SGR_MODIFIER_CLOSE_CODES.delete(ANSI_SGR_RESET);
 var segmenter2 = new Intl.Segmenter();
-var getGraphemes = (string) => Array.from(segmenter2.segment(string), ({ segment }) => segment);
+var getStringWidth = (string) => stringWidth(string, { countAnsiEscapeCodes: true });
 var TAB_SIZE = 8;
+var ESCAPE_INTRODUCER_REGEX = new RegExp(`[${ESCAPE_CHARACTERS}]`, "g");
+var ROW_BOUNDARY_REGEX = new RegExp(`[\\n${ESCAPE_CHARACTERS}]`, "g");
+var ASCII_PRINTABLE_REGEX = /^[ -~]*$/;
 var wrapAnsiCode = (code) => `${ANSI_ESCAPE}${ANSI_CSI}${code}${ANSI_SGR_TERMINATOR}`;
-var wrapAnsiHyperlink = (url) => `${ANSI_ESCAPE}${ANSI_ESCAPE_LINK}${url}${ANSI_ESCAPE_BELL}`;
+var wrapAnsiHyperlink = (url, parameters = "") => `${ANSI_ESCAPE}${ANSI_ESCAPE_LINK}${parameters};${url}${ANSI_ESCAPE_BELL}`;
+var matchAnsiEscape = (string, index) => {
+  if (!ESCAPES.has(string[index])) {
+    return;
+  }
+  ANSI_ESCAPE_REGEX.lastIndex = index;
+  return ANSI_ESCAPE_REGEX.exec(string) ?? void 0;
+};
+var forEachSegment = (string, onPlainText, onEscape = () => {
+}) => {
+  let plainStart = 0;
+  let index = 0;
+  while (index < string.length) {
+    ESCAPE_INTRODUCER_REGEX.lastIndex = index;
+    const introducer = ESCAPE_INTRODUCER_REGEX.exec(string);
+    if (!introducer) {
+      break;
+    }
+    const escape4 = matchAnsiEscape(string, introducer.index);
+    if (!escape4) {
+      index = introducer.index + 1;
+      continue;
+    }
+    if (introducer.index > plainStart) {
+      onPlainText(string.slice(plainStart, introducer.index));
+    }
+    onEscape(escape4[0]);
+    index = introducer.index + escape4[0].length;
+    plainStart = index;
+  }
+  if (plainStart < string.length) {
+    onPlainText(string.slice(plainStart));
+  }
+};
+var getWidth = (string) => {
+  let plainText = "";
+  forEachSegment(string, (part) => {
+    plainText += part;
+  });
+  return getStringWidth(plainText);
+};
+var getTokens = (string) => {
+  const tokens = [];
+  forEachSegment(string, (plainText) => {
+    if (ASCII_PRINTABLE_REGEX.test(plainText)) {
+      for (const character of plainText) {
+        tokens.push({ value: character, width: 1 });
+      }
+      return;
+    }
+    for (const { segment } of segmenter2.segment(plainText)) {
+      tokens.push({ value: segment, width: getStringWidth(segment) });
+    }
+  }, (escape4) => {
+    tokens.push({ value: escape4, width: 0 });
+  });
+  return tokens;
+};
+var splitWords = (string) => {
+  let currentWord = { value: "", plainText: "" };
+  const words = [currentWord];
+  forEachSegment(string, (plainText) => {
+    const parts = plainText.split(" ");
+    currentWord.value += parts[0];
+    currentWord.plainText += parts[0];
+    for (let index = 1; index < parts.length; index++) {
+      currentWord = { value: parts[index], plainText: parts[index] };
+      words.push(currentWord);
+    }
+  }, (escape4) => {
+    currentWord.value += escape4;
+  });
+  for (const word of words) {
+    word.width = getStringWidth(word.plainText);
+  }
+  return words;
+};
+var getColonColorToken = (parameter) => {
+  const parts = parameter.split(":");
+  const code = Number.parseInt(parts[0], 10);
+  const mode = Number.parseInt(parts[1], 10);
+  if (![ANSI_SGR_FOREGROUND_EXTENDED, ANSI_SGR_BACKGROUND_EXTENDED, ANSI_SGR_UNDERLINE_COLOR_EXTENDED].includes(code)) {
+    return;
+  }
+  if (mode === ANSI_SGR_COLOR_MODE_256 && parts.length === 3 && /^\d+$/.test(parts[2])) {
+    return { code, open: parameter, hasArguments: true };
+  }
+  if (mode !== ANSI_SGR_COLOR_MODE_RGB) {
+    return;
+  }
+  const components = parts.length === 6 ? parts.slice(3) : parts.slice(2);
+  const colorSpace = parts.length === 6 ? parts[2] : void 0;
+  if (components.length === 3 && components.every((component) => /^\d+$/.test(component)) && (colorSpace === void 0 || /^\d*$/.test(colorSpace))) {
+    return { code, open: parameter, hasArguments: true };
+  }
+};
 var getSgrTokens = (sgrParameters) => {
-  const codes = sgrParameters.split(";").map((sgrParameter) => sgrParameter === "" ? ANSI_SGR_RESET : Number.parseInt(sgrParameter, 10));
+  const parameters = sgrParameters.split(";");
   const sgrTokens = [];
-  for (let index = 0; index < codes.length; index++) {
-    const code = codes[index];
+  for (let index = 0; index < parameters.length; index++) {
+    const parameter = parameters[index];
+    if (parameter.includes(":")) {
+      const colonColorToken = getColonColorToken(parameter);
+      if (colonColorToken) {
+        sgrTokens.push(colonColorToken);
+      }
+      continue;
+    }
+    const code = parameter === "" ? ANSI_SGR_RESET : Number.parseInt(parameter, 10);
     if (!Number.isFinite(code)) {
       continue;
     }
     if (code === ANSI_SGR_FOREGROUND_EXTENDED || code === ANSI_SGR_BACKGROUND_EXTENDED || code === ANSI_SGR_UNDERLINE_COLOR_EXTENDED) {
-      if (index + 1 >= codes.length) {
+      if (index + 1 >= parameters.length) {
         break;
       }
-      const mode = codes[index + 1];
-      if (mode === ANSI_SGR_COLOR_MODE_256 && Number.isFinite(codes[index + 2])) {
-        sgrTokens.push([code, mode, codes[index + 2]]);
+      const mode = Number.parseInt(parameters[index + 1], 10);
+      const colorIndex = Number.parseInt(parameters[index + 2], 10);
+      if (mode === ANSI_SGR_COLOR_MODE_256 && Number.isFinite(colorIndex)) {
+        sgrTokens.push({ code, open: [code, mode, colorIndex].join(";"), hasArguments: true });
         index += 2;
         continue;
       }
-      const red = codes[index + 2];
-      const green = codes[index + 3];
-      const blue = codes[index + 4];
+      const red = Number.parseInt(parameters[index + 2], 10);
+      const green = Number.parseInt(parameters[index + 3], 10);
+      const blue = Number.parseInt(parameters[index + 4], 10);
       if (mode === ANSI_SGR_COLOR_MODE_RGB && Number.isFinite(red) && Number.isFinite(green) && Number.isFinite(blue)) {
-        sgrTokens.push([code, mode, red, green, blue]);
+        sgrTokens.push({ code, open: [code, mode, red, green, blue].join(";"), hasArguments: true });
         index += 4;
         continue;
       }
       break;
     }
-    sgrTokens.push([code]);
+    sgrTokens.push({ code, open: String(code), hasArguments: false });
   }
   return sgrTokens;
 };
@@ -47469,25 +47067,26 @@ var removeModifierStylesByClose = (activeStyles, closeCode) => {
     }
   }
 };
-var getColorStyle = (code, sgrToken) => {
-  if (code >= 30 && code <= 37 || code >= 90 && code <= 97 || code === ANSI_SGR_FOREGROUND_EXTENDED && sgrToken.length > 1) {
+var getColorStyle = (sgrToken) => {
+  const { code, open: open2, hasArguments } = sgrToken;
+  if (code >= 30 && code <= 37 || code >= 90 && code <= 97 || code === ANSI_SGR_FOREGROUND_EXTENDED && hasArguments) {
     return {
       family: "foreground",
-      open: sgrToken.join(";"),
+      open: open2,
       close: ANSI_SGR_RESET_FOREGROUND
     };
   }
-  if (code >= 40 && code <= 47 || code >= 100 && code <= 107 || code === ANSI_SGR_BACKGROUND_EXTENDED && sgrToken.length > 1) {
+  if (code >= 40 && code <= 47 || code >= 100 && code <= 107 || code === ANSI_SGR_BACKGROUND_EXTENDED && hasArguments) {
     return {
       family: "background",
-      open: sgrToken.join(";"),
+      open: open2,
       close: ANSI_SGR_RESET_BACKGROUND
     };
   }
-  if (code === ANSI_SGR_UNDERLINE_COLOR_EXTENDED && sgrToken.length > 1) {
+  if (code === ANSI_SGR_UNDERLINE_COLOR_EXTENDED && hasArguments) {
     return {
       family: "underlineColor",
-      open: sgrToken.join(";"),
+      open: open2,
       close: ANSI_SGR_RESET_UNDERLINE_COLOR
     };
   }
@@ -47516,11 +47115,11 @@ var applySgrResetCode = (code, activeStyles) => {
   return false;
 };
 var applySgrToken = (sgrToken, activeStyles) => {
-  const [code] = sgrToken;
+  const { code } = sgrToken;
   if (applySgrResetCode(code, activeStyles)) {
     return;
   }
-  const colorStyle = getColorStyle(code, sgrToken);
+  const colorStyle = getColorStyle(sgrToken);
   if (colorStyle) {
     upsertActiveStyle(activeStyles, colorStyle);
     return;
@@ -47529,7 +47128,7 @@ var applySgrToken = (sgrToken, activeStyles) => {
   if (close !== void 0 && close !== ANSI_SGR_RESET) {
     upsertActiveStyle(activeStyles, {
       family: `modifier-${code}`,
-      open: sgrToken.join(";"),
+      open: sgrToken.open,
       close
     });
   }
@@ -47540,71 +47139,37 @@ var applySgrParameters = (sgrParameters, activeStyles) => {
   }
 };
 var applySgrResets = (sgrParameters, activeStyles) => {
-  for (const sgrToken of getSgrTokens(sgrParameters)) {
-    const [code] = sgrToken;
+  for (const { code } of getSgrTokens(sgrParameters)) {
     applySgrResetCode(code, activeStyles);
   }
 };
-var applyLeadingSgrResets = (string, activeStyles) => {
-  let remainder = string;
-  while (remainder.length > 0) {
-    if (remainder.startsWith(ANSI_ESCAPE) && remainder[1] !== "\\") {
-      const match = ANSI_ESCAPE_REGEX.exec(remainder);
-      if (!match) {
-        break;
-      }
-      if (match.groups.sgr !== void 0) {
-        applySgrResets(match.groups.sgr, activeStyles);
-      }
-      remainder = remainder.slice(match[0].length);
-      continue;
+var applyLeadingSgrResets = (string, startIndex, activeStyles) => {
+  let index = startIndex;
+  while (index < string.length) {
+    const match = matchAnsiEscape(string, index);
+    if (!match) {
+      break;
     }
-    if (remainder.startsWith(ANSI_ESCAPE_CSI)) {
-      const match = ANSI_ESCAPE_CSI_REGEX.exec(remainder);
-      if (!match || match.groups.sgr === void 0) {
-        break;
-      }
+    if (match.groups.sgr !== void 0) {
       applySgrResets(match.groups.sgr, activeStyles);
-      remainder = remainder.slice(match[0].length);
-      continue;
     }
-    break;
+    index += match[0].length;
   }
 };
 var getClosingSgrSequence = (activeStyles) => [...activeStyles].reverse().map((activeStyle) => wrapAnsiCode(activeStyle.close)).join("");
 var getOpeningSgrSequence = (activeStyles) => activeStyles.map((activeStyle) => wrapAnsiCode(activeStyle.open)).join("");
-var wordLengths = (string) => string.split(" ").map((word) => stringWidth(word));
-var wrapWord = (rows, word, columns) => {
-  const characters = getGraphemes(word);
-  let isInsideEscape = false;
-  let isInsideLinkEscape = false;
-  let visible = stringWidth(stripAnsi(rows.at(-1)));
-  for (const [index, character] of characters.entries()) {
-    const characterLength = stringWidth(character);
-    if (visible + characterLength <= columns) {
-      rows[rows.length - 1] += character;
-    } else {
-      rows.push(character);
+var wrapWord = (rows, word, columns, rowWidth) => {
+  const tokens = getTokens(word);
+  let visible = rowWidth;
+  for (let index = 0; index < tokens.length; index++) {
+    const token = tokens[index];
+    if (token.width > 0 && visible > 0 && visible + token.width > columns) {
+      rows.push("");
       visible = 0;
     }
-    if (ESCAPES.has(character) && !(isInsideLinkEscape && character === ANSI_ESCAPE && characters[index + 1] === "\\")) {
-      isInsideEscape = true;
-      const ansiEscapeLinkCandidate = characters.slice(index + 1, index + 1 + ANSI_ESCAPE_LINK.length).join("");
-      isInsideLinkEscape = ansiEscapeLinkCandidate === ANSI_ESCAPE_LINK;
-    }
-    if (isInsideEscape) {
-      if (isInsideLinkEscape) {
-        if (character === ANSI_ESCAPE_BELL || character === "\\" && index > 0 && characters[index - 1] === ANSI_ESCAPE) {
-          isInsideEscape = false;
-          isInsideLinkEscape = false;
-        }
-      } else if (character === ANSI_SGR_TERMINATOR) {
-        isInsideEscape = false;
-      }
-      continue;
-    }
-    visible += characterLength;
-    if (visible === columns && index < characters.length - 1) {
+    rows[rows.length - 1] += token.value;
+    visible += token.width;
+    if (visible === columns && index < tokens.length - 1) {
       rows.push("");
       visible = 0;
     }
@@ -47612,54 +47177,134 @@ var wrapWord = (rows, word, columns) => {
   if (!visible && rows.at(-1).length > 0 && rows.length > 1) {
     rows[rows.length - 2] += rows.pop();
   }
+  return getWidth(rows.at(-1));
 };
 var stringVisibleTrimSpacesRight = (string) => {
-  const words = string.split(" ");
-  let last = words.length;
-  while (last > 0) {
-    if (stringWidth(words[last - 1]) > 0) {
-      break;
-    }
-    last--;
-  }
-  if (last === words.length) {
+  if (!string.includes(" ")) {
     return string;
   }
-  return words.slice(0, last).join(" ") + words.slice(last).join("");
+  const segments = [];
+  forEachSegment(string, (plainText) => {
+    segments.push({ value: plainText, isEscape: false });
+  }, (escape4) => {
+    segments.push({ value: escape4, isEscape: true });
+  });
+  for (let index = segments.length - 1; index >= 0; index--) {
+    const segment = segments[index];
+    if (segment.isEscape) {
+      continue;
+    }
+    let end = segment.value.length;
+    while (end > 0 && segment.value[end - 1] === " ") {
+      end--;
+    }
+    segment.value = segment.value.slice(0, end);
+    if (getStringWidth(segment.value) > 0) {
+      break;
+    }
+  }
+  return segments.map((segment) => segment.value).join("");
 };
 var expandTabs = (line) => {
   if (!line.includes("	")) {
     return line;
   }
-  const segments = line.split("	");
   let visible = 0;
   let expandedLine = "";
-  for (const [index, segment] of segments.entries()) {
-    expandedLine += segment;
-    visible += stringWidth(segment);
-    if (index < segments.length - 1) {
-      const spaces = TAB_SIZE - visible % TAB_SIZE;
-      expandedLine += " ".repeat(spaces);
-      visible += spaces;
+  let plainTextSinceTab = "";
+  const expandPlainText = (plainText) => {
+    const segments = plainText.split("	");
+    for (const [index, segment] of segments.entries()) {
+      expandedLine += segment;
+      plainTextSinceTab += segment;
+      if (index < segments.length - 1) {
+        visible += getStringWidth(plainTextSinceTab);
+        plainTextSinceTab = "";
+        const spaces = TAB_SIZE - visible % TAB_SIZE;
+        expandedLine += " ".repeat(spaces);
+        visible += spaces;
+      }
+    }
+  };
+  forEachSegment(line, expandPlainText, (escape4) => {
+    expandedLine += escape4;
+  });
+  return expandedLine;
+};
+var restoreStylesAcrossRows = (preString) => {
+  let returnValue = "";
+  let activeHyperlink;
+  const activeStyles = [];
+  let index = 0;
+  let copiedIndex = 0;
+  while (index < preString.length) {
+    ROW_BOUNDARY_REGEX.lastIndex = index;
+    const boundary = ROW_BOUNDARY_REGEX.exec(preString);
+    if (!boundary) {
+      break;
+    }
+    index = boundary.index;
+    if (boundary[0] !== "\n") {
+      const escape4 = matchAnsiEscape(preString, index);
+      if (!escape4) {
+        index++;
+        continue;
+      }
+      const { groups } = escape4;
+      if (groups.sgr !== void 0) {
+        applySgrParameters(groups.sgr, activeStyles);
+      } else if (groups.uri !== void 0) {
+        activeHyperlink = groups.uri.length === 0 ? void 0 : { parameters: groups.parameters, uri: groups.uri };
+      }
+      index += escape4[0].length;
+      continue;
+    }
+    returnValue += preString.slice(copiedIndex, index);
+    if (index > copiedIndex) {
+      if (activeHyperlink) {
+        returnValue += wrapAnsiHyperlink("");
+      }
+      returnValue += getClosingSgrSequence(activeStyles);
+    }
+    returnValue += "\n";
+    index++;
+    copiedIndex = index;
+    if (index < preString.length && preString[index] !== "\n") {
+      const openingStyles = [...activeStyles];
+      applyLeadingSgrResets(preString, index, openingStyles);
+      returnValue += getOpeningSgrSequence(openingStyles);
+      if (activeHyperlink) {
+        returnValue += wrapAnsiHyperlink(activeHyperlink.uri, activeHyperlink.parameters);
+      }
     }
   }
-  return expandedLine;
+  return returnValue + preString.slice(copiedIndex);
 };
 var exec = (string, columns, options = {}) => {
   if (options.trim !== false && string.trim() === "") {
     return "";
   }
-  let returnValue = "";
-  let escapeUrl;
-  const activeStyles = [];
-  const lengths = wordLengths(string);
+  const words = splitWords(string);
   let rows = [""];
-  for (const [index, word] of string.split(" ").entries()) {
-    if (options.trim !== false) {
-      rows[rows.length - 1] = rows.at(-1).trimStart();
+  let rowLength = 0;
+  let trimmedRowIndex = -1;
+  let isFirstWord = true;
+  for (const word of words) {
+    const rowIndex = rows.length - 1;
+    if (options.trim !== false && trimmedRowIndex !== rowIndex) {
+      const row = rows[rowIndex];
+      const trimmedRow = row.trimStart();
+      if (trimmedRow.length !== row.length) {
+        rows[rowIndex] = trimmedRow;
+        rowLength = getWidth(trimmedRow);
+      }
+      if (trimmedRow.length > 0) {
+        trimmedRowIndex = rowIndex;
+      }
     }
-    let rowLength = stringWidth(rows.at(-1));
-    if (index !== 0) {
+    if (isFirstWord) {
+      isFirstWord = false;
+    } else {
       if (rowLength >= columns && (options.wordWrap === false || options.trim === false)) {
         rows.push("");
         rowLength = 0;
@@ -47669,72 +47314,51 @@ var exec = (string, columns, options = {}) => {
         rowLength++;
       }
     }
-    if (options.hard && options.wordWrap !== false && lengths[index] > columns) {
+    if (options.hard && options.wordWrap !== false && word.width > columns) {
       const remainingColumns = columns - rowLength;
-      const breaksStartingThisLine = 1 + Math.floor((lengths[index] - remainingColumns - 1) / columns);
-      const breaksStartingNextLine = Math.floor((lengths[index] - 1) / columns);
+      const breaksStartingThisLine = 1 + Math.floor((word.width - remainingColumns - 1) / columns);
+      const breaksStartingNextLine = Math.floor((word.width - 1) / columns);
       if (breaksStartingNextLine < breaksStartingThisLine) {
         rows.push("");
+        rowLength = 0;
       }
-      wrapWord(rows, word, columns);
+      rowLength = wrapWord(rows, word.value, columns, rowLength);
       continue;
     }
-    if (rowLength + lengths[index] > columns && rowLength > 0 && lengths[index] > 0) {
+    if (rowLength + word.width > columns && rowLength > 0 && word.width > 0) {
       if (options.wordWrap === false && rowLength < columns) {
-        wrapWord(rows, word, columns);
+        rowLength = wrapWord(rows, word.value, columns, rowLength);
         continue;
       }
       rows.push("");
+      rowLength = 0;
     }
-    if (rowLength + lengths[index] > columns && options.wordWrap === false) {
-      wrapWord(rows, word, columns);
+    if (rowLength + word.width > columns && options.wordWrap === false) {
+      rowLength = wrapWord(rows, word.value, columns, rowLength);
       continue;
     }
-    rows[rows.length - 1] += word;
+    rows[rows.length - 1] += word.value;
+    rowLength += word.width;
   }
   if (options.trim !== false) {
     rows = rows.map((row) => stringVisibleTrimSpacesRight(row));
   }
-  const preString = rows.join("\n");
-  const pre = getGraphemes(preString);
-  let preStringIndex = 0;
-  for (const [index, character] of pre.entries()) {
-    returnValue += character;
-    if (character === ANSI_ESCAPE && pre[index + 1] !== "\\") {
-      const { groups } = ANSI_ESCAPE_REGEX.exec(preString.slice(preStringIndex)) || { groups: {} };
-      if (groups.sgr !== void 0) {
-        applySgrParameters(groups.sgr, activeStyles);
-      } else if (groups.uri !== void 0) {
-        escapeUrl = groups.uri.length === 0 ? void 0 : groups.uri;
-      }
-    } else if (character === ANSI_ESCAPE_CSI) {
-      const { groups } = ANSI_ESCAPE_CSI_REGEX.exec(preString.slice(preStringIndex)) || { groups: {} };
-      if (groups.sgr !== void 0) {
-        applySgrParameters(groups.sgr, activeStyles);
-      }
-    }
-    if (pre[index + 1] === "\n") {
-      if (escapeUrl) {
-        returnValue += wrapAnsiHyperlink("");
-      }
-      returnValue += getClosingSgrSequence(activeStyles);
-    } else if (character === "\n") {
-      const openingStyles = [...activeStyles];
-      applyLeadingSgrResets(preString.slice(preStringIndex + 1), openingStyles);
-      returnValue += getOpeningSgrSequence(openingStyles);
-      if (escapeUrl) {
-        returnValue += wrapAnsiHyperlink(escapeUrl);
-      }
-    }
-    preStringIndex += character.length;
-  }
-  return returnValue;
+  return restoreStylesAcrossRows(rows.join("\n"));
+};
+var normalizeText = (string) => {
+  let normalizedString = "";
+  forEachSegment(string, (plainText) => {
+    normalizedString += plainText.normalize();
+  }, (escape4) => {
+    normalizedString += escape4;
+  });
+  return normalizedString;
 };
 function wrapAnsi(string, columns, options) {
-  return String(string).normalize().replaceAll("\r\n", "\n").split("\n").map((line) => exec(expandTabs(line), columns, options)).join("\n");
+  return normalizeText(String(string)).replaceAll("\r\n", "\n").split("\n").map((line) => exec(expandTabs(line), columns, options)).join("\n");
 }
 
-// node_modules/.pnpm/terminal-size@4.0.1/node_modules/terminal-size/index.js
+// node_modules/terminal-size/index.js
 import process3 from "process";
 import { execFileSync } from "child_process";
 import fs from "fs";
@@ -47840,7 +47464,7 @@ var resize = () => {
   }
 };
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/utils.js
+// node_modules/ink/build/utils.js
 var getWindowSize = (stdout) => {
   const { columns, rows } = stdout;
   if (columns && rows) {
@@ -47853,14 +47477,14 @@ var getWindowSize = (stdout) => {
   };
 };
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/reconciler.js
+// node_modules/ink/build/reconciler.js
 var import_react_reconciler = __toESM(require_react_reconciler(), 1);
 var import_constants = __toESM(require_constants(), 1);
 var Scheduler = __toESM(require_scheduler(), 1);
 import process4 from "process";
 var import_react = __toESM(require_react(), 1);
 
-// node_modules/.pnpm/widest-line@6.0.0/node_modules/widest-line/index.js
+// node_modules/widest-line/index.js
 function widestLine(string) {
   let lineWidth = 0;
   for (const line of string.split("\n")) {
@@ -47869,7 +47493,7 @@ function widestLine(string) {
   return lineWidth;
 }
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/measure-text.js
+// node_modules/ink/build/measure-text.js
 var cache = /* @__PURE__ */ new Map();
 var measureText = (text) => {
   if (text.length === 0) {
@@ -47890,15 +47514,230 @@ var measureText = (text) => {
 };
 var measure_text_default = measureText;
 
-// node_modules/.pnpm/is-fullwidth-code-point@5.1.0/node_modules/is-fullwidth-code-point/index.js
-function isFullwidthCodePoint(codePoint) {
-  if (!Number.isInteger(codePoint)) {
-    return false;
-  }
-  return isFullWidth(codePoint) || isWide(codePoint);
-}
+// node_modules/cli-truncate/index.js
+import { stripVTControlCharacters } from "util";
 
-// node_modules/.pnpm/slice-ansi@9.0.0/node_modules/slice-ansi/tokenize-ansi.js
+// node_modules/cli-truncate/node_modules/ansi-styles/index.js
+var ANSI_BACKGROUND_OFFSET2 = 10;
+var ANSI_UNDERLINE_OFFSET = 20;
+var wrapAnsi162 = (offset = 0) => (code) => `\x1B[${code + offset}m`;
+var wrapAnsi2562 = (offset = 0) => (code) => `\x1B[${38 + offset};5;${code}m`;
+var wrapAnsi16m2 = (offset = 0) => (red, green, blue) => `\x1B[${38 + offset};2;${red};${green};${blue}m`;
+var wrapUnderlineAnsi = (code) => `\x1B[58;5;${code < 90 ? code - 30 : code - 90 + 8}m`;
+var blackBright = [90, 39];
+var bgBlackBright = [100, 49];
+var styles2 = {
+  modifier: {
+    reset: [0, 0],
+    // 21 isn't widely supported and 22 does the same thing
+    bold: [1, 22],
+    dim: [2, 22],
+    italic: [3, 23],
+    underline: [4, 24],
+    // Extended underline styles (`SGR 4:x` sub-parameters). Not in upstream `ansi-styles`.
+    underlineDouble: ["4:2", 24],
+    underlineCurly: ["4:3", 24],
+    underlineDotted: ["4:4", 24],
+    underlineDashed: ["4:5", 24],
+    overline: [53, 55],
+    inverse: [7, 27],
+    hidden: [8, 28],
+    strikethrough: [9, 29]
+  },
+  color: {
+    black: [30, 39],
+    red: [31, 39],
+    green: [32, 39],
+    yellow: [33, 39],
+    blue: [34, 39],
+    magenta: [35, 39],
+    cyan: [36, 39],
+    white: [37, 39],
+    // Bright color
+    blackBright,
+    gray: blackBright,
+    grey: blackBright,
+    redBright: [91, 39],
+    greenBright: [92, 39],
+    yellowBright: [93, 39],
+    blueBright: [94, 39],
+    magentaBright: [95, 39],
+    cyanBright: [96, 39],
+    whiteBright: [97, 39]
+  },
+  bgColor: {
+    bgBlack: [40, 49],
+    bgRed: [41, 49],
+    bgGreen: [42, 49],
+    bgYellow: [43, 49],
+    bgBlue: [44, 49],
+    bgMagenta: [45, 49],
+    bgCyan: [46, 49],
+    bgWhite: [47, 49],
+    // Bright color
+    bgBlackBright,
+    bgGray: bgBlackBright,
+    bgGrey: bgBlackBright,
+    bgRedBright: [101, 49],
+    bgGreenBright: [102, 49],
+    bgYellowBright: [103, 49],
+    bgBlueBright: [104, 49],
+    bgMagentaBright: [105, 49],
+    bgCyanBright: [106, 49],
+    bgWhiteBright: [107, 49]
+  },
+  // Underline color (`SGR 58`/`59`). Not in upstream `ansi-styles`.
+  underlineColor: {
+    underlineBlack: ["58;5;0", 59],
+    underlineRed: ["58;5;1", 59],
+    underlineGreen: ["58;5;2", 59],
+    underlineYellow: ["58;5;3", 59],
+    underlineBlue: ["58;5;4", 59],
+    underlineMagenta: ["58;5;5", 59],
+    underlineCyan: ["58;5;6", 59],
+    underlineWhite: ["58;5;7", 59],
+    // Bright color
+    underlineBlackBright: ["58;5;8", 59],
+    underlineGray: ["58;5;8", 59],
+    // Alias of `underlineBlackBright`
+    underlineGrey: ["58;5;8", 59],
+    // Alias of `underlineBlackBright`
+    underlineRedBright: ["58;5;9", 59],
+    underlineGreenBright: ["58;5;10", 59],
+    underlineYellowBright: ["58;5;11", 59],
+    underlineBlueBright: ["58;5;12", 59],
+    underlineMagentaBright: ["58;5;13", 59],
+    underlineCyanBright: ["58;5;14", 59],
+    underlineWhiteBright: ["58;5;15", 59]
+  }
+};
+var modifierNames2 = Object.keys(styles2.modifier);
+var foregroundColorNames2 = Object.keys(styles2.color);
+var backgroundColorNames2 = Object.keys(styles2.bgColor);
+var underlineColorNames = Object.keys(styles2.underlineColor);
+var colorNames2 = [...foregroundColorNames2, ...backgroundColorNames2];
+function assembleStyles2() {
+  const codes = /* @__PURE__ */ new Map();
+  for (const [groupName, group] of Object.entries(styles2)) {
+    for (const [styleName, style] of Object.entries(group)) {
+      styles2[styleName] = {
+        open: `\x1B[${style[0]}m`,
+        close: `\x1B[${style[1]}m`
+      };
+      group[styleName] = styles2[styleName];
+      codes.set(Number(String(style[0]).split(new RegExp("[:;]", "v"), 1)[0]), style[1]);
+    }
+    Object.defineProperty(styles2, groupName, {
+      value: group,
+      enumerable: false
+    });
+  }
+  Object.defineProperty(styles2, "codes", {
+    value: codes,
+    enumerable: false
+  });
+  styles2.color.close = "\x1B[39m";
+  styles2.bgColor.close = "\x1B[49m";
+  styles2.underlineColor.close = "\x1B[59m";
+  styles2.color.ansi = wrapAnsi162();
+  styles2.color.ansi256 = wrapAnsi2562();
+  styles2.color.ansi16m = wrapAnsi16m2();
+  styles2.bgColor.ansi = wrapAnsi162(ANSI_BACKGROUND_OFFSET2);
+  styles2.bgColor.ansi256 = wrapAnsi2562(ANSI_BACKGROUND_OFFSET2);
+  styles2.bgColor.ansi16m = wrapAnsi16m2(ANSI_BACKGROUND_OFFSET2);
+  styles2.underlineColor.ansi = wrapUnderlineAnsi;
+  styles2.underlineColor.ansi256 = wrapAnsi2562(ANSI_UNDERLINE_OFFSET);
+  styles2.underlineColor.ansi16m = wrapAnsi16m2(ANSI_UNDERLINE_OFFSET);
+  Object.defineProperties(styles2, {
+    rgbToAnsi256: {
+      value(red, green, blue) {
+        if (red === green && green === blue) {
+          if (red < 8) {
+            return 16;
+          }
+          if (red > 248) {
+            return 231;
+          }
+          return Math.round((red - 8) / 247 * 24) + 232;
+        }
+        return 16 + 36 * Math.round(red / 255 * 5) + 6 * Math.round(green / 255 * 5) + Math.round(blue / 255 * 5);
+      },
+      enumerable: false
+    },
+    hexToRgb: {
+      value(hex) {
+        const matches = new RegExp("[\\da-f]{6}|[\\da-f]{3}", "iv").exec(hex.toString(16));
+        if (!matches) {
+          return [0, 0, 0];
+        }
+        let [colorString] = matches;
+        if (colorString.length === 3) {
+          colorString = [...colorString].map((character) => character + character).join("");
+        }
+        const integer = Number.parseInt(colorString, 16);
+        return [
+          /* eslint-disable no-bitwise -- We need the speed */
+          integer >> 16 & 255,
+          integer >> 8 & 255,
+          integer & 255
+          /* eslint-enable no-bitwise */
+        ];
+      },
+      enumerable: false
+    },
+    hexToAnsi256: {
+      value: (hex) => styles2.rgbToAnsi256(...styles2.hexToRgb(hex)),
+      enumerable: false
+    },
+    ansi256ToAnsi: {
+      value(code) {
+        if (code < 8) {
+          return 30 + code;
+        }
+        if (code < 16) {
+          return 90 + (code - 8);
+        }
+        let red;
+        let green;
+        let blue;
+        if (code >= 232) {
+          red = ((code - 232) * 10 + 8) / 255;
+          green = red;
+          blue = red;
+        } else {
+          code -= 16;
+          const remainder = code % 36;
+          red = Math.floor(code / 36) / 5;
+          green = Math.floor(remainder / 6) / 5;
+          blue = remainder % 6 / 5;
+        }
+        const value = Math.max(red, green, blue) * 2;
+        if (value === 0) {
+          return 30;
+        }
+        let result = 30 + (Math.round(blue) << 2 | Math.round(green) << 1 | Math.round(red));
+        if (value === 2) {
+          result += 60;
+        }
+        return result;
+      },
+      enumerable: false
+    },
+    rgbToAnsi: {
+      value: (red, green, blue) => styles2.ansi256ToAnsi(styles2.rgbToAnsi256(red, green, blue)),
+      enumerable: false
+    },
+    hexToAnsi: {
+      value: (hex) => styles2.ansi256ToAnsi(styles2.hexToAnsi256(hex)),
+      enumerable: false
+    }
+  });
+  return styles2;
+}
+var ansiStyles2 = assembleStyles2();
+var ansi_styles_default2 = ansiStyles2;
+
+// node_modules/cli-truncate/node_modules/slice-ansi/tokenize-ansi.js
 var ESCAPE_CODE_POINT = 27;
 var C1_DCS_CODE_POINT = 144;
 var C1_SOS_CODE_POINT = 152;
@@ -47907,24 +47746,23 @@ var C1_ST_CODE_POINT = 156;
 var C1_OSC_CODE_POINT = 157;
 var C1_PM_CODE_POINT = 158;
 var C1_APC_CODE_POINT = 159;
-var ESCAPES2 = /* @__PURE__ */ new Set([
-  ESCAPE_CODE_POINT,
+var CONTROL_STRING_STARTS = /* @__PURE__ */ new Set([
   C1_DCS_CODE_POINT,
   C1_SOS_CODE_POINT,
-  C1_CSI_CODE_POINT,
-  C1_ST_CODE_POINT,
   C1_OSC_CODE_POINT,
   C1_PM_CODE_POINT,
   C1_APC_CODE_POINT
+]);
+var ESCAPES2 = /* @__PURE__ */ new Set([
+  ESCAPE_CODE_POINT,
+  C1_CSI_CODE_POINT,
+  C1_ST_CODE_POINT,
+  ...CONTROL_STRING_STARTS
 ]);
 var ESCAPE = "\x1B";
 var ANSI_BELL = "\x07";
 var ANSI_CSI2 = "[";
 var ANSI_OSC2 = "]";
-var ANSI_DCS = "P";
-var ANSI_SOS = "X";
-var ANSI_PM = "^";
-var ANSI_APC = "_";
 var ANSI_SGR_TERMINATOR2 = "m";
 var ANSI_OSC_TERMINATOR = "\\";
 var ANSI_STRING_TERMINATOR = `${ESCAPE}${ANSI_OSC_TERMINATOR}`;
@@ -47932,41 +47770,26 @@ var C1_OSC = "\x9D";
 var C1_STRING_TERMINATOR = "\x9C";
 var ANSI_HYPERLINK_ESC_PREFIX = `${ESCAPE}${ANSI_OSC2}8;`;
 var ANSI_HYPERLINK_C1_PREFIX = `${C1_OSC}8;`;
-var ANSI_HYPERLINK_ESC_CLOSE = `${ANSI_HYPERLINK_ESC_PREFIX};`;
-var ANSI_HYPERLINK_C1_CLOSE = `${ANSI_HYPERLINK_C1_PREFIX};`;
-var CODE_POINT_0 = "0".codePointAt(0);
-var CODE_POINT_9 = "9".codePointAt(0);
-var CODE_POINT_SEMICOLON = ";".codePointAt(0);
-var CODE_POINT_COLON = ":".codePointAt(0);
 var CODE_POINT_CSI_PARAMETER_START = "0".codePointAt(0);
 var CODE_POINT_CSI_PARAMETER_END = "?".codePointAt(0);
 var CODE_POINT_CSI_INTERMEDIATE_START = " ".codePointAt(0);
 var CODE_POINT_CSI_INTERMEDIATE_END = "/".codePointAt(0);
 var CODE_POINT_CSI_FINAL_START = "@".codePointAt(0);
 var CODE_POINT_CSI_FINAL_END = "~".codePointAt(0);
-var REGIONAL_INDICATOR_SYMBOL_LETTER_A = 127462;
-var REGIONAL_INDICATOR_SYMBOL_LETTER_Z = 127487;
 var SGR_RESET_CODE = 0;
-var SGR_EXTENDED_FOREGROUND_CODE = 38;
-var SGR_DEFAULT_FOREGROUND_CODE = 39;
-var SGR_EXTENDED_BACKGROUND_CODE = 48;
-var SGR_DEFAULT_BACKGROUND_CODE = 49;
-var SGR_COLOR_TYPE_ANSI_256 = 5;
-var SGR_COLOR_TYPE_TRUECOLOR = 2;
-var SGR_ANSI_256_FRAGMENT_LENGTH = 3;
-var SGR_TRUECOLOR_FRAGMENT_LENGTH = 5;
-var SGR_ANSI_256_LAST_PARAMETER_OFFSET = 2;
-var SGR_TRUECOLOR_LAST_PARAMETER_OFFSET = 4;
-var VARIATION_SELECTOR_16_CODE_POINT = 65039;
-var COMBINING_ENCLOSING_KEYCAP_CODE_POINT = 8419;
-var EMOJI_PRESENTATION_GRAPHEME_REGEX = new RegExp("\\p{Emoji_Presentation}", "v");
+var SGR_EXTENDED_COLOR_END_CODES = /* @__PURE__ */ new Map([
+  [38, 39],
+  [48, 49],
+  [58, 59]
+]);
+var SGR_COLOR_LENGTHS = /* @__PURE__ */ new Map([
+  [5, 3],
+  [2, 5]
+]);
 var GRAPHEME_SEGMENTER = new Intl.Segmenter(void 0, { granularity: "grapheme" });
 var endCodeNumbers = /* @__PURE__ */ new Set();
-for (const [, end] of ansi_styles_default.codes) {
+for (const [, end] of ansi_styles_default2.codes) {
   endCodeNumbers.add(end);
-}
-function isSgrParameterCharacter(codePoint) {
-  return codePoint >= CODE_POINT_0 && codePoint <= CODE_POINT_9 || codePoint === CODE_POINT_SEMICOLON || codePoint === CODE_POINT_COLON;
 }
 function isCsiParameterCharacter(codePoint) {
   return codePoint >= CODE_POINT_CSI_PARAMETER_START && codePoint <= CODE_POINT_CSI_PARAMETER_END;
@@ -47977,9 +47800,6 @@ function isCsiIntermediateCharacter(codePoint) {
 function isCsiFinalCharacter(codePoint) {
   return codePoint >= CODE_POINT_CSI_FINAL_START && codePoint <= CODE_POINT_CSI_FINAL_END;
 }
-function isRegionalIndicatorCodePoint(codePoint) {
-  return codePoint >= REGIONAL_INDICATOR_SYMBOL_LETTER_A && codePoint <= REGIONAL_INDICATOR_SYMBOL_LETTER_Z;
-}
 function createControlParseResult(code, endIndex) {
   return {
     token: {
@@ -47989,42 +47809,8 @@ function createControlParseResult(code, endIndex) {
     endIndex
   };
 }
-function isEmojiStyleGrapheme(grapheme) {
-  if (EMOJI_PRESENTATION_GRAPHEME_REGEX.test(grapheme)) {
-    return true;
-  }
-  for (const character of grapheme) {
-    const codePoint = character.codePointAt(0);
-    if (codePoint === VARIATION_SELECTOR_16_CODE_POINT || codePoint === COMBINING_ENCLOSING_KEYCAP_CODE_POINT) {
-      return true;
-    }
-  }
-  return false;
-}
-function getGraphemeWidth(grapheme) {
-  let regionalIndicatorCount = 0;
-  for (const character of grapheme) {
-    const codePoint = character.codePointAt(0);
-    if (isFullwidthCodePoint(codePoint)) {
-      return 2;
-    }
-    if (isRegionalIndicatorCodePoint(codePoint)) {
-      regionalIndicatorCount++;
-    }
-  }
-  if (regionalIndicatorCount >= 1) {
-    return 2;
-  }
-  if (isEmojiStyleGrapheme(grapheme)) {
-    return 2;
-  }
-  return 1;
-}
 function getSgrPrefix(code) {
-  if (code.startsWith("\x9B")) {
-    return "\x9B";
-  }
-  return `${ESCAPE}${ANSI_CSI2}`;
+  return code.startsWith("\x9B") ? "\x9B" : `${ESCAPE}${ANSI_CSI2}`;
 }
 function createSgrCode(prefix, values) {
   return `${prefix}${values.join(";")}${ANSI_SGR_TERMINATOR2}`;
@@ -48032,18 +47818,10 @@ function createSgrCode(prefix, values) {
 function getSgrFragments(code) {
   const fragments = [];
   const sgrPrefix = getSgrPrefix(code);
-  let parameterString;
-  if (code.startsWith(`${ESCAPE}${ANSI_CSI2}`)) {
-    parameterString = code.slice(2, -1);
-  } else if (code.startsWith("\x9B")) {
-    parameterString = code.slice(1, -1);
-  } else {
-    return fragments;
-  }
-  const rawCodes = parameterString.length === 0 ? [String(SGR_RESET_CODE)] : parameterString.split(";");
+  const rawCodes = code.slice(sgrPrefix.length, -1).split(";");
   let index = 0;
   while (index < rawCodes.length) {
-    const codeNumber = Number.parseInt(rawCodes[index], 10);
+    const codeNumber = Number.parseInt(rawCodes[index] || "0", 10);
     if (Number.isNaN(codeNumber)) {
       index++;
       continue;
@@ -48053,63 +47831,30 @@ function getSgrFragments(code) {
       index++;
       continue;
     }
-    if (codeNumber === SGR_EXTENDED_FOREGROUND_CODE || codeNumber === SGR_EXTENDED_BACKGROUND_CODE) {
-      const colorType = Number.parseInt(rawCodes[index + 1], 10);
-      if (colorType === SGR_COLOR_TYPE_ANSI_256 && index + SGR_ANSI_256_LAST_PARAMETER_OFFSET < rawCodes.length) {
-        const openCode3 = createSgrCode(sgrPrefix, rawCodes.slice(index, index + SGR_ANSI_256_FRAGMENT_LENGTH));
-        fragments.push({
-          type: "start",
-          code: openCode3,
-          endCode: ansi_styles_default.color.ansi(codeNumber === SGR_EXTENDED_FOREGROUND_CODE ? SGR_DEFAULT_FOREGROUND_CODE : SGR_DEFAULT_BACKGROUND_CODE)
-        });
-        index += SGR_ANSI_256_FRAGMENT_LENGTH;
-        continue;
-      }
-      if (colorType === SGR_COLOR_TYPE_TRUECOLOR && index + SGR_TRUECOLOR_LAST_PARAMETER_OFFSET < rawCodes.length) {
-        const openCode3 = createSgrCode(sgrPrefix, rawCodes.slice(index, index + SGR_TRUECOLOR_FRAGMENT_LENGTH));
-        fragments.push({
-          type: "start",
-          code: openCode3,
-          endCode: ansi_styles_default.color.ansi(codeNumber === SGR_EXTENDED_FOREGROUND_CODE ? SGR_DEFAULT_FOREGROUND_CODE : SGR_DEFAULT_BACKGROUND_CODE)
-        });
-        index += SGR_TRUECOLOR_FRAGMENT_LENGTH;
-        continue;
-      }
-      const openCode2 = createSgrCode(sgrPrefix, [rawCodes[index]]);
-      fragments.push({
-        type: "start",
-        code: openCode2,
-        endCode: ansi_styles_default.color.ansi(codeNumber === SGR_EXTENDED_FOREGROUND_CODE ? SGR_DEFAULT_FOREGROUND_CODE : SGR_DEFAULT_BACKGROUND_CODE)
-      });
-      index++;
-      continue;
-    }
     if (endCodeNumbers.has(codeNumber)) {
       fragments.push({
         type: "end",
-        endCode: ansi_styles_default.color.ansi(codeNumber)
+        endCode: ansi_styles_default2.color.ansi(codeNumber)
       });
       index++;
       continue;
     }
-    const mappedEndCode = ansi_styles_default.codes.get(codeNumber);
-    if (mappedEndCode !== void 0) {
-      const openCode2 = createSgrCode(sgrPrefix, [rawCodes[index]]);
-      fragments.push({
-        type: "start",
-        code: openCode2,
-        endCode: ansi_styles_default.color.ansi(mappedEndCode)
-      });
-      index++;
-      continue;
+    const extendedColorEndCode = SGR_EXTENDED_COLOR_END_CODES.get(codeNumber);
+    let fragmentLength = 1;
+    if (extendedColorEndCode !== void 0 && !rawCodes[index].includes(":")) {
+      const colorType = Number.parseInt(rawCodes[index + 1], 10);
+      const colorLength = SGR_COLOR_LENGTHS.get(colorType);
+      if (colorLength !== void 0 && index + colorLength <= rawCodes.length) {
+        fragmentLength = colorLength;
+      }
     }
-    const openCode = createSgrCode(sgrPrefix, [rawCodes[index]]);
+    const endCode = extendedColorEndCode ?? ansi_styles_default2.codes.get(codeNumber);
     fragments.push({
       type: "start",
-      code: openCode,
-      endCode: ansi_styles_default.reset.open
+      code: createSgrCode(sgrPrefix, rawCodes.slice(index, index + fragmentLength)),
+      endCode: endCode === void 0 ? ansi_styles_default2.reset.open : ansi_styles_default2.color.ansi(endCode)
     });
-    index++;
+    index += fragmentLength;
   }
   if (fragments.length === 0) {
     fragments.push({ type: "reset" });
@@ -48129,12 +47874,11 @@ function parseCsiCode(string, index) {
   } else {
     return;
   }
-  let hasCanonicalSgrParameters = true;
   for (let sequenceIndex = sequenceStartIndex; sequenceIndex < string.length; sequenceIndex++) {
     const codePoint = string.codePointAt(sequenceIndex);
     if (isCsiFinalCharacter(codePoint)) {
       const code = string.slice(index, sequenceIndex + 1);
-      if (string[sequenceIndex] !== ANSI_SGR_TERMINATOR2 || !hasCanonicalSgrParameters) {
+      if (string[sequenceIndex] !== ANSI_SGR_TERMINATOR2 || !new RegExp("^[\\d:;]*$", "v").test(string.slice(sequenceStartIndex, sequenceIndex))) {
         return createControlParseResult(code, sequenceIndex + 1);
       }
       return {
@@ -48146,14 +47890,7 @@ function parseCsiCode(string, index) {
         endIndex: sequenceIndex + 1
       };
     }
-    if (isCsiParameterCharacter(codePoint)) {
-      if (!isSgrParameterCharacter(codePoint)) {
-        hasCanonicalSgrParameters = false;
-      }
-      continue;
-    }
-    if (isCsiIntermediateCharacter(codePoint)) {
-      hasCanonicalSgrParameters = false;
+    if (isCsiParameterCharacter(codePoint) || isCsiIntermediateCharacter(codePoint)) {
       continue;
     }
     const endIndex = sequenceIndex;
@@ -48161,146 +47898,55 @@ function parseCsiCode(string, index) {
   }
   return createControlParseResult(string.slice(index), string.length);
 }
-function parseHyperlinkCode(string, index) {
-  let hyperlinkPrefix;
-  let hyperlinkClose;
-  const codePoint = string.codePointAt(index);
-  if (codePoint === ESCAPE_CODE_POINT && string.startsWith(ANSI_HYPERLINK_ESC_PREFIX, index)) {
-    hyperlinkPrefix = ANSI_HYPERLINK_ESC_PREFIX;
-    hyperlinkClose = ANSI_HYPERLINK_ESC_CLOSE;
-  } else if (codePoint === C1_OSC_CODE_POINT && string.startsWith(ANSI_HYPERLINK_C1_PREFIX, index)) {
-    hyperlinkPrefix = ANSI_HYPERLINK_C1_PREFIX;
-    hyperlinkClose = ANSI_HYPERLINK_C1_CLOSE;
-  } else {
-    return;
+function createControlStringParseResult(string, index, endIndex, terminator) {
+  const code = string.slice(index, endIndex);
+  const hyperlinkPrefix = code.startsWith(ANSI_HYPERLINK_ESC_PREFIX) ? ANSI_HYPERLINK_ESC_PREFIX : ANSI_HYPERLINK_C1_PREFIX;
+  if (!code.startsWith(hyperlinkPrefix)) {
+    return createControlParseResult(code, endIndex);
   }
-  const uriStart = string.indexOf(";", index + hyperlinkPrefix.length);
-  if (uriStart === -1) {
-    return createControlParseResult(string.slice(index), string.length);
+  const uriStart = code.indexOf(";", hyperlinkPrefix.length);
+  const contentEnd = code.length - terminator.length;
+  if (uriStart === -1 || uriStart >= contentEnd) {
+    return createControlParseResult(code, endIndex);
   }
-  for (let sequenceIndex = uriStart + 1; sequenceIndex < string.length; sequenceIndex++) {
-    const character = string[sequenceIndex];
-    if (character === ANSI_BELL) {
-      const code = string.slice(index, sequenceIndex + 1);
-      const action = sequenceIndex === uriStart + 1 ? "close" : "open";
-      return {
-        token: {
-          type: "hyperlink",
-          code,
-          action,
-          closePrefix: hyperlinkClose,
-          terminator: ANSI_BELL
-        },
-        endIndex: sequenceIndex + 1
-      };
-    }
-    if (character === ESCAPE && string[sequenceIndex + 1] === ANSI_OSC_TERMINATOR) {
-      const code = string.slice(index, sequenceIndex + 2);
-      const action = sequenceIndex === uriStart + 1 ? "close" : "open";
-      return {
-        token: {
-          type: "hyperlink",
-          code,
-          action,
-          closePrefix: hyperlinkClose,
-          terminator: ANSI_STRING_TERMINATOR
-        },
-        endIndex: sequenceIndex + 2
-      };
-    }
-    if (character === C1_STRING_TERMINATOR) {
-      const code = string.slice(index, sequenceIndex + 1);
-      const action = sequenceIndex === uriStart + 1 ? "close" : "open";
-      return {
-        token: {
-          type: "hyperlink",
-          code,
-          action,
-          closePrefix: hyperlinkClose,
-          terminator: C1_STRING_TERMINATOR
-        },
-        endIndex: sequenceIndex + 1
-      };
-    }
-  }
-  return createControlParseResult(string.slice(index), string.length);
+  return {
+    token: {
+      type: "hyperlink",
+      code,
+      action: uriStart + 1 === contentEnd ? "close" : "open",
+      closePrefix: `${hyperlinkPrefix};`,
+      terminator
+    },
+    endIndex
+  };
 }
 function parseControlStringCode(string, index) {
   const codePoint = string.codePointAt(index);
-  let sequenceStartIndex;
-  let supportsBellTerminator = false;
-  switch (codePoint) {
-    case ESCAPE_CODE_POINT: {
-      const command = string[index + 1];
-      switch (command) {
-        case ANSI_OSC2: {
-          sequenceStartIndex = index + 2;
-          supportsBellTerminator = true;
-          break;
-        }
-        case ANSI_DCS:
-        case ANSI_SOS:
-        case ANSI_PM:
-        case ANSI_APC: {
-          sequenceStartIndex = index + 2;
-          break;
-        }
-        case ANSI_OSC_TERMINATOR: {
-          return createControlParseResult(ANSI_STRING_TERMINATOR, index + 2);
-        }
-        default: {
-          return;
-        }
-      }
-      break;
-    }
-    case C1_OSC_CODE_POINT: {
-      sequenceStartIndex = index + 1;
-      supportsBellTerminator = true;
-      break;
-    }
-    case C1_DCS_CODE_POINT:
-    case C1_SOS_CODE_POINT:
-    case C1_PM_CODE_POINT:
-    case C1_APC_CODE_POINT: {
-      sequenceStartIndex = index + 1;
-      break;
-    }
-    case C1_ST_CODE_POINT: {
-      return createControlParseResult(C1_STRING_TERMINATOR, index + 1);
-    }
-    default: {
-      return;
-    }
+  const command = codePoint === ESCAPE_CODE_POINT ? string.codePointAt(index + 1) + 64 : codePoint;
+  const sequenceStartIndex = index + (codePoint === ESCAPE_CODE_POINT ? 2 : 1);
+  if (command === C1_ST_CODE_POINT) {
+    return createControlParseResult(string.slice(index, sequenceStartIndex), sequenceStartIndex);
+  }
+  if (!CONTROL_STRING_STARTS.has(command)) {
+    return;
   }
   for (let sequenceIndex = sequenceStartIndex; sequenceIndex < string.length; sequenceIndex++) {
-    if (supportsBellTerminator && string[sequenceIndex] === ANSI_BELL) {
-      return createControlParseResult(string.slice(index, sequenceIndex + 1), sequenceIndex + 1);
+    if (command === C1_OSC_CODE_POINT && string[sequenceIndex] === ANSI_BELL) {
+      return createControlStringParseResult(string, index, sequenceIndex + 1, ANSI_BELL);
     }
     if (string[sequenceIndex] === ESCAPE && string[sequenceIndex + 1] === ANSI_OSC_TERMINATOR) {
-      return createControlParseResult(string.slice(index, sequenceIndex + 2), sequenceIndex + 2);
+      return createControlStringParseResult(string, index, sequenceIndex + 2, ANSI_STRING_TERMINATOR);
     }
     if (string[sequenceIndex] === C1_STRING_TERMINATOR) {
-      return createControlParseResult(string.slice(index, sequenceIndex + 1), sequenceIndex + 1);
+      return createControlStringParseResult(string, index, sequenceIndex + 1, C1_STRING_TERMINATOR);
     }
   }
   return createControlParseResult(string.slice(index), string.length);
 }
 function parseAnsiCode(string, index) {
-  const codePoint = string.codePointAt(index);
-  if (codePoint === ESCAPE_CODE_POINT || codePoint === C1_OSC_CODE_POINT) {
-    const hyperlinkCode = parseHyperlinkCode(string, index);
-    if (hyperlinkCode) {
-      return hyperlinkCode;
-    }
-  }
-  const controlStringCode = parseControlStringCode(string, index);
-  if (controlStringCode) {
-    return controlStringCode;
-  }
-  return parseCsiCode(string, index);
+  return parseControlStringCode(string, index) || parseCsiCode(string, index);
 }
-function appendTrailingAnsiTokens(string, index, tokens) {
+function appendAnsiTokens(string, index, tokens) {
   while (index < string.length) {
     const nextCodePoint = string.codePointAt(index);
     if (!ESCAPES2.has(nextCodePoint)) {
@@ -48315,7 +47961,7 @@ function appendTrailingAnsiTokens(string, index, tokens) {
   }
   return index;
 }
-function parseCharacterTokenWithRawSegmentation(string, index, graphemeSegments) {
+function parseCharacterTokenWithRawSegmentation(index, graphemeSegments) {
   const segment = graphemeSegments.containing(index);
   if (!segment || segment.index !== index) {
     return;
@@ -48325,68 +47971,15 @@ function parseCharacterTokenWithRawSegmentation(string, index, graphemeSegments)
       type: "character",
       // Intentionally preserve UAX29 behavior (GB3): CRLF is one grapheme cluster.
       value: segment.segment,
-      visibleWidth: getGraphemeWidth(segment.segment),
-      isGraphemeContinuation: false
+      visibleWidth: stringWidth(segment.segment)
     },
     endIndex: index + segment.segment.length
   };
 }
-function collectVisibleCharacters(string) {
-  const visibleCharacters = [];
-  let index = 0;
-  while (index < string.length) {
-    const codePoint = string.codePointAt(index);
-    if (ESCAPES2.has(codePoint)) {
-      const code = parseAnsiCode(string, index);
-      if (code) {
-        index = code.endIndex;
-        continue;
-      }
-    }
-    const value = String.fromCodePoint(codePoint);
-    visibleCharacters.push({
-      value,
-      visibleWidth: 1,
-      isGraphemeContinuation: false
-    });
-    index += value.length;
-  }
-  return visibleCharacters;
-}
-function applyGraphemeMetadata(visibleCharacters) {
-  if (visibleCharacters.length === 0) {
-    return;
-  }
-  const visibleString = visibleCharacters.map(({ value }) => value).join("");
-  const scalarOffsets = [];
-  let scalarOffset = 0;
-  for (const visibleCharacter of visibleCharacters) {
-    scalarOffsets.push(scalarOffset);
-    scalarOffset += visibleCharacter.value.length;
-  }
-  let scalarIndex = 0;
-  for (const segment of GRAPHEME_SEGMENTER.segment(visibleString)) {
-    while (scalarIndex < visibleCharacters.length && scalarOffsets[scalarIndex] < segment.index) {
-      scalarIndex++;
-    }
-    let graphemeIndex = scalarIndex;
-    let isFirstInGrapheme = true;
-    while (graphemeIndex < visibleCharacters.length && scalarOffsets[graphemeIndex] < segment.index + segment.segment.length) {
-      visibleCharacters[graphemeIndex].visibleWidth = isFirstInGrapheme ? getGraphemeWidth(segment.segment) : 0;
-      visibleCharacters[graphemeIndex].isGraphemeContinuation = !isFirstInGrapheme;
-      isFirstInGrapheme = false;
-      graphemeIndex++;
-    }
-    scalarIndex = graphemeIndex;
-  }
-}
-function tokenizeAnsiWithVisibleSegmentation(string, { endCharacter = Number.POSITIVE_INFINITY } = {}) {
+function tokenizeAnsiWithVisibleSegmentation(string, { endCharacter = Infinity } = {}) {
   const tokens = [];
-  const visibleCharacters = collectVisibleCharacters(string);
-  applyGraphemeMetadata(visibleCharacters);
+  let visibleString = "";
   let index = 0;
-  let visibleCharacterIndex = 0;
-  let visibleCount = 0;
   while (index < string.length) {
     const codePoint = string.codePointAt(index);
     if (ESCAPES2.has(codePoint)) {
@@ -48398,127 +47991,202 @@ function tokenizeAnsiWithVisibleSegmentation(string, { endCharacter = Number.POS
       }
     }
     const value = String.fromCodePoint(codePoint);
-    const visibleCharacter = visibleCharacters[visibleCharacterIndex];
-    let visibleWidth = isFullwidthCodePoint(codePoint) ? 2 : value.length;
-    if (visibleCharacter) {
-      visibleWidth = visibleCharacter.visibleWidth;
-    }
-    const token = {
-      type: "character",
-      value,
-      visibleWidth,
-      isGraphemeContinuation: visibleCharacter ? visibleCharacter.isGraphemeContinuation : false
-    };
-    tokens.push(token);
+    visibleString += value;
+    tokens.push({ type: "text", value, visibleEnd: visibleString.length });
     index += value.length;
-    visibleCharacterIndex++;
-    visibleCount += token.visibleWidth;
-    if (visibleCount >= endCharacter) {
-      const nextVisibleCharacter = visibleCharacters[visibleCharacterIndex];
-      if (!nextVisibleCharacter || !nextVisibleCharacter.isGraphemeContinuation) {
-        index = appendTrailingAnsiTokens(string, index, tokens);
-        break;
-      }
-    }
   }
-  return tokens;
+  const graphemes = [];
+  let tokenIndex = 0;
+  let visibleCount = 0;
+  for (const { segment, index: segmentIndex } of GRAPHEME_SEGMENTER.segment(visibleString)) {
+    while (tokens[tokenIndex].type !== "text") {
+      graphemes.push(tokens[tokenIndex]);
+      tokenIndex++;
+    }
+    if (segmentIndex > 0 && visibleCount >= endCharacter) {
+      return graphemes;
+    }
+    const startIndex = tokenIndex;
+    const visibleEnd = segmentIndex + segment.length;
+    do {
+      tokenIndex++;
+    } while (tokens[tokenIndex - 1].visibleEnd !== visibleEnd);
+    const visibleWidth = stringWidth(segment);
+    graphemes.push({
+      type: "character",
+      value: segment,
+      visibleWidth,
+      parts: tokens.slice(startIndex, tokenIndex)
+    });
+    visibleCount += visibleWidth;
+  }
+  while (tokenIndex < tokens.length) {
+    graphemes.push(tokens[tokenIndex]);
+    tokenIndex++;
+  }
+  return graphemes;
 }
 function areValuesInSameGrapheme(leftValue, rightValue) {
-  const pair = `${leftValue}${rightValue}`;
-  const splitIndex = leftValue.length;
-  for (const segment of GRAPHEME_SEGMENTER.segment(pair)) {
-    if (segment.index === splitIndex) {
-      return false;
-    }
-    if (segment.index > splitIndex) {
-      return true;
-    }
-  }
-  return true;
+  const segment = GRAPHEME_SEGMENTER.segment(leftValue + rightValue).containing(leftValue.length);
+  return segment.index < leftValue.length;
 }
-function hasAnsiSplitContinuationAhead(string, startIndex, previousVisibleValue, graphemeSegments) {
-  if (!previousVisibleValue) {
-    return false;
-  }
-  let index = startIndex;
-  let hasAnsiCode = false;
-  while (index < string.length) {
-    const codePoint = string.codePointAt(index);
-    if (ESCAPES2.has(codePoint)) {
-      const code = parseAnsiCode(string, index);
-      if (code) {
-        hasAnsiCode = true;
-        index = code.endIndex;
-        continue;
-      }
-    }
-    if (!hasAnsiCode) {
-      return false;
-    }
-    const characterToken = parseCharacterTokenWithRawSegmentation(string, index, graphemeSegments);
-    if (!characterToken) {
-      return true;
-    }
-    return areValuesInSameGrapheme(previousVisibleValue, characterToken.token.value);
-  }
-  return false;
-}
-function tokenizeAnsi(string, { endCharacter = Number.POSITIVE_INFINITY } = {}) {
+function tokenizeAnsi(string, { endCharacter = Infinity } = {}) {
   const tokens = [];
   const graphemeSegments = GRAPHEME_SEGMENTER.segment(string);
   let index = 0;
   let visibleCount = 0;
-  let previousVisibleValue;
-  let hasAnsiSinceLastVisible = false;
+  let previousCharacter;
   while (index < string.length) {
-    const codePoint = string.codePointAt(index);
-    if (ESCAPES2.has(codePoint)) {
-      const code = parseAnsiCode(string, index);
-      if (code) {
-        tokens.push(code.token);
-        index = code.endIndex;
-        hasAnsiSinceLastVisible = true;
-        continue;
-      }
+    index = appendAnsiTokens(string, index, tokens);
+    if (index === string.length) {
+      break;
     }
-    const characterToken = parseCharacterTokenWithRawSegmentation(string, index, graphemeSegments);
-    if (!characterToken) {
+    const characterToken = parseCharacterTokenWithRawSegmentation(index, graphemeSegments);
+    if (!characterToken || previousCharacter && index > previousCharacter.endIndex && areValuesInSameGrapheme(previousCharacter.token.value, characterToken.token.value)) {
       return tokenizeAnsiWithVisibleSegmentation(string, { endCharacter });
     }
-    if (hasAnsiSinceLastVisible && previousVisibleValue && areValuesInSameGrapheme(previousVisibleValue, characterToken.token.value)) {
-      return tokenizeAnsiWithVisibleSegmentation(string, { endCharacter });
+    if (previousCharacter && visibleCount >= endCharacter) {
+      break;
     }
     tokens.push(characterToken.token);
     index = characterToken.endIndex;
     visibleCount += characterToken.token.visibleWidth;
-    hasAnsiSinceLastVisible = false;
-    previousVisibleValue = characterToken.token.value;
-    if (visibleCount >= endCharacter) {
-      if (hasAnsiSplitContinuationAhead(string, index, previousVisibleValue, graphemeSegments)) {
-        return tokenizeAnsiWithVisibleSegmentation(string, { endCharacter });
-      }
-      index = appendTrailingAnsiTokens(string, index, tokens);
-      break;
-    }
+    previousCharacter = characterToken;
   }
   return tokens;
 }
 
-// node_modules/.pnpm/slice-ansi@9.0.0/node_modules/slice-ansi/index.js
-function applySgrFragments(activeStyles, fragments) {
-  for (const fragment of fragments) {
-    switch (fragment.type) {
-      case "reset": {
-        activeStyles.clear();
+// node_modules/cli-truncate/node_modules/slice-ansi/index.js
+var SliceOutput = class {
+  #phase = "before";
+  #styles = /* @__PURE__ */ new Map();
+  #hyperlink;
+  #checkpoint;
+  #output = [];
+  #writeText(value) {
+    if (this.#phase === "before") {
+      return;
+    }
+    this.#output.push(value);
+    this.#checkpoint = void 0;
+    if (this.#hyperlink?.phase === "pending") {
+      this.#hyperlink = { phase: "visible", token: this.#hyperlink.token };
+    }
+  }
+  #writeSgr(token, isPastEnd) {
+    const hasStart = token.fragments.some((fragment) => fragment.type === "start");
+    if (isPastEnd) {
+      const hasClosingEffect = token.fragments.some(({ type, endCode }) => type === "reset" && this.#styles.size > 0 || type === "end" && this.#styles.has(endCode));
+      if (hasStart || !hasClosingEffect) {
+        return;
+      }
+    }
+    if (hasStart && !this.#checkpoint && this.#phase === "emitting") {
+      this.#checkpoint = { outputLength: this.#output.length, styles: new Map(this.#styles), hyperlink: this.#hyperlink };
+    }
+    this.#applySgrFragments(token.fragments);
+    if (this.#phase === "emitting") {
+      this.#output.push(token.code);
+    }
+  }
+  #applySgrFragments(fragments) {
+    for (const fragment of fragments) {
+      switch (fragment.type) {
+        case "reset": {
+          this.#styles.clear();
+          break;
+        }
+        case "end": {
+          this.#styles.delete(fragment.endCode);
+          break;
+        }
+        case "start": {
+          this.#styles.delete(fragment.endCode);
+          this.#styles.set(fragment.endCode, fragment.code);
+          break;
+        }
+        default: {
+          break;
+        }
+      }
+    }
+  }
+  #openHyperlink(token) {
+    if (this.#phase === "before") {
+      this.#hyperlink = { phase: "inherited", token };
+      return;
+    }
+    this.#hyperlink = { phase: "pending", token, outputIndex: this.#output.length };
+    this.#output.push(token.code);
+  }
+  #settleHyperlink() {
+    const hyperlink = this.#hyperlink;
+    if (!hyperlink) {
+      return;
+    }
+    if (hyperlink.phase === "visible") {
+      this.#output.push(`${hyperlink.token.closePrefix}${hyperlink.token.terminator}`);
+    } else if (hyperlink.phase === "pending") {
+      this.#output[hyperlink.outputIndex] = "";
+    }
+    this.#hyperlink = void 0;
+  }
+  #writeHyperlink(token, isPastEnd) {
+    if (isPastEnd && (token.action !== "close" || !this.#hyperlink)) {
+      return;
+    }
+    if (token.action === "open") {
+      this.#settleHyperlink();
+      this.#openHyperlink(token);
+      return;
+    }
+    if (this.#hyperlink?.phase === "pending") {
+      this.#settleHyperlink();
+      return;
+    }
+    this.#hyperlink = void 0;
+    if (this.#phase === "emitting") {
+      this.#output.push(token.code);
+    }
+  }
+  begin() {
+    if (this.#phase === "emitting") {
+      return;
+    }
+    this.#phase = "emitting";
+    this.#output.push(...this.#styles.values());
+    if (this.#hyperlink) {
+      this.#openHyperlink(this.#hyperlink.token);
+    }
+  }
+  write(token, isPastEnd = false) {
+    switch (token.type) {
+      case "sgr": {
+        this.#writeSgr(token, isPastEnd);
         break;
       }
-      case "end": {
-        activeStyles.delete(fragment.endCode);
+      case "hyperlink": {
+        this.#writeHyperlink(token, isPastEnd);
         break;
       }
-      case "start": {
-        activeStyles.delete(fragment.endCode);
-        activeStyles.set(fragment.endCode, fragment.code);
+      case "control": {
+        if (!isPastEnd && this.#phase === "emitting") {
+          this.#output.push(token.code);
+        }
+        break;
+      }
+      case "text": {
+        this.#writeText(token.value);
+        break;
+      }
+      case "character": {
+        if (token.parts) {
+          for (const part of token.parts) {
+            this.write(part);
+          }
+        } else {
+          this.#writeText(token.value);
+        }
         break;
       }
       default: {
@@ -48526,227 +48194,99 @@ function applySgrFragments(activeStyles, fragments) {
       }
     }
   }
-  return activeStyles;
-}
-function undoAnsiCodes(activeStyles) {
-  return [...activeStyles.keys()].toReversed().join("");
-}
-function closeHyperlink(hyperlinkToken) {
-  return `${hyperlinkToken.closePrefix}${hyperlinkToken.terminator}`;
-}
-function shouldIncludeSgrAfterEnd(token, activeStyles) {
-  let hasStartFragment = false;
-  let hasClosingEffect = false;
-  for (const fragment of token.fragments) {
-    if (fragment.type === "start") {
-      hasStartFragment = true;
-      continue;
+  discardPending() {
+    if (this.#hyperlink?.phase !== "visible") {
+      this.#settleHyperlink();
     }
-    if (fragment.type === "reset" && activeStyles.size > 0) {
-      hasClosingEffect = true;
-      continue;
+    if (!this.#checkpoint) {
+      return;
     }
-    if (fragment.type === "end" && activeStyles.has(fragment.endCode)) {
-      hasClosingEffect = true;
+    this.#output.length = this.#checkpoint.outputLength;
+    this.#styles = this.#checkpoint.styles;
+    this.#hyperlink = this.#checkpoint.hyperlink;
+    this.#checkpoint = void 0;
+  }
+  finish() {
+    if (this.#phase === "before") {
+      return "";
     }
+    this.#settleHyperlink();
+    this.#output.push(...[...this.#styles.keys()].toReversed());
+    return this.#output.join("");
   }
-  return hasClosingEffect && !hasStartFragment;
-}
-function hasSgrStartFragment(token) {
-  return token.fragments.some((fragment) => fragment.type === "start");
-}
-function discardPendingHyperlink(parameters) {
-  if (parameters.activeHyperlink && !parameters.activeHyperlinkHasVisibleText && parameters.activeHyperlinkOutputIndex !== void 0) {
-    const openCodeLength = parameters.activeHyperlink.code.length;
-    parameters.returnValue = parameters.returnValue.slice(0, parameters.activeHyperlinkOutputIndex) + parameters.returnValue.slice(parameters.activeHyperlinkOutputIndex + openCodeLength);
-    if (parameters.pendingSgrOutputIndex !== void 0 && parameters.pendingSgrOutputIndex > parameters.activeHyperlinkOutputIndex) {
-      parameters.pendingSgrOutputIndex -= openCodeLength;
-    }
-  }
-  parameters.activeHyperlink = void 0;
-  parameters.activeHyperlinkHasVisibleText = false;
-  parameters.activeHyperlinkOutputIndex = void 0;
-}
-function applySgrToken2(parameters) {
-  if (parameters.isPastEnd && !shouldIncludeSgrAfterEnd(parameters.token, parameters.activeStyles)) {
-    return parameters;
-  }
-  if (parameters.include && hasSgrStartFragment(parameters.token) && parameters.pendingSgrOutputIndex === void 0) {
-    parameters.pendingSgrOutputIndex = parameters.returnValue.length;
-    parameters.pendingSgrActiveStyles = new Map(parameters.activeStyles);
-  }
-  parameters.activeStyles = applySgrFragments(parameters.activeStyles, parameters.token.fragments);
-  if (parameters.include) {
-    parameters.returnValue += parameters.token.code;
-  }
-  return parameters;
-}
-function applyHyperlinkToken(parameters) {
-  if (parameters.isPastEnd && (parameters.token.action !== "close" || !parameters.activeHyperlink)) {
-    return parameters;
-  }
-  if (parameters.token.action === "open") {
-    parameters.activeHyperlink = parameters.token;
-    parameters.activeHyperlinkHasVisibleText = false;
-    parameters.activeHyperlinkOutputIndex = void 0;
-    if (parameters.include) {
-      parameters.activeHyperlinkOutputIndex = parameters.returnValue.length;
-    }
-  } else if (parameters.token.action === "close") {
-    if (parameters.include && parameters.activeHyperlink && !parameters.activeHyperlinkHasVisibleText) {
-      discardPendingHyperlink(parameters);
-      return parameters;
-    }
-    parameters.activeHyperlink = void 0;
-    parameters.activeHyperlinkHasVisibleText = false;
-    parameters.activeHyperlinkOutputIndex = void 0;
-  }
-  if (parameters.include) {
-    parameters.returnValue += parameters.token.code;
-  }
-  return parameters;
-}
-function applyControlToken(parameters) {
-  if (!parameters.isPastEnd && parameters.include) {
-    parameters.returnValue += parameters.token.code;
-  }
-  return parameters;
-}
-function applyCharacterToken(parameters) {
-  if (!parameters.include && parameters.position >= parameters.start && !parameters.token.isGraphemeContinuation) {
-    parameters.include = true;
-    parameters.returnValue = [...parameters.activeStyles.values()].join("");
-    if (parameters.activeHyperlink) {
-      parameters.activeHyperlinkOutputIndex = parameters.returnValue.length;
-      parameters.returnValue += parameters.activeHyperlink.code;
-    }
-  }
-  if (parameters.include) {
-    parameters.returnValue += parameters.token.value;
-    parameters.pendingSgrOutputIndex = void 0;
-    parameters.pendingSgrActiveStyles = void 0;
-    if (parameters.activeHyperlink) {
-      parameters.activeHyperlinkHasVisibleText = true;
-    }
-  }
-  parameters.position += parameters.token.visibleWidth;
-  return parameters;
-}
-var tokenHandlers = {
-  sgr: applySgrToken2,
-  hyperlink: applyHyperlinkToken,
-  control: applyControlToken,
-  character: applyCharacterToken
 };
-function applyToken(parameters) {
-  const tokenHandler = tokenHandlers[parameters.token.type];
-  if (!tokenHandler) {
-    return parameters;
-  }
-  return tokenHandler(parameters);
-}
-function createHasContinuationAheadMap(tokens) {
-  const hasContinuationAhead = Array.from({ length: tokens.length }, () => false);
-  let nextCharacterIsContinuation = false;
-  for (let tokenIndex = tokens.length - 1; tokenIndex >= 0; tokenIndex--) {
-    const token = tokens[tokenIndex];
-    hasContinuationAhead[tokenIndex] = nextCharacterIsContinuation;
-    if (token.type === "character") {
-      nextCharacterIsContinuation = Boolean(token.isGraphemeContinuation);
-    }
-  }
-  return hasContinuationAhead;
-}
-function isPastEndBoundary(token, position, end) {
-  if (end === void 0) {
-    return false;
-  }
-  if (position >= end) {
-    return true;
-  }
-  return token.type === "character" && !token.isGraphemeContinuation && position + token.visibleWidth > end;
-}
 function sliceAnsi(string, start, end) {
-  const tokens = tokenizeAnsi(string, { endCharacter: end });
-  const hasContinuationAhead = createHasContinuationAheadMap(tokens);
-  let activeStyles = /* @__PURE__ */ new Map();
-  let activeHyperlink;
-  let activeHyperlinkHasVisibleText = false;
-  let activeHyperlinkOutputIndex;
-  let pendingSgrOutputIndex;
-  let pendingSgrActiveStyles;
-  let position = 0;
-  let returnValue = "";
-  let include = false;
-  for (const [tokenIndex, token] of tokens.entries()) {
-    let isPastEnd = isPastEndBoundary(token, position, end);
-    if (isPastEnd && token.type !== "character" && hasContinuationAhead[tokenIndex]) {
-      isPastEnd = false;
-    }
-    if (isPastEnd && token.type === "character" && !token.isGraphemeContinuation) {
-      if (activeHyperlink && !activeHyperlinkHasVisibleText) {
-        const hyperlinkState = {
-          activeHyperlink,
-          activeHyperlinkHasVisibleText,
-          activeHyperlinkOutputIndex,
-          pendingSgrOutputIndex,
-          returnValue
-        };
-        discardPendingHyperlink(hyperlinkState);
-        ({
-          activeHyperlink,
-          activeHyperlinkHasVisibleText,
-          activeHyperlinkOutputIndex,
-          pendingSgrOutputIndex,
-          returnValue
-        } = hyperlinkState);
-      }
-      if (pendingSgrOutputIndex !== void 0) {
-        returnValue = returnValue.slice(0, pendingSgrOutputIndex);
-        activeStyles = pendingSgrActiveStyles;
-        pendingSgrOutputIndex = void 0;
-        pendingSgrActiveStyles = void 0;
-      }
-      break;
-    }
-    ({ activeStyles, activeHyperlink, activeHyperlinkHasVisibleText, activeHyperlinkOutputIndex, pendingSgrOutputIndex, pendingSgrActiveStyles, position, returnValue, include } = applyToken({
-      token,
-      isPastEnd,
-      start,
-      activeStyles,
-      activeHyperlink,
-      activeHyperlinkHasVisibleText,
-      activeHyperlinkOutputIndex,
-      pendingSgrOutputIndex,
-      pendingSgrActiveStyles,
-      position,
-      returnValue,
-      include
-    }));
-  }
-  if (!include) {
+  if (end <= start || string.length === 0) {
     return "";
   }
-  if (activeHyperlink) {
-    returnValue += closeHyperlink(activeHyperlink);
+  const output = new SliceOutput();
+  let position = 0;
+  for (const token of tokenizeAnsi(string, { endCharacter: end })) {
+    const isPastEnd = end !== void 0 && position >= end;
+    if (token.type === "character") {
+      if (isPastEnd || end !== void 0 && position + token.visibleWidth > end) {
+        output.discardPending();
+        break;
+      }
+      if (position >= start) {
+        output.begin();
+      }
+      output.write(token);
+      position += token.visibleWidth;
+    } else {
+      output.write(token, isPastEnd);
+    }
   }
-  returnValue += undoAnsiCodes(activeStyles);
-  return returnValue;
+  return output.finish();
 }
 
-// node_modules/.pnpm/cli-truncate@6.0.0/node_modules/cli-truncate/index.js
-function getIndexOfNearestSpace(string, wantedIndex, shouldSearchRight) {
-  if (string.charAt(wantedIndex) === " ") {
+// node_modules/cli-truncate/index.js
+var validPositions = /* @__PURE__ */ new Set(["start", "middle", "end"]);
+function getVisibleColumns(text) {
+  const visibleColumns = [];
+  for (const { segment } of new Intl.Segmenter().segment(stripVTControlCharacters(text))) {
+    const width = stringWidth(segment);
+    for (let column = 0; column < width; column++) {
+      visibleColumns.push(column === 0 ? segment : "");
+    }
+  }
+  return visibleColumns;
+}
+function getIndexOfNearestSpace(visibleColumns, wantedIndex, shouldSearchRight) {
+  if (visibleColumns[wantedIndex] === " ") {
     return wantedIndex;
   }
   const direction = shouldSearchRight ? 1 : -1;
   for (let index = 0; index <= 3; index++) {
     const finalIndex = wantedIndex + index * direction;
-    if (string.charAt(finalIndex) === " ") {
+    if (visibleColumns[finalIndex] === " ") {
       return finalIndex;
     }
   }
   return wantedIndex;
+}
+function getIndexAfterSpaces(visibleColumns, index) {
+  while (visibleColumns[index] === " ") {
+    index++;
+  }
+  return index;
+}
+function validateInput(text, columns, position, truncationCharacter) {
+  if (typeof text !== "string") {
+    throw new TypeError(`Expected \`input\` to be a string, got ${typeof text}`);
+  }
+  if (typeof columns !== "number") {
+    throw new TypeError(`Expected \`columns\` to be a number, got ${typeof columns}`);
+  }
+  if (!Number.isFinite(columns)) {
+    throw new TypeError(`Expected \`columns\` to be a finite number, got ${columns}`);
+  }
+  if (!validPositions.has(position)) {
+    throw new TypeError(`Expected \`options.position\` to be either \`start\`, \`middle\` or \`end\`, got ${position}`);
+  }
+  if (typeof truncationCharacter !== "string") {
+    throw new TypeError(`Expected \`options.truncationCharacter\` to be a string, got ${typeof truncationCharacter}`);
+  }
 }
 function cliTruncate(text, columns, options = {}) {
   const {
@@ -48755,12 +48295,7 @@ function cliTruncate(text, columns, options = {}) {
     preferTruncationOnSpace = false
   } = options;
   let { truncationCharacter = "\u2026" } = options;
-  if (typeof text !== "string") {
-    throw new TypeError(`Expected \`input\` to be a string, got ${typeof text}`);
-  }
-  if (typeof columns !== "number") {
-    throw new TypeError(`Expected \`columns\` to be a number, got ${typeof columns}`);
-  }
+  validateInput(text, columns, position, truncationCharacter);
   if (columns < 1) {
     return "";
   }
@@ -48771,6 +48306,7 @@ function cliTruncate(text, columns, options = {}) {
   if (columns === 1) {
     return truncationCharacter;
   }
+  const visibleColumns = preferTruncationOnSpace ? getVisibleColumns(text) : void 0;
   const ANSI = {
     ESC: 27,
     LEFT_BRACKET: 91,
@@ -48809,22 +48345,16 @@ function cliTruncate(text, columns, options = {}) {
   }
   function appendWithInheritedStyleFromEnd(visible, suffix) {
     const start = trailingSgrSpanStartIndex(visible);
-    if (start === visible.length) {
-      return visible + suffix;
-    }
-    return visible.slice(0, start) + suffix + visible.slice(start);
+    return start === visible.length ? visible + suffix : visible.slice(0, start) + suffix + visible.slice(start);
   }
   function prependWithInheritedStyleFromStart(prefix, visible) {
     const end = leadingSgrSpanEndIndex(visible);
-    if (end === 0) {
-      return prefix + visible;
-    }
-    return visible.slice(0, end) + prefix + visible.slice(end);
+    return end === 0 ? prefix + visible : visible.slice(0, end) + prefix + visible.slice(end);
   }
   if (position === "start") {
     if (preferTruncationOnSpace) {
-      const nearestSpace = getIndexOfNearestSpace(text, length - columns + 1, true);
-      const right2 = sliceAnsi(text, nearestSpace, length).trim();
+      const nearestSpace = getIndexOfNearestSpace(visibleColumns, length - columns + stringWidth(truncationCharacter), true);
+      const right2 = sliceAnsi(text, getIndexAfterSpaces(visibleColumns, nearestSpace), length);
       return prependWithInheritedStyleFromStart(truncationCharacter, right2);
     }
     if (space) {
@@ -48836,31 +48366,32 @@ function cliTruncate(text, columns, options = {}) {
   if (position === "middle") {
     if (space) {
       truncationCharacter = ` ${truncationCharacter} `;
+      if (stringWidth(truncationCharacter) >= columns) {
+        truncationCharacter = truncationCharacter.trim();
+      }
     }
-    const half = Math.floor(columns / 2);
+    const truncationWidth = stringWidth(truncationCharacter);
+    const half = Math.min(Math.floor(columns / 2), Math.max(0, columns - truncationWidth));
     if (preferTruncationOnSpace) {
-      const spaceNearFirstBreakPoint = getIndexOfNearestSpace(text, half);
-      const spaceNearSecondBreakPoint = getIndexOfNearestSpace(text, length - (columns - half) + 1, true);
-      return sliceAnsi(text, 0, spaceNearFirstBreakPoint) + truncationCharacter + sliceAnsi(text, spaceNearSecondBreakPoint, length).trim();
+      const spaceNearFirstBreakPoint = getIndexOfNearestSpace(visibleColumns, half);
+      const spaceNearSecondBreakPoint = getIndexOfNearestSpace(visibleColumns, length - (columns - half) + truncationWidth, true);
+      return sliceAnsi(text, 0, spaceNearFirstBreakPoint) + truncationCharacter + sliceAnsi(text, getIndexAfterSpaces(visibleColumns, spaceNearSecondBreakPoint), length);
     }
-    return sliceAnsi(text, 0, half) + truncationCharacter + sliceAnsi(text, length - (columns - half) + stringWidth(truncationCharacter), length);
+    return sliceAnsi(text, 0, half) + truncationCharacter + sliceAnsi(text, length - (columns - half) + truncationWidth, length);
   }
-  if (position === "end") {
-    if (preferTruncationOnSpace) {
-      const nearestSpace = getIndexOfNearestSpace(text, columns - 1);
-      const left2 = sliceAnsi(text, 0, nearestSpace);
-      return appendWithInheritedStyleFromEnd(left2, truncationCharacter);
-    }
-    if (space) {
-      truncationCharacter = ` ${truncationCharacter}`;
-    }
-    const left = sliceAnsi(text, 0, columns - stringWidth(truncationCharacter));
-    return appendWithInheritedStyleFromEnd(left, truncationCharacter);
+  if (preferTruncationOnSpace) {
+    const nearestSpace = getIndexOfNearestSpace(visibleColumns, columns - stringWidth(truncationCharacter));
+    const left2 = sliceAnsi(text, 0, nearestSpace);
+    return appendWithInheritedStyleFromEnd(left2, truncationCharacter);
   }
-  throw new Error(`Expected \`options.position\` to be either \`start\`, \`middle\` or \`end\`, got ${position}`);
+  if (space) {
+    truncationCharacter = ` ${truncationCharacter}`;
+  }
+  const left = sliceAnsi(text, 0, columns - stringWidth(truncationCharacter));
+  return appendWithInheritedStyleFromEnd(left, truncationCharacter);
 }
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/wrap-text.js
+// node_modules/ink/build/wrap-text.js
 var cache2 = {};
 var wrapText = (text, maxWidth, wrapType) => {
   const cacheKey = text + String(maxWidth) + String(wrapType);
@@ -48897,7 +48428,7 @@ var wrapText = (text, maxWidth, wrapType) => {
 };
 var wrap_text_default = wrapText;
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/ansi-tokenizer.js
+// node_modules/ink/build/ansi-tokenizer.js
 var bellCharacter = "\x07";
 var escapeCharacter = "\x1B";
 var stringTerminatorCharacter = "\x9C";
@@ -49204,7 +48735,7 @@ var tokenizeAnsi2 = (text) => {
   return tokens;
 };
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/sanitize-ansi.js
+// node_modules/ink/build/sanitize-ansi.js
 var sgrParametersRegex = /^[\d:;]*$/;
 var sanitizeAnsi = (text) => {
   if (!hasAnsiControlCharacters(text)) {
@@ -49224,7 +48755,7 @@ var sanitizeAnsi = (text) => {
 };
 var sanitize_ansi_default = sanitizeAnsi;
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/squash-text-nodes.js
+// node_modules/ink/build/squash-text-nodes.js
 var squashTextNodes = (node) => {
   let text = "";
   for (let index = 0; index < node.childNodes.length; index++) {
@@ -49249,7 +48780,7 @@ var squashTextNodes = (node) => {
 };
 var squash_text_nodes_default = squashTextNodes;
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/dom.js
+// node_modules/ink/build/dom.js
 var createNode = (nodeName) => {
   const node = {
     nodeName,
@@ -49373,7 +48904,7 @@ var emitLayoutListeners = (rootNode) => {
   }
 };
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/styles.js
+// node_modules/ink/build/styles.js
 var positionEdges = [
   ["top", src_default.EDGE_TOP],
   ["right", src_default.EDGE_RIGHT],
@@ -49648,7 +49179,7 @@ var applyGapStyles = (node, style) => {
     node.setGap(src_default.GUTTER_ROW, style.rowGap ?? 0);
   }
 };
-var styles2 = (node, style = {}, currentStyle = style) => {
+var styles3 = (node, style = {}, currentStyle = style) => {
   applyPositionStyles(node, style);
   applyMarginStyles(node, style);
   applyPaddingStyles(node, style);
@@ -49658,9 +49189,9 @@ var styles2 = (node, style = {}, currentStyle = style) => {
   applyBorderStyles(node, style, currentStyle);
   applyGapStyles(node, style);
 };
-var styles_default = styles2;
+var styles_default = styles3;
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/reconciler.js
+// node_modules/ink/build/reconciler.js
 if (process4.env["DEV"] === "true") {
   let isDevtoolsInstalled = false;
   try {
@@ -49941,7 +49472,7 @@ var reconciler_default = (0, import_react_reconciler.default)({
   rendererVersion: packageInfo.version
 });
 
-// node_modules/.pnpm/indent-string@5.0.0/node_modules/indent-string/index.js
+// node_modules/indent-string/index.js
 function indentString(string, count = 1, options = {}) {
   const {
     indent = " ",
@@ -49974,13 +49505,13 @@ function indentString(string, count = 1, options = {}) {
   return string.replace(regex2, indent.repeat(count));
 }
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/get-max-width.js
+// node_modules/ink/build/get-max-width.js
 var getMaxWidth = (yogaNode) => {
   return yogaNode.getComputedWidth() - yogaNode.getComputedPadding(src_default.EDGE_LEFT) - yogaNode.getComputedPadding(src_default.EDGE_RIGHT) - yogaNode.getComputedBorder(src_default.EDGE_LEFT) - yogaNode.getComputedBorder(src_default.EDGE_RIGHT);
 };
 var get_max_width_default = getMaxWidth;
 
-// node_modules/.pnpm/cli-boxes@4.0.1/node_modules/cli-boxes/boxes.json
+// node_modules/cli-boxes/boxes.json
 var boxes_default = {
   single: {
     topLeft: "\u250C",
@@ -50064,15 +49595,15 @@ var boxes_default = {
   }
 };
 
-// node_modules/.pnpm/cli-boxes@4.0.1/node_modules/cli-boxes/index.js
+// node_modules/cli-boxes/index.js
 var cli_boxes_default = boxes_default;
 
-// node_modules/.pnpm/chalk@5.6.2/node_modules/chalk/source/vendor/ansi-styles/index.js
-var ANSI_BACKGROUND_OFFSET2 = 10;
-var wrapAnsi162 = (offset = 0) => (code) => `\x1B[${code + offset}m`;
-var wrapAnsi2562 = (offset = 0) => (code) => `\x1B[${38 + offset};5;${code}m`;
-var wrapAnsi16m2 = (offset = 0) => (red, green, blue) => `\x1B[${38 + offset};2;${red};${green};${blue}m`;
-var styles3 = {
+// node_modules/chalk/source/vendor/ansi-styles/index.js
+var ANSI_BACKGROUND_OFFSET3 = 10;
+var wrapAnsi163 = (offset = 0) => (code) => `\x1B[${code + offset}m`;
+var wrapAnsi2563 = (offset = 0) => (code) => `\x1B[${38 + offset};5;${code}m`;
+var wrapAnsi16m3 = (offset = 0) => (red, green, blue) => `\x1B[${38 + offset};2;${red};${green};${blue}m`;
+var styles4 = {
   modifier: {
     reset: [0, 0],
     // 21 isn't widely supported and 22 does the same thing
@@ -50132,39 +49663,39 @@ var styles3 = {
     bgWhiteBright: [107, 49]
   }
 };
-var modifierNames2 = Object.keys(styles3.modifier);
-var foregroundColorNames2 = Object.keys(styles3.color);
-var backgroundColorNames2 = Object.keys(styles3.bgColor);
-var colorNames2 = [...foregroundColorNames2, ...backgroundColorNames2];
-function assembleStyles2() {
+var modifierNames3 = Object.keys(styles4.modifier);
+var foregroundColorNames3 = Object.keys(styles4.color);
+var backgroundColorNames3 = Object.keys(styles4.bgColor);
+var colorNames3 = [...foregroundColorNames3, ...backgroundColorNames3];
+function assembleStyles3() {
   const codes = /* @__PURE__ */ new Map();
-  for (const [groupName, group] of Object.entries(styles3)) {
+  for (const [groupName, group] of Object.entries(styles4)) {
     for (const [styleName, style] of Object.entries(group)) {
-      styles3[styleName] = {
+      styles4[styleName] = {
         open: `\x1B[${style[0]}m`,
         close: `\x1B[${style[1]}m`
       };
-      group[styleName] = styles3[styleName];
+      group[styleName] = styles4[styleName];
       codes.set(style[0], style[1]);
     }
-    Object.defineProperty(styles3, groupName, {
+    Object.defineProperty(styles4, groupName, {
       value: group,
       enumerable: false
     });
   }
-  Object.defineProperty(styles3, "codes", {
+  Object.defineProperty(styles4, "codes", {
     value: codes,
     enumerable: false
   });
-  styles3.color.close = "\x1B[39m";
-  styles3.bgColor.close = "\x1B[49m";
-  styles3.color.ansi = wrapAnsi162();
-  styles3.color.ansi256 = wrapAnsi2562();
-  styles3.color.ansi16m = wrapAnsi16m2();
-  styles3.bgColor.ansi = wrapAnsi162(ANSI_BACKGROUND_OFFSET2);
-  styles3.bgColor.ansi256 = wrapAnsi2562(ANSI_BACKGROUND_OFFSET2);
-  styles3.bgColor.ansi16m = wrapAnsi16m2(ANSI_BACKGROUND_OFFSET2);
-  Object.defineProperties(styles3, {
+  styles4.color.close = "\x1B[39m";
+  styles4.bgColor.close = "\x1B[49m";
+  styles4.color.ansi = wrapAnsi163();
+  styles4.color.ansi256 = wrapAnsi2563();
+  styles4.color.ansi16m = wrapAnsi16m3();
+  styles4.bgColor.ansi = wrapAnsi163(ANSI_BACKGROUND_OFFSET3);
+  styles4.bgColor.ansi256 = wrapAnsi2563(ANSI_BACKGROUND_OFFSET3);
+  styles4.bgColor.ansi16m = wrapAnsi16m3(ANSI_BACKGROUND_OFFSET3);
+  Object.defineProperties(styles4, {
     rgbToAnsi256: {
       value(red, green, blue) {
         if (red === green && green === blue) {
@@ -50202,7 +49733,7 @@ function assembleStyles2() {
       enumerable: false
     },
     hexToAnsi256: {
-      value: (hex) => styles3.rgbToAnsi256(...styles3.hexToRgb(hex)),
+      value: (hex) => styles4.rgbToAnsi256(...styles4.hexToRgb(hex)),
       enumerable: false
     },
     ansi256ToAnsi: {
@@ -50240,20 +49771,20 @@ function assembleStyles2() {
       enumerable: false
     },
     rgbToAnsi: {
-      value: (red, green, blue) => styles3.ansi256ToAnsi(styles3.rgbToAnsi256(red, green, blue)),
+      value: (red, green, blue) => styles4.ansi256ToAnsi(styles4.rgbToAnsi256(red, green, blue)),
       enumerable: false
     },
     hexToAnsi: {
-      value: (hex) => styles3.ansi256ToAnsi(styles3.hexToAnsi256(hex)),
+      value: (hex) => styles4.ansi256ToAnsi(styles4.hexToAnsi256(hex)),
       enumerable: false
     }
   });
-  return styles3;
+  return styles4;
 }
-var ansiStyles2 = assembleStyles2();
-var ansi_styles_default2 = ansiStyles2;
+var ansiStyles3 = assembleStyles3();
+var ansi_styles_default3 = ansiStyles3;
 
-// node_modules/.pnpm/chalk@5.6.2/node_modules/chalk/source/vendor/supports-color/index.js
+// node_modules/chalk/source/vendor/supports-color/index.js
 import process5 from "process";
 import os2 from "os";
 import tty2 from "tty";
@@ -50385,7 +49916,7 @@ var supportsColor = {
 };
 var supports_color_default = supportsColor;
 
-// node_modules/.pnpm/chalk@5.6.2/node_modules/chalk/source/utilities.js
+// node_modules/chalk/source/utilities.js
 function stringReplaceAll(string, substring, replacer) {
   let index = string.indexOf(substring);
   if (index === -1) {
@@ -50415,7 +49946,7 @@ function stringEncaseCRLFWithFirstIndex(string, prefix, postfix, index) {
   return returnValue;
 }
 
-// node_modules/.pnpm/chalk@5.6.2/node_modules/chalk/source/index.js
+// node_modules/chalk/source/index.js
 var { stdout: stdoutColor, stderr: stderrColor } = supports_color_default;
 var GENERATOR = /* @__PURE__ */ Symbol("GENERATOR");
 var STYLER = /* @__PURE__ */ Symbol("STYLER");
@@ -50426,7 +49957,7 @@ var levelMapping = [
   "ansi256",
   "ansi16m"
 ];
-var styles4 = /* @__PURE__ */ Object.create(null);
+var styles5 = /* @__PURE__ */ Object.create(null);
 var applyOptions = (object, options = {}) => {
   if (options.level && !(Number.isInteger(options.level) && options.level >= 0 && options.level <= 3)) {
     throw new Error("The `level` option should be an integer from 0 to 3");
@@ -50444,8 +49975,8 @@ function createChalk(options) {
   return chalkFactory(options);
 }
 Object.setPrototypeOf(createChalk.prototype, Function.prototype);
-for (const [styleName, style] of Object.entries(ansi_styles_default2)) {
-  styles4[styleName] = {
+for (const [styleName, style] of Object.entries(ansi_styles_default3)) {
+  styles5[styleName] = {
     get() {
       const builder = createBuilder(this, createStyler(style.open, style.close, this[STYLER]), this[IS_EMPTY]);
       Object.defineProperty(this, styleName, { value: builder });
@@ -50453,7 +49984,7 @@ for (const [styleName, style] of Object.entries(ansi_styles_default2)) {
     }
   };
 }
-styles4.visible = {
+styles5.visible = {
   get() {
     const builder = createBuilder(this, this[STYLER], true);
     Object.defineProperty(this, "visible", { value: builder });
@@ -50463,35 +49994,35 @@ styles4.visible = {
 var getModelAnsi = (model, level, type, ...arguments_) => {
   if (model === "rgb") {
     if (level === "ansi16m") {
-      return ansi_styles_default2[type].ansi16m(...arguments_);
+      return ansi_styles_default3[type].ansi16m(...arguments_);
     }
     if (level === "ansi256") {
-      return ansi_styles_default2[type].ansi256(ansi_styles_default2.rgbToAnsi256(...arguments_));
+      return ansi_styles_default3[type].ansi256(ansi_styles_default3.rgbToAnsi256(...arguments_));
     }
-    return ansi_styles_default2[type].ansi(ansi_styles_default2.rgbToAnsi(...arguments_));
+    return ansi_styles_default3[type].ansi(ansi_styles_default3.rgbToAnsi(...arguments_));
   }
   if (model === "hex") {
-    return getModelAnsi("rgb", level, type, ...ansi_styles_default2.hexToRgb(...arguments_));
+    return getModelAnsi("rgb", level, type, ...ansi_styles_default3.hexToRgb(...arguments_));
   }
-  return ansi_styles_default2[type][model](...arguments_);
+  return ansi_styles_default3[type][model](...arguments_);
 };
 var usedModels = ["rgb", "hex", "ansi256"];
 for (const model of usedModels) {
-  styles4[model] = {
+  styles5[model] = {
     get() {
       const { level } = this;
       return function(...arguments_) {
-        const styler = createStyler(getModelAnsi(model, levelMapping[level], "color", ...arguments_), ansi_styles_default2.color.close, this[STYLER]);
+        const styler = createStyler(getModelAnsi(model, levelMapping[level], "color", ...arguments_), ansi_styles_default3.color.close, this[STYLER]);
         return createBuilder(this, styler, this[IS_EMPTY]);
       };
     }
   };
   const bgModel = "bg" + model[0].toUpperCase() + model.slice(1);
-  styles4[bgModel] = {
+  styles5[bgModel] = {
     get() {
       const { level } = this;
       return function(...arguments_) {
-        const styler = createStyler(getModelAnsi(model, levelMapping[level], "bgColor", ...arguments_), ansi_styles_default2.bgColor.close, this[STYLER]);
+        const styler = createStyler(getModelAnsi(model, levelMapping[level], "bgColor", ...arguments_), ansi_styles_default3.bgColor.close, this[STYLER]);
         return createBuilder(this, styler, this[IS_EMPTY]);
       };
     }
@@ -50499,7 +50030,7 @@ for (const model of usedModels) {
 }
 var proto = Object.defineProperties(() => {
 }, {
-  ...styles4,
+  ...styles5,
   level: {
     enumerable: true,
     get() {
@@ -50557,12 +50088,12 @@ var applyStyle = (self2, string) => {
   }
   return openAll + string + closeAll;
 };
-Object.defineProperties(createChalk.prototype, styles4);
+Object.defineProperties(createChalk.prototype, styles5);
 var chalk = createChalk();
 var chalkStderr = createChalk({ level: stderrColor ? stderrColor.level : 0 });
 var source_default = chalk;
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/colorize.js
+// node_modules/ink/build/colorize.js
 var rgbRegex = /^rgb\(\s?(\d+),\s?(\d+),\s?(\d+)\s?\)$/;
 var ansiRegex2 = /^ansi256\(\s?(\d+)\s?\)$/;
 var isNamedColor = (color) => {
@@ -50604,7 +50135,7 @@ var colorize = (str2, color, type) => {
 };
 var colorize_default = colorize;
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/render-border.js
+// node_modules/ink/build/render-border.js
 var stylePiece = (segment, fg, bg, dim) => {
   let styled = colorize_default(segment, fg, "foreground");
   styled = colorize_default(styled, bg, "background");
@@ -50675,7 +50206,7 @@ var renderBorder = (x, y, node, output) => {
 };
 var render_border_default = renderBorder;
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/render-background.js
+// node_modules/ink/build/render-background.js
 var renderBackground = (x, y, node, output) => {
   if (!node.style.backgroundColor) {
     return;
@@ -50698,7 +50229,7 @@ var renderBackground = (x, y, node, output) => {
 };
 var render_background_default = renderBackground;
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/render-node-to-output.js
+// node_modules/ink/build/render-node-to-output.js
 var applyPaddingToText = (node, text) => {
   const yogaNode = node.childNodes[0]?.yogaNode;
   if (yogaNode) {
@@ -50806,7 +50337,833 @@ var renderNodeToOutput = (node, output, options) => {
 };
 var render_node_to_output_default = renderNodeToOutput;
 
-// node_modules/.pnpm/@alcalzone+ansi-tokenize@0.3.0/node_modules/@alcalzone/ansi-tokenize/build/consts.js
+// node_modules/is-fullwidth-code-point/index.js
+function isFullwidthCodePoint(codePoint) {
+  if (!Number.isInteger(codePoint)) {
+    return false;
+  }
+  return isFullwidth(codePoint) || isWide(codePoint);
+}
+
+// node_modules/slice-ansi/tokenize-ansi.js
+var ESCAPE_CODE_POINT2 = 27;
+var C1_DCS_CODE_POINT2 = 144;
+var C1_SOS_CODE_POINT2 = 152;
+var C1_CSI_CODE_POINT2 = 155;
+var C1_ST_CODE_POINT2 = 156;
+var C1_OSC_CODE_POINT2 = 157;
+var C1_PM_CODE_POINT2 = 158;
+var C1_APC_CODE_POINT2 = 159;
+var ESCAPES3 = /* @__PURE__ */ new Set([
+  ESCAPE_CODE_POINT2,
+  C1_DCS_CODE_POINT2,
+  C1_SOS_CODE_POINT2,
+  C1_CSI_CODE_POINT2,
+  C1_ST_CODE_POINT2,
+  C1_OSC_CODE_POINT2,
+  C1_PM_CODE_POINT2,
+  C1_APC_CODE_POINT2
+]);
+var ESCAPE2 = "\x1B";
+var ANSI_BELL2 = "\x07";
+var ANSI_CSI3 = "[";
+var ANSI_OSC3 = "]";
+var ANSI_DCS = "P";
+var ANSI_SOS = "X";
+var ANSI_PM = "^";
+var ANSI_APC = "_";
+var ANSI_SGR_TERMINATOR3 = "m";
+var ANSI_OSC_TERMINATOR2 = "\\";
+var ANSI_STRING_TERMINATOR2 = `${ESCAPE2}${ANSI_OSC_TERMINATOR2}`;
+var C1_OSC2 = "\x9D";
+var C1_STRING_TERMINATOR2 = "\x9C";
+var ANSI_HYPERLINK_ESC_PREFIX2 = `${ESCAPE2}${ANSI_OSC3}8;`;
+var ANSI_HYPERLINK_C1_PREFIX2 = `${C1_OSC2}8;`;
+var ANSI_HYPERLINK_ESC_CLOSE = `${ANSI_HYPERLINK_ESC_PREFIX2};`;
+var ANSI_HYPERLINK_C1_CLOSE = `${ANSI_HYPERLINK_C1_PREFIX2};`;
+var CODE_POINT_0 = "0".codePointAt(0);
+var CODE_POINT_9 = "9".codePointAt(0);
+var CODE_POINT_SEMICOLON = ";".codePointAt(0);
+var CODE_POINT_COLON = ":".codePointAt(0);
+var CODE_POINT_CSI_PARAMETER_START2 = "0".codePointAt(0);
+var CODE_POINT_CSI_PARAMETER_END2 = "?".codePointAt(0);
+var CODE_POINT_CSI_INTERMEDIATE_START2 = " ".codePointAt(0);
+var CODE_POINT_CSI_INTERMEDIATE_END2 = "/".codePointAt(0);
+var CODE_POINT_CSI_FINAL_START2 = "@".codePointAt(0);
+var CODE_POINT_CSI_FINAL_END2 = "~".codePointAt(0);
+var REGIONAL_INDICATOR_SYMBOL_LETTER_A = 127462;
+var REGIONAL_INDICATOR_SYMBOL_LETTER_Z = 127487;
+var SGR_RESET_CODE2 = 0;
+var SGR_EXTENDED_FOREGROUND_CODE = 38;
+var SGR_DEFAULT_FOREGROUND_CODE = 39;
+var SGR_EXTENDED_BACKGROUND_CODE = 48;
+var SGR_DEFAULT_BACKGROUND_CODE = 49;
+var SGR_COLOR_TYPE_ANSI_256 = 5;
+var SGR_COLOR_TYPE_TRUECOLOR = 2;
+var SGR_ANSI_256_FRAGMENT_LENGTH = 3;
+var SGR_TRUECOLOR_FRAGMENT_LENGTH = 5;
+var SGR_ANSI_256_LAST_PARAMETER_OFFSET = 2;
+var SGR_TRUECOLOR_LAST_PARAMETER_OFFSET = 4;
+var VARIATION_SELECTOR_16_CODE_POINT = 65039;
+var COMBINING_ENCLOSING_KEYCAP_CODE_POINT = 8419;
+var EMOJI_PRESENTATION_GRAPHEME_REGEX = new RegExp("\\p{Emoji_Presentation}", "v");
+var GRAPHEME_SEGMENTER2 = new Intl.Segmenter(void 0, { granularity: "grapheme" });
+var endCodeNumbers2 = /* @__PURE__ */ new Set();
+for (const [, end] of ansi_styles_default.codes) {
+  endCodeNumbers2.add(end);
+}
+function isSgrParameterCharacter(codePoint) {
+  return codePoint >= CODE_POINT_0 && codePoint <= CODE_POINT_9 || codePoint === CODE_POINT_SEMICOLON || codePoint === CODE_POINT_COLON;
+}
+function isCsiParameterCharacter3(codePoint) {
+  return codePoint >= CODE_POINT_CSI_PARAMETER_START2 && codePoint <= CODE_POINT_CSI_PARAMETER_END2;
+}
+function isCsiIntermediateCharacter3(codePoint) {
+  return codePoint >= CODE_POINT_CSI_INTERMEDIATE_START2 && codePoint <= CODE_POINT_CSI_INTERMEDIATE_END2;
+}
+function isCsiFinalCharacter3(codePoint) {
+  return codePoint >= CODE_POINT_CSI_FINAL_START2 && codePoint <= CODE_POINT_CSI_FINAL_END2;
+}
+function isRegionalIndicatorCodePoint(codePoint) {
+  return codePoint >= REGIONAL_INDICATOR_SYMBOL_LETTER_A && codePoint <= REGIONAL_INDICATOR_SYMBOL_LETTER_Z;
+}
+function createControlParseResult2(code, endIndex) {
+  return {
+    token: {
+      type: "control",
+      code
+    },
+    endIndex
+  };
+}
+function isEmojiStyleGrapheme(grapheme) {
+  if (EMOJI_PRESENTATION_GRAPHEME_REGEX.test(grapheme)) {
+    return true;
+  }
+  for (const character of grapheme) {
+    const codePoint = character.codePointAt(0);
+    if (codePoint === VARIATION_SELECTOR_16_CODE_POINT || codePoint === COMBINING_ENCLOSING_KEYCAP_CODE_POINT) {
+      return true;
+    }
+  }
+  return false;
+}
+function getGraphemeWidth(grapheme) {
+  let regionalIndicatorCount = 0;
+  for (const character of grapheme) {
+    const codePoint = character.codePointAt(0);
+    if (isFullwidthCodePoint(codePoint)) {
+      return 2;
+    }
+    if (isRegionalIndicatorCodePoint(codePoint)) {
+      regionalIndicatorCount++;
+    }
+  }
+  if (regionalIndicatorCount >= 1) {
+    return 2;
+  }
+  if (isEmojiStyleGrapheme(grapheme)) {
+    return 2;
+  }
+  return 1;
+}
+function getSgrPrefix2(code) {
+  if (code.startsWith("\x9B")) {
+    return "\x9B";
+  }
+  return `${ESCAPE2}${ANSI_CSI3}`;
+}
+function createSgrCode2(prefix, values) {
+  return `${prefix}${values.join(";")}${ANSI_SGR_TERMINATOR3}`;
+}
+function getSgrFragments2(code) {
+  const fragments = [];
+  const sgrPrefix = getSgrPrefix2(code);
+  let parameterString;
+  if (code.startsWith(`${ESCAPE2}${ANSI_CSI3}`)) {
+    parameterString = code.slice(2, -1);
+  } else if (code.startsWith("\x9B")) {
+    parameterString = code.slice(1, -1);
+  } else {
+    return fragments;
+  }
+  const rawCodes = parameterString.length === 0 ? [String(SGR_RESET_CODE2)] : parameterString.split(";");
+  let index = 0;
+  while (index < rawCodes.length) {
+    const codeNumber = Number.parseInt(rawCodes[index], 10);
+    if (Number.isNaN(codeNumber)) {
+      index++;
+      continue;
+    }
+    if (codeNumber === SGR_RESET_CODE2) {
+      fragments.push({ type: "reset" });
+      index++;
+      continue;
+    }
+    if (codeNumber === SGR_EXTENDED_FOREGROUND_CODE || codeNumber === SGR_EXTENDED_BACKGROUND_CODE) {
+      const colorType = Number.parseInt(rawCodes[index + 1], 10);
+      if (colorType === SGR_COLOR_TYPE_ANSI_256 && index + SGR_ANSI_256_LAST_PARAMETER_OFFSET < rawCodes.length) {
+        const openCode3 = createSgrCode2(sgrPrefix, rawCodes.slice(index, index + SGR_ANSI_256_FRAGMENT_LENGTH));
+        fragments.push({
+          type: "start",
+          code: openCode3,
+          endCode: ansi_styles_default.color.ansi(codeNumber === SGR_EXTENDED_FOREGROUND_CODE ? SGR_DEFAULT_FOREGROUND_CODE : SGR_DEFAULT_BACKGROUND_CODE)
+        });
+        index += SGR_ANSI_256_FRAGMENT_LENGTH;
+        continue;
+      }
+      if (colorType === SGR_COLOR_TYPE_TRUECOLOR && index + SGR_TRUECOLOR_LAST_PARAMETER_OFFSET < rawCodes.length) {
+        const openCode3 = createSgrCode2(sgrPrefix, rawCodes.slice(index, index + SGR_TRUECOLOR_FRAGMENT_LENGTH));
+        fragments.push({
+          type: "start",
+          code: openCode3,
+          endCode: ansi_styles_default.color.ansi(codeNumber === SGR_EXTENDED_FOREGROUND_CODE ? SGR_DEFAULT_FOREGROUND_CODE : SGR_DEFAULT_BACKGROUND_CODE)
+        });
+        index += SGR_TRUECOLOR_FRAGMENT_LENGTH;
+        continue;
+      }
+      const openCode2 = createSgrCode2(sgrPrefix, [rawCodes[index]]);
+      fragments.push({
+        type: "start",
+        code: openCode2,
+        endCode: ansi_styles_default.color.ansi(codeNumber === SGR_EXTENDED_FOREGROUND_CODE ? SGR_DEFAULT_FOREGROUND_CODE : SGR_DEFAULT_BACKGROUND_CODE)
+      });
+      index++;
+      continue;
+    }
+    if (endCodeNumbers2.has(codeNumber)) {
+      fragments.push({
+        type: "end",
+        endCode: ansi_styles_default.color.ansi(codeNumber)
+      });
+      index++;
+      continue;
+    }
+    const mappedEndCode = ansi_styles_default.codes.get(codeNumber);
+    if (mappedEndCode !== void 0) {
+      const openCode2 = createSgrCode2(sgrPrefix, [rawCodes[index]]);
+      fragments.push({
+        type: "start",
+        code: openCode2,
+        endCode: ansi_styles_default.color.ansi(mappedEndCode)
+      });
+      index++;
+      continue;
+    }
+    const openCode = createSgrCode2(sgrPrefix, [rawCodes[index]]);
+    fragments.push({
+      type: "start",
+      code: openCode,
+      endCode: ansi_styles_default.reset.open
+    });
+    index++;
+  }
+  if (fragments.length === 0) {
+    fragments.push({ type: "reset" });
+  }
+  return fragments;
+}
+function parseCsiCode2(string, index) {
+  const escapeCodePoint = string.codePointAt(index);
+  let sequenceStartIndex;
+  if (escapeCodePoint === ESCAPE_CODE_POINT2) {
+    if (string[index + 1] !== ANSI_CSI3) {
+      return;
+    }
+    sequenceStartIndex = index + 2;
+  } else if (escapeCodePoint === C1_CSI_CODE_POINT2) {
+    sequenceStartIndex = index + 1;
+  } else {
+    return;
+  }
+  let hasCanonicalSgrParameters = true;
+  for (let sequenceIndex = sequenceStartIndex; sequenceIndex < string.length; sequenceIndex++) {
+    const codePoint = string.codePointAt(sequenceIndex);
+    if (isCsiFinalCharacter3(codePoint)) {
+      const code = string.slice(index, sequenceIndex + 1);
+      if (string[sequenceIndex] !== ANSI_SGR_TERMINATOR3 || !hasCanonicalSgrParameters) {
+        return createControlParseResult2(code, sequenceIndex + 1);
+      }
+      return {
+        token: {
+          type: "sgr",
+          code,
+          fragments: getSgrFragments2(code)
+        },
+        endIndex: sequenceIndex + 1
+      };
+    }
+    if (isCsiParameterCharacter3(codePoint)) {
+      if (!isSgrParameterCharacter(codePoint)) {
+        hasCanonicalSgrParameters = false;
+      }
+      continue;
+    }
+    if (isCsiIntermediateCharacter3(codePoint)) {
+      hasCanonicalSgrParameters = false;
+      continue;
+    }
+    const endIndex = sequenceIndex;
+    return createControlParseResult2(string.slice(index, endIndex), endIndex);
+  }
+  return createControlParseResult2(string.slice(index), string.length);
+}
+function parseHyperlinkCode(string, index) {
+  let hyperlinkPrefix;
+  let hyperlinkClose;
+  const codePoint = string.codePointAt(index);
+  if (codePoint === ESCAPE_CODE_POINT2 && string.startsWith(ANSI_HYPERLINK_ESC_PREFIX2, index)) {
+    hyperlinkPrefix = ANSI_HYPERLINK_ESC_PREFIX2;
+    hyperlinkClose = ANSI_HYPERLINK_ESC_CLOSE;
+  } else if (codePoint === C1_OSC_CODE_POINT2 && string.startsWith(ANSI_HYPERLINK_C1_PREFIX2, index)) {
+    hyperlinkPrefix = ANSI_HYPERLINK_C1_PREFIX2;
+    hyperlinkClose = ANSI_HYPERLINK_C1_CLOSE;
+  } else {
+    return;
+  }
+  const uriStart = string.indexOf(";", index + hyperlinkPrefix.length);
+  if (uriStart === -1) {
+    return createControlParseResult2(string.slice(index), string.length);
+  }
+  for (let sequenceIndex = uriStart + 1; sequenceIndex < string.length; sequenceIndex++) {
+    const character = string[sequenceIndex];
+    if (character === ANSI_BELL2) {
+      const code = string.slice(index, sequenceIndex + 1);
+      const action = sequenceIndex === uriStart + 1 ? "close" : "open";
+      return {
+        token: {
+          type: "hyperlink",
+          code,
+          action,
+          closePrefix: hyperlinkClose,
+          terminator: ANSI_BELL2
+        },
+        endIndex: sequenceIndex + 1
+      };
+    }
+    if (character === ESCAPE2 && string[sequenceIndex + 1] === ANSI_OSC_TERMINATOR2) {
+      const code = string.slice(index, sequenceIndex + 2);
+      const action = sequenceIndex === uriStart + 1 ? "close" : "open";
+      return {
+        token: {
+          type: "hyperlink",
+          code,
+          action,
+          closePrefix: hyperlinkClose,
+          terminator: ANSI_STRING_TERMINATOR2
+        },
+        endIndex: sequenceIndex + 2
+      };
+    }
+    if (character === C1_STRING_TERMINATOR2) {
+      const code = string.slice(index, sequenceIndex + 1);
+      const action = sequenceIndex === uriStart + 1 ? "close" : "open";
+      return {
+        token: {
+          type: "hyperlink",
+          code,
+          action,
+          closePrefix: hyperlinkClose,
+          terminator: C1_STRING_TERMINATOR2
+        },
+        endIndex: sequenceIndex + 1
+      };
+    }
+  }
+  return createControlParseResult2(string.slice(index), string.length);
+}
+function parseControlStringCode2(string, index) {
+  const codePoint = string.codePointAt(index);
+  let sequenceStartIndex;
+  let supportsBellTerminator = false;
+  switch (codePoint) {
+    case ESCAPE_CODE_POINT2: {
+      const command = string[index + 1];
+      switch (command) {
+        case ANSI_OSC3: {
+          sequenceStartIndex = index + 2;
+          supportsBellTerminator = true;
+          break;
+        }
+        case ANSI_DCS:
+        case ANSI_SOS:
+        case ANSI_PM:
+        case ANSI_APC: {
+          sequenceStartIndex = index + 2;
+          break;
+        }
+        case ANSI_OSC_TERMINATOR2: {
+          return createControlParseResult2(ANSI_STRING_TERMINATOR2, index + 2);
+        }
+        default: {
+          return;
+        }
+      }
+      break;
+    }
+    case C1_OSC_CODE_POINT2: {
+      sequenceStartIndex = index + 1;
+      supportsBellTerminator = true;
+      break;
+    }
+    case C1_DCS_CODE_POINT2:
+    case C1_SOS_CODE_POINT2:
+    case C1_PM_CODE_POINT2:
+    case C1_APC_CODE_POINT2: {
+      sequenceStartIndex = index + 1;
+      break;
+    }
+    case C1_ST_CODE_POINT2: {
+      return createControlParseResult2(C1_STRING_TERMINATOR2, index + 1);
+    }
+    default: {
+      return;
+    }
+  }
+  for (let sequenceIndex = sequenceStartIndex; sequenceIndex < string.length; sequenceIndex++) {
+    if (supportsBellTerminator && string[sequenceIndex] === ANSI_BELL2) {
+      return createControlParseResult2(string.slice(index, sequenceIndex + 1), sequenceIndex + 1);
+    }
+    if (string[sequenceIndex] === ESCAPE2 && string[sequenceIndex + 1] === ANSI_OSC_TERMINATOR2) {
+      return createControlParseResult2(string.slice(index, sequenceIndex + 2), sequenceIndex + 2);
+    }
+    if (string[sequenceIndex] === C1_STRING_TERMINATOR2) {
+      return createControlParseResult2(string.slice(index, sequenceIndex + 1), sequenceIndex + 1);
+    }
+  }
+  return createControlParseResult2(string.slice(index), string.length);
+}
+function parseAnsiCode2(string, index) {
+  const codePoint = string.codePointAt(index);
+  if (codePoint === ESCAPE_CODE_POINT2 || codePoint === C1_OSC_CODE_POINT2) {
+    const hyperlinkCode = parseHyperlinkCode(string, index);
+    if (hyperlinkCode) {
+      return hyperlinkCode;
+    }
+  }
+  const controlStringCode = parseControlStringCode2(string, index);
+  if (controlStringCode) {
+    return controlStringCode;
+  }
+  return parseCsiCode2(string, index);
+}
+function appendTrailingAnsiTokens(string, index, tokens) {
+  while (index < string.length) {
+    const nextCodePoint = string.codePointAt(index);
+    if (!ESCAPES3.has(nextCodePoint)) {
+      break;
+    }
+    const escapeCode = parseAnsiCode2(string, index);
+    if (!escapeCode) {
+      break;
+    }
+    tokens.push(escapeCode.token);
+    index = escapeCode.endIndex;
+  }
+  return index;
+}
+function parseCharacterTokenWithRawSegmentation2(string, index, graphemeSegments) {
+  const segment = graphemeSegments.containing(index);
+  if (!segment || segment.index !== index) {
+    return;
+  }
+  return {
+    token: {
+      type: "character",
+      // Intentionally preserve UAX29 behavior (GB3): CRLF is one grapheme cluster.
+      value: segment.segment,
+      visibleWidth: getGraphemeWidth(segment.segment),
+      isGraphemeContinuation: false
+    },
+    endIndex: index + segment.segment.length
+  };
+}
+function collectVisibleCharacters(string) {
+  const visibleCharacters = [];
+  let index = 0;
+  while (index < string.length) {
+    const codePoint = string.codePointAt(index);
+    if (ESCAPES3.has(codePoint)) {
+      const code = parseAnsiCode2(string, index);
+      if (code) {
+        index = code.endIndex;
+        continue;
+      }
+    }
+    const value = String.fromCodePoint(codePoint);
+    visibleCharacters.push({
+      value,
+      visibleWidth: 1,
+      isGraphemeContinuation: false
+    });
+    index += value.length;
+  }
+  return visibleCharacters;
+}
+function applyGraphemeMetadata(visibleCharacters) {
+  if (visibleCharacters.length === 0) {
+    return;
+  }
+  const visibleString = visibleCharacters.map(({ value }) => value).join("");
+  const scalarOffsets = [];
+  let scalarOffset = 0;
+  for (const visibleCharacter of visibleCharacters) {
+    scalarOffsets.push(scalarOffset);
+    scalarOffset += visibleCharacter.value.length;
+  }
+  let scalarIndex = 0;
+  for (const segment of GRAPHEME_SEGMENTER2.segment(visibleString)) {
+    while (scalarIndex < visibleCharacters.length && scalarOffsets[scalarIndex] < segment.index) {
+      scalarIndex++;
+    }
+    let graphemeIndex = scalarIndex;
+    let isFirstInGrapheme = true;
+    while (graphemeIndex < visibleCharacters.length && scalarOffsets[graphemeIndex] < segment.index + segment.segment.length) {
+      visibleCharacters[graphemeIndex].visibleWidth = isFirstInGrapheme ? getGraphemeWidth(segment.segment) : 0;
+      visibleCharacters[graphemeIndex].isGraphemeContinuation = !isFirstInGrapheme;
+      isFirstInGrapheme = false;
+      graphemeIndex++;
+    }
+    scalarIndex = graphemeIndex;
+  }
+}
+function tokenizeAnsiWithVisibleSegmentation2(string, { endCharacter = Number.POSITIVE_INFINITY } = {}) {
+  const tokens = [];
+  const visibleCharacters = collectVisibleCharacters(string);
+  applyGraphemeMetadata(visibleCharacters);
+  let index = 0;
+  let visibleCharacterIndex = 0;
+  let visibleCount = 0;
+  while (index < string.length) {
+    const codePoint = string.codePointAt(index);
+    if (ESCAPES3.has(codePoint)) {
+      const code = parseAnsiCode2(string, index);
+      if (code) {
+        tokens.push(code.token);
+        index = code.endIndex;
+        continue;
+      }
+    }
+    const value = String.fromCodePoint(codePoint);
+    const visibleCharacter = visibleCharacters[visibleCharacterIndex];
+    let visibleWidth = isFullwidthCodePoint(codePoint) ? 2 : value.length;
+    if (visibleCharacter) {
+      visibleWidth = visibleCharacter.visibleWidth;
+    }
+    const token = {
+      type: "character",
+      value,
+      visibleWidth,
+      isGraphemeContinuation: visibleCharacter ? visibleCharacter.isGraphemeContinuation : false
+    };
+    tokens.push(token);
+    index += value.length;
+    visibleCharacterIndex++;
+    visibleCount += token.visibleWidth;
+    if (visibleCount >= endCharacter) {
+      const nextVisibleCharacter = visibleCharacters[visibleCharacterIndex];
+      if (!nextVisibleCharacter || !nextVisibleCharacter.isGraphemeContinuation) {
+        index = appendTrailingAnsiTokens(string, index, tokens);
+        break;
+      }
+    }
+  }
+  return tokens;
+}
+function areValuesInSameGrapheme2(leftValue, rightValue) {
+  const pair = `${leftValue}${rightValue}`;
+  const splitIndex = leftValue.length;
+  for (const segment of GRAPHEME_SEGMENTER2.segment(pair)) {
+    if (segment.index === splitIndex) {
+      return false;
+    }
+    if (segment.index > splitIndex) {
+      return true;
+    }
+  }
+  return true;
+}
+function hasAnsiSplitContinuationAhead(string, startIndex, previousVisibleValue, graphemeSegments) {
+  if (!previousVisibleValue) {
+    return false;
+  }
+  let index = startIndex;
+  let hasAnsiCode = false;
+  while (index < string.length) {
+    const codePoint = string.codePointAt(index);
+    if (ESCAPES3.has(codePoint)) {
+      const code = parseAnsiCode2(string, index);
+      if (code) {
+        hasAnsiCode = true;
+        index = code.endIndex;
+        continue;
+      }
+    }
+    if (!hasAnsiCode) {
+      return false;
+    }
+    const characterToken = parseCharacterTokenWithRawSegmentation2(string, index, graphemeSegments);
+    if (!characterToken) {
+      return true;
+    }
+    return areValuesInSameGrapheme2(previousVisibleValue, characterToken.token.value);
+  }
+  return false;
+}
+function tokenizeAnsi3(string, { endCharacter = Number.POSITIVE_INFINITY } = {}) {
+  const tokens = [];
+  const graphemeSegments = GRAPHEME_SEGMENTER2.segment(string);
+  let index = 0;
+  let visibleCount = 0;
+  let previousVisibleValue;
+  let hasAnsiSinceLastVisible = false;
+  while (index < string.length) {
+    const codePoint = string.codePointAt(index);
+    if (ESCAPES3.has(codePoint)) {
+      const code = parseAnsiCode2(string, index);
+      if (code) {
+        tokens.push(code.token);
+        index = code.endIndex;
+        hasAnsiSinceLastVisible = true;
+        continue;
+      }
+    }
+    const characterToken = parseCharacterTokenWithRawSegmentation2(string, index, graphemeSegments);
+    if (!characterToken) {
+      return tokenizeAnsiWithVisibleSegmentation2(string, { endCharacter });
+    }
+    if (hasAnsiSinceLastVisible && previousVisibleValue && areValuesInSameGrapheme2(previousVisibleValue, characterToken.token.value)) {
+      return tokenizeAnsiWithVisibleSegmentation2(string, { endCharacter });
+    }
+    tokens.push(characterToken.token);
+    index = characterToken.endIndex;
+    visibleCount += characterToken.token.visibleWidth;
+    hasAnsiSinceLastVisible = false;
+    previousVisibleValue = characterToken.token.value;
+    if (visibleCount >= endCharacter) {
+      if (hasAnsiSplitContinuationAhead(string, index, previousVisibleValue, graphemeSegments)) {
+        return tokenizeAnsiWithVisibleSegmentation2(string, { endCharacter });
+      }
+      index = appendTrailingAnsiTokens(string, index, tokens);
+      break;
+    }
+  }
+  return tokens;
+}
+
+// node_modules/slice-ansi/index.js
+function applySgrFragments(activeStyles, fragments) {
+  for (const fragment of fragments) {
+    switch (fragment.type) {
+      case "reset": {
+        activeStyles.clear();
+        break;
+      }
+      case "end": {
+        activeStyles.delete(fragment.endCode);
+        break;
+      }
+      case "start": {
+        activeStyles.delete(fragment.endCode);
+        activeStyles.set(fragment.endCode, fragment.code);
+        break;
+      }
+      default: {
+        break;
+      }
+    }
+  }
+  return activeStyles;
+}
+function undoAnsiCodes(activeStyles) {
+  return [...activeStyles.keys()].toReversed().join("");
+}
+function closeHyperlink(hyperlinkToken) {
+  return `${hyperlinkToken.closePrefix}${hyperlinkToken.terminator}`;
+}
+function shouldIncludeSgrAfterEnd(token, activeStyles) {
+  let hasStartFragment = false;
+  let hasClosingEffect = false;
+  for (const fragment of token.fragments) {
+    if (fragment.type === "start") {
+      hasStartFragment = true;
+      continue;
+    }
+    if (fragment.type === "reset" && activeStyles.size > 0) {
+      hasClosingEffect = true;
+      continue;
+    }
+    if (fragment.type === "end" && activeStyles.has(fragment.endCode)) {
+      hasClosingEffect = true;
+    }
+  }
+  return hasClosingEffect && !hasStartFragment;
+}
+function hasSgrStartFragment(token) {
+  return token.fragments.some((fragment) => fragment.type === "start");
+}
+function discardPendingHyperlink(state) {
+  if (state.activeHyperlink && !state.activeHyperlinkHasVisibleText && state.activeHyperlinkOutputIndex !== void 0) {
+    const openCodeLength = state.activeHyperlink.code.length;
+    state.returnValue = state.returnValue.slice(0, state.activeHyperlinkOutputIndex) + state.returnValue.slice(state.activeHyperlinkOutputIndex + openCodeLength);
+    if (state.pendingSgrOutputIndex !== void 0 && state.pendingSgrOutputIndex > state.activeHyperlinkOutputIndex) {
+      state.pendingSgrOutputIndex -= openCodeLength;
+    }
+  }
+  state.activeHyperlink = void 0;
+  state.activeHyperlinkHasVisibleText = false;
+  state.activeHyperlinkOutputIndex = void 0;
+}
+function settleActiveHyperlink(state) {
+  if (state.activeHyperlinkHasVisibleText) {
+    state.returnValue += closeHyperlink(state.activeHyperlink);
+  } else {
+    discardPendingHyperlink(state);
+  }
+}
+function applySgrToken2(state) {
+  if (state.isPastEnd && !shouldIncludeSgrAfterEnd(state.token, state.activeStyles)) {
+    return;
+  }
+  if (state.include && hasSgrStartFragment(state.token) && state.pendingSgrOutputIndex === void 0) {
+    state.pendingSgrOutputIndex = state.returnValue.length;
+    state.pendingSgrActiveStyles = new Map(state.activeStyles);
+  }
+  state.activeStyles = applySgrFragments(state.activeStyles, state.token.fragments);
+  if (state.include) {
+    state.returnValue += state.token.code;
+  }
+}
+function applyHyperlinkToken(state) {
+  if (state.isPastEnd && (state.token.action !== "close" || !state.activeHyperlink)) {
+    return;
+  }
+  if (state.token.action === "open") {
+    if (state.activeHyperlink) {
+      settleActiveHyperlink(state);
+    }
+    state.activeHyperlink = state.token;
+    state.activeHyperlinkHasVisibleText = false;
+    state.activeHyperlinkOutputIndex = void 0;
+    if (state.include) {
+      state.activeHyperlinkOutputIndex = state.returnValue.length;
+    }
+  } else if (state.token.action === "close") {
+    if (state.include && state.activeHyperlink && !state.activeHyperlinkHasVisibleText) {
+      discardPendingHyperlink(state);
+      return;
+    }
+    state.activeHyperlink = void 0;
+    state.activeHyperlinkHasVisibleText = false;
+    state.activeHyperlinkOutputIndex = void 0;
+  }
+  if (state.include) {
+    state.returnValue += state.token.code;
+  }
+}
+function applyControlToken(state) {
+  if (!state.isPastEnd && state.include) {
+    state.returnValue += state.token.code;
+  }
+}
+function applyCharacterToken(state) {
+  if (!state.include && state.position >= state.start && !state.token.isGraphemeContinuation) {
+    state.include = true;
+    state.returnValue = [...state.activeStyles.values()].join("");
+    if (state.activeHyperlink) {
+      state.activeHyperlinkOutputIndex = state.returnValue.length;
+      state.returnValue += state.activeHyperlink.code;
+    }
+  }
+  if (state.include) {
+    state.returnValue += state.token.value;
+    state.pendingSgrOutputIndex = void 0;
+    state.pendingSgrActiveStyles = void 0;
+    if (state.activeHyperlink) {
+      state.activeHyperlinkHasVisibleText = true;
+    }
+  }
+  state.position += state.token.visibleWidth;
+}
+var tokenHandlers = {
+  sgr: applySgrToken2,
+  hyperlink: applyHyperlinkToken,
+  control: applyControlToken,
+  character: applyCharacterToken
+};
+function applyToken(state) {
+  tokenHandlers[state.token.type]?.(state);
+}
+function createHasContinuationAheadMap(tokens) {
+  const hasContinuationAhead = Array.from({ length: tokens.length }, () => false);
+  let nextCharacterIsContinuation = false;
+  for (let tokenIndex = tokens.length - 1; tokenIndex >= 0; tokenIndex--) {
+    const token = tokens[tokenIndex];
+    hasContinuationAhead[tokenIndex] = nextCharacterIsContinuation;
+    if (token.type === "character") {
+      nextCharacterIsContinuation = Boolean(token.isGraphemeContinuation);
+    }
+  }
+  return hasContinuationAhead;
+}
+function isPastEndBoundary(token, position, end) {
+  if (end === void 0) {
+    return false;
+  }
+  if (position >= end) {
+    return true;
+  }
+  return token.type === "character" && !token.isGraphemeContinuation && position + token.visibleWidth > end;
+}
+function sliceAnsi2(string, start, end) {
+  const tokens = tokenizeAnsi3(string, { endCharacter: end });
+  const hasContinuationAhead = createHasContinuationAheadMap(tokens);
+  const state = {
+    start,
+    token: void 0,
+    isPastEnd: false,
+    activeStyles: /* @__PURE__ */ new Map(),
+    activeHyperlink: void 0,
+    activeHyperlinkHasVisibleText: false,
+    activeHyperlinkOutputIndex: void 0,
+    pendingSgrOutputIndex: void 0,
+    pendingSgrActiveStyles: void 0,
+    position: 0,
+    returnValue: "",
+    include: false
+  };
+  for (const [tokenIndex, token] of tokens.entries()) {
+    let isPastEnd = isPastEndBoundary(token, state.position, end);
+    if (isPastEnd && token.type !== "character" && hasContinuationAhead[tokenIndex]) {
+      isPastEnd = false;
+    }
+    if (isPastEnd && token.type === "character" && !token.isGraphemeContinuation) {
+      if (state.activeHyperlink && !state.activeHyperlinkHasVisibleText) {
+        discardPendingHyperlink(state);
+      }
+      if (state.pendingSgrOutputIndex !== void 0) {
+        state.returnValue = state.returnValue.slice(0, state.pendingSgrOutputIndex);
+        state.activeStyles = state.pendingSgrActiveStyles;
+        state.pendingSgrOutputIndex = void 0;
+        state.pendingSgrActiveStyles = void 0;
+      }
+      break;
+    }
+    state.token = token;
+    state.isPastEnd = isPastEnd;
+    applyToken(state);
+  }
+  if (!state.include) {
+    return "";
+  }
+  if (state.activeHyperlink) {
+    settleActiveHyperlink(state);
+  }
+  state.returnValue += undoAnsiCodes(state.activeStyles);
+  return state.returnValue;
+}
+
+// node_modules/@alcalzone/ansi-tokenize/build/consts.js
 var BEL2 = "\x07";
 var ESC2 = "\x1B";
 var BACKSLASH = "\\";
@@ -50823,19 +51180,27 @@ var CC_0 = "0".charCodeAt(0);
 var CC_9 = "9".charCodeAt(0);
 var CC_SEMI = ";".charCodeAt(0);
 var CC_M = "m".charCodeAt(0);
-var ESCAPES3 = /* @__PURE__ */ new Set([CC_ESC, 155]);
+var ESCAPES4 = /* @__PURE__ */ new Set([CC_ESC, 155]);
 var linkCodePrefix = `${ESC2}${OSC2}8;`;
 var linkCodePrefixCharCodes = linkCodePrefix.split("").map((char) => char.charCodeAt(0));
 var linkEndCode = `${ESC2}${OSC2}8;;${BEL2}`;
 var linkEndCodeST = `${ESC2}${OSC2}8;;${ESC2}${BACKSLASH}`;
 var linkEndCodeC1ST = `${ESC2}${OSC2}8;;${C1_ST}`;
 
-// node_modules/.pnpm/@alcalzone+ansi-tokenize@0.3.0/node_modules/@alcalzone/ansi-tokenize/build/ansiCodes.js
+// node_modules/@alcalzone/ansi-tokenize/build/ansiCodes.js
+var underlineColorEndCode = "\x1B[59m";
 var endCodesSet = /* @__PURE__ */ new Set();
 var endCodesMap = /* @__PURE__ */ new Map();
 for (const [start, end] of ansi_styles_default.codes) {
   endCodesSet.add(ansi_styles_default.color.ansi(end));
   endCodesMap.set(ansi_styles_default.color.ansi(start), ansi_styles_default.color.ansi(end));
+}
+endCodesSet.add(underlineColorEndCode);
+var linkEndCodes = /* @__PURE__ */ new Set([linkEndCode, linkEndCodeST, linkEndCodeC1ST]);
+for (const code of linkEndCodes)
+  endCodesSet.add(code);
+function normalizeLinkEndCode(endCode) {
+  return endCode.charCodeAt(1) === CC_OSC && linkEndCodes.has(endCode) ? linkEndCode : endCode;
 }
 function getEndCode(code) {
   if (endCodesSet.has(code))
@@ -50854,6 +51219,8 @@ function getEndCode(code) {
     return ansi_styles_default.color.close;
   } else if (code.startsWith("48")) {
     return ansi_styles_default.bgColor.close;
+  } else if (code.startsWith("58")) {
+    return underlineColorEndCode;
   }
   const ret = ansi_styles_default.codes.get(parseInt(code, 10));
   if (ret) {
@@ -50870,7 +51237,7 @@ function isIntensityCode(code) {
   return code.code === ansi_styles_default.bold.open || code.code === ansi_styles_default.dim.open;
 }
 
-// node_modules/.pnpm/@alcalzone+ansi-tokenize@0.3.0/node_modules/@alcalzone/ansi-tokenize/build/reduce.js
+// node_modules/@alcalzone/ansi-tokenize/build/reduce.js
 function reduceAnsiCodes(codes) {
   return reduceAnsiCodesIncremental([], codes);
 }
@@ -50880,14 +51247,16 @@ function reduceAnsiCodesIncremental(codes, newCodes) {
     if (code.code === ansi_styles_default.reset.open) {
       ret = [];
     } else if (endCodesSet.has(code.code)) {
-      ret = ret.filter((retCode) => retCode.endCode !== code.code);
+      const endCode = normalizeLinkEndCode(code.code);
+      ret = ret.filter((retCode) => normalizeLinkEndCode(retCode.endCode) !== endCode);
     } else {
       if (isIntensityCode(code)) {
         if (!ret.find((retCode) => retCode.code === code.code && retCode.endCode === code.endCode)) {
           ret.push(code);
         }
       } else {
-        ret = ret.filter((retCode) => retCode.endCode !== code.endCode);
+        const endCode = normalizeLinkEndCode(code.endCode);
+        ret = ret.filter((retCode) => normalizeLinkEndCode(retCode.endCode) !== endCode);
         ret.push(code);
       }
     }
@@ -50895,7 +51264,7 @@ function reduceAnsiCodesIncremental(codes, newCodes) {
   return ret;
 }
 
-// node_modules/.pnpm/@alcalzone+ansi-tokenize@0.3.0/node_modules/@alcalzone/ansi-tokenize/build/undo.js
+// node_modules/@alcalzone/ansi-tokenize/build/undo.js
 function undoAnsiCodes2(codes) {
   return reduceAnsiCodes(codes).reverse().map((code) => ({
     ...code,
@@ -50903,26 +51272,26 @@ function undoAnsiCodes2(codes) {
   }));
 }
 
-// node_modules/.pnpm/@alcalzone+ansi-tokenize@0.3.0/node_modules/@alcalzone/ansi-tokenize/build/diff.js
+// node_modules/@alcalzone/ansi-tokenize/build/diff.js
 function diffAnsiCodes(from, to) {
-  const endCodesInTo = new Set(to.map((code) => code.endCode));
+  const endCodesInTo = new Set(to.map((code) => normalizeLinkEndCode(code.endCode)));
   const startCodesInTo = new Set(to.map((code) => code.code));
   const startCodesInFrom = new Set(from.map((code) => code.code));
+  const stylesToUndo = from.filter((code) => {
+    if (isIntensityCode(code)) {
+      return !startCodesInTo.has(code.code);
+    }
+    return !endCodesInTo.has(normalizeLinkEndCode(code.endCode));
+  });
+  const undoesIntensity = stylesToUndo.some(isIntensityCode);
   return [
-    // Ignore all styles in `from` that are not overwritten or removed by `to`
-    // Disable all styles in `from` that are removed in `to`
-    ...undoAnsiCodes2(from.filter((code) => {
-      if (isIntensityCode(code)) {
-        return !startCodesInTo.has(code.code);
-      }
-      return !endCodesInTo.has(code.endCode);
-    })),
+    ...undoAnsiCodes2(stylesToUndo),
     // Add all styles in `to` that don't exist in `from`
-    ...to.filter((code) => !startCodesInFrom.has(code.code))
+    ...to.filter((code) => !startCodesInFrom.has(code.code) || undoesIntensity && isIntensityCode(code))
   ];
 }
 
-// node_modules/.pnpm/@alcalzone+ansi-tokenize@0.3.0/node_modules/@alcalzone/ansi-tokenize/build/styledChars.js
+// node_modules/@alcalzone/ansi-tokenize/build/styledChars.js
 function styledCharsFromTokens(tokens) {
   let codes = [];
   const ret = [];
@@ -50938,13 +51307,25 @@ function styledCharsFromTokens(tokens) {
   }
   return ret;
 }
+function isSameStyle(from, to) {
+  if (from === to)
+    return true;
+  if (from.length !== to.length)
+    return false;
+  for (let i = 0; i < from.length; i++) {
+    if (from[i].code !== to[i].code || from[i].endCode !== to[i].endCode) {
+      return false;
+    }
+  }
+  return true;
+}
 function styledCharsToString(chars) {
   let ret = "";
   for (let i = 0; i < chars.length; i++) {
     const char = chars[i];
     if (i === 0) {
       ret += ansiCodesToString(char.styles);
-    } else {
+    } else if (!isSameStyle(chars[i - 1].styles, char.styles)) {
       ret += ansiCodesToString(diffAnsiCodes(chars[i - 1].styles, char.styles));
     }
     ret += char.value;
@@ -50955,7 +51336,7 @@ function styledCharsToString(chars) {
   return ret;
 }
 
-// node_modules/.pnpm/@alcalzone+ansi-tokenize@0.3.0/node_modules/@alcalzone/ansi-tokenize/build/tokenize.js
+// node_modules/@alcalzone/ansi-tokenize/build/tokenize.js
 var segmenter3 = new Intl.Segmenter(void 0, { granularity: "grapheme" });
 function isFullwidthGrapheme(grapheme, baseCodePoint) {
   if (isFullwidthCodePoint(baseCodePoint))
@@ -51029,7 +51410,7 @@ function splitCompoundSGRSequences(code) {
   const ret = [];
   for (let i = 0; i < codeParts.length; i++) {
     const rawCode = codeParts[i];
-    if (rawCode === "38" || rawCode === "48") {
+    if (rawCode === "38" || rawCode === "48" || rawCode === "58") {
       if (i + 2 < codeParts.length && codeParts[i + 1] === "5") {
         ret.push(codeParts.slice(i, i + 3).join(";"));
         i += 2;
@@ -51052,7 +51433,7 @@ function tokenize(str2, endChar = Number.POSITIVE_INFINITY) {
     if (index < codeEndIndex)
       continue;
     const codePoint = segment.codePointAt(0);
-    if (ESCAPES3.has(codePoint)) {
+    if (ESCAPES4.has(codePoint)) {
       let code;
       const nextCodePoint = str2.codePointAt(index + 1);
       if (nextCodePoint === CC_OSC) {
@@ -51104,7 +51485,7 @@ function tokenize(str2, endChar = Number.POSITIVE_INFINITY) {
   return ret;
 }
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/output.js
+// node_modules/ink/build/output.js
 var OutputCaches = class {
   widths = /* @__PURE__ */ new Map();
   blockWidths = /* @__PURE__ */ new Map();
@@ -51219,7 +51600,7 @@ var Output = class {
               const from = x < clip.x1 ? clip.x1 - x : 0;
               const width = this.caches.getStringWidth(line);
               const to = x + width > clip.x2 ? clip.x2 - x : width;
-              return sliceAnsi(line, from, to);
+              return sliceAnsi2(line, from, to);
             });
             if (x < clip.x1) {
               x = clip.x1;
@@ -51292,7 +51673,7 @@ var Output = class {
   }
 };
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/renderer.js
+// node_modules/ink/build/renderer.js
 var renderer = (node, isScreenReaderEnabled) => {
   if (node.yogaNode) {
     if (isScreenReaderEnabled) {
@@ -51348,7 +51729,7 @@ var renderer = (node, isScreenReaderEnabled) => {
 };
 var renderer_default = renderer;
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/cursor-helpers.js
+// node_modules/ink/build/cursor-helpers.js
 var showCursorEscape = "\x1B[?25h";
 var hideCursorEscape = "\x1B[?25l";
 var cursorPositionChanged = (a, b) => a?.x !== b?.x || a?.y !== b?.y;
@@ -51379,10 +51760,10 @@ var buildReturnToBottomPrefix = (cursorWasShown, previousLineCount, previousCurs
   return hideCursorEscape + buildReturnToBottom(previousLineCount, previousCursorPosition);
 };
 
-// node_modules/.pnpm/cli-cursor@4.0.0/node_modules/cli-cursor/index.js
+// node_modules/cli-cursor/index.js
 import process7 from "process";
 
-// node_modules/.pnpm/restore-cursor@4.0.0/node_modules/restore-cursor/index.js
+// node_modules/restore-cursor/index.js
 var import_onetime = __toESM(require_onetime(), 1);
 import process6 from "process";
 import signalExit from "signal-exit";
@@ -51393,7 +51774,7 @@ var restoreCursor = (0, import_onetime.default)(() => {
 });
 var restore_cursor_default = restoreCursor;
 
-// node_modules/.pnpm/cli-cursor@4.0.0/node_modules/cli-cursor/index.js
+// node_modules/cli-cursor/index.js
 var isHidden = false;
 var cliCursor = {};
 cliCursor.show = (writableStream = process7.stderr) => {
@@ -51423,7 +51804,7 @@ cliCursor.toggle = (force, writableStream) => {
 };
 var cli_cursor_default = cliCursor;
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/log-update.js
+// node_modules/ink/build/log-update.js
 var visibleLineCount = (lines, str2) => str2.endsWith("\n") ? lines.length - 1 : lines.length;
 var createStandard = (stream, { showCursor = false } = {}) => {
   let previousLineCount = 0;
@@ -51653,24 +52034,24 @@ var create2 = (stream, { showCursor = false, incremental = false } = {}) => {
 var logUpdate = { create: create2 };
 var log_update_default = logUpdate;
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/write-synchronized.js
+// node_modules/ink/build/write-synchronized.js
 var bsu = "\x1B[?2026h";
 var esu = "\x1B[?2026l";
 function shouldSynchronize(stream, interactive) {
   return "isTTY" in stream && stream.isTTY && (interactive ?? !is_in_ci_default);
 }
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/instances.js
+// node_modules/ink/build/instances.js
 var instances = /* @__PURE__ */ new WeakMap();
 var instances_default = instances;
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/components/App.js
+// node_modules/ink/build/components/App.js
 var import_react15 = __toESM(require_react(), 1);
 import { EventEmitter as EventEmitter2 } from "events";
 import process11 from "process";
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/input-parser.js
-var escape = "\x1B";
+// node_modules/ink/build/input-parser.js
+var escape2 = "\x1B";
 var pasteStart = "\x1B[200~";
 var pasteEnd = "\x1B[201~";
 var isCsiParameterByte = (byte) => {
@@ -51747,7 +52128,7 @@ var parseEscapeSequence = (input, escapeIndex) => {
     return "pending";
   }
   const next = input[escapeIndex + 1];
-  if (next === escape) {
+  if (next === escape2) {
     if (escapeIndex + 2 >= input.length) {
       return "pending";
     }
@@ -51796,7 +52177,7 @@ var parseKeypresses = (input) => {
     pending: input.slice(pendingStartIndex)
   });
   while (index < input.length) {
-    const escapeIndex = input.indexOf(escape, index);
+    const escapeIndex = input.indexOf(escape2, index);
     if (escapeIndex === -1) {
       splitBackspaceBytes(input.slice(index), events);
       return {
@@ -51838,10 +52219,10 @@ var createInputParser = () => {
       return parsedInput.events;
     },
     hasPendingEscape() {
-      return pending.startsWith(escape) && !pending.startsWith(pasteStart) && pending !== "\x1B[200";
+      return pending.startsWith(escape2) && !pending.startsWith(pasteStart) && pending !== "\x1B[200";
     },
     flushPendingEscape() {
-      if (!pending.startsWith(escape)) {
+      if (!pending.startsWith(escape2)) {
         return void 0;
       }
       const pendingEscape = pending;
@@ -51854,7 +52235,7 @@ var createInputParser = () => {
   };
 };
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/components/AppContext.js
+// node_modules/ink/build/components/AppContext.js
 var import_react2 = __toESM(require_react(), 1);
 var defaultValue = {
   exit(_errorOrResult) {
@@ -51866,7 +52247,7 @@ var AppContext = (0, import_react2.createContext)(defaultValue);
 AppContext.displayName = "InternalAppContext";
 var AppContext_default = AppContext;
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/components/StdinContext.js
+// node_modules/ink/build/components/StdinContext.js
 var import_react3 = __toESM(require_react(), 1);
 import { EventEmitter } from "events";
 import process8 from "process";
@@ -51885,7 +52266,7 @@ var StdinContext = (0, import_react3.createContext)({
 StdinContext.displayName = "InternalStdinContext";
 var StdinContext_default = StdinContext;
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/components/StdoutContext.js
+// node_modules/ink/build/components/StdoutContext.js
 var import_react4 = __toESM(require_react(), 1);
 import process9 from "process";
 var StdoutContext = (0, import_react4.createContext)({
@@ -51896,7 +52277,7 @@ var StdoutContext = (0, import_react4.createContext)({
 StdoutContext.displayName = "InternalStdoutContext";
 var StdoutContext_default = StdoutContext;
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/components/StderrContext.js
+// node_modules/ink/build/components/StderrContext.js
 var import_react5 = __toESM(require_react(), 1);
 import process10 from "process";
 var StderrContext = (0, import_react5.createContext)({
@@ -51907,7 +52288,7 @@ var StderrContext = (0, import_react5.createContext)({
 StderrContext.displayName = "InternalStderrContext";
 var StderrContext_default = StderrContext;
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/components/FocusContext.js
+// node_modules/ink/build/components/FocusContext.js
 var import_react6 = __toESM(require_react(), 1);
 var FocusContext = (0, import_react6.createContext)({
   activeId: void 0,
@@ -51933,7 +52314,7 @@ var FocusContext = (0, import_react6.createContext)({
 FocusContext.displayName = "InternalFocusContext";
 var FocusContext_default = FocusContext;
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/components/AnimationContext.js
+// node_modules/ink/build/components/AnimationContext.js
 var import_react7 = __toESM(require_react(), 1);
 var animationContext = (0, import_react7.createContext)({
   renderThrottleMs: 0,
@@ -51948,7 +52329,7 @@ var animationContext = (0, import_react7.createContext)({
 animationContext.displayName = "InternalAnimationContext";
 var AnimationContext_default = animationContext;
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/components/CursorContext.js
+// node_modules/ink/build/components/CursorContext.js
 var import_react8 = __toESM(require_react(), 1);
 var CursorContext = (0, import_react8.createContext)({
   setCursorPosition() {
@@ -51957,22 +52338,22 @@ var CursorContext = (0, import_react8.createContext)({
 CursorContext.displayName = "InternalCursorContext";
 var CursorContext_default = CursorContext;
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/components/ErrorBoundary.js
+// node_modules/ink/build/components/ErrorBoundary.js
 var import_react14 = __toESM(require_react(), 1);
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/components/ErrorOverview.js
+// node_modules/ink/build/components/ErrorOverview.js
 var import_react13 = __toESM(require_react(), 1);
 var import_stack_utils = __toESM(require_stack_utils(), 1);
 import * as fs2 from "fs";
 import { cwd } from "process";
 
-// node_modules/.pnpm/convert-to-spaces@2.0.1/node_modules/convert-to-spaces/dist/index.js
+// node_modules/convert-to-spaces/dist/index.js
 var convertToSpaces = (input, spaces = 2) => {
   return input.replace(/^\t+/gm, ($1) => " ".repeat($1.length * spaces));
 };
 var dist_default2 = convertToSpaces;
 
-// node_modules/.pnpm/code-excerpt@4.0.0/node_modules/code-excerpt/dist/index.js
+// node_modules/code-excerpt/dist/index.js
 var generateLineNumbers = (line, around) => {
   const lineNumbers = [];
   const min = line - around;
@@ -51998,20 +52379,20 @@ var codeExcerpt = (source, line, options = {}) => {
 };
 var dist_default3 = codeExcerpt;
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/components/Box.js
+// node_modules/ink/build/components/Box.js
 var import_react11 = __toESM(require_react(), 1);
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/components/AccessibilityContext.js
+// node_modules/ink/build/components/AccessibilityContext.js
 var import_react9 = __toESM(require_react(), 1);
 var accessibilityContext = (0, import_react9.createContext)({
   isScreenReaderEnabled: false
 });
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/components/BackgroundContext.js
+// node_modules/ink/build/components/BackgroundContext.js
 var import_react10 = __toESM(require_react(), 1);
 var backgroundContext = (0, import_react10.createContext)(void 0);
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/components/Box.js
+// node_modules/ink/build/components/Box.js
 var Box = (0, import_react11.forwardRef)(({ children, backgroundColor, "aria-label": ariaLabel, "aria-hidden": ariaHidden, "aria-role": role, "aria-state": ariaState, ...style }, ref) => {
   const { isScreenReaderEnabled } = (0, import_react11.useContext)(accessibilityContext);
   const label = ariaLabel ? import_react11.default.createElement("ink-text", null, ariaLabel) : void 0;
@@ -52039,7 +52420,7 @@ var Box = (0, import_react11.forwardRef)(({ children, backgroundColor, "aria-lab
 Box.displayName = "Box";
 var Box_default = Box;
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/components/Text.js
+// node_modules/ink/build/components/Text.js
 var import_react12 = __toESM(require_react(), 1);
 function Text({ color, backgroundColor, dimColor = false, bold = false, italic = false, underline = false, strikethrough = false, inverse = false, wrap = "wrap", children, "aria-label": ariaLabel, "aria-hidden": ariaHidden = false }) {
   const { isScreenReaderEnabled } = (0, import_react12.useContext)(accessibilityContext);
@@ -52082,7 +52463,7 @@ function Text({ color, backgroundColor, dimColor = false, bold = false, italic =
   return import_react12.default.createElement("ink-text", { style: { flexGrow: 0, flexShrink: 1, flexDirection: "row", textWrap: wrap }, internal_transform: transform }, childrenOrAriaLabel);
 }
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/components/ErrorOverview.js
+// node_modules/ink/build/components/ErrorOverview.js
 var cleanupPath = (path) => {
   return path?.replace(`file://${cwd()}/`, "");
 };
@@ -52191,7 +52572,7 @@ function ErrorOverview({ error }) {
   );
 }
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/components/ErrorBoundary.js
+// node_modules/ink/build/components/ErrorBoundary.js
 var ErrorBoundary = class extends import_react14.PureComponent {
   static displayName = "InternalErrorBoundary";
   static getDerivedStateFromError(error) {
@@ -52211,10 +52592,10 @@ var ErrorBoundary = class extends import_react14.PureComponent {
   }
 };
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/components/App.js
+// node_modules/ink/build/components/App.js
 var tab = "	";
 var shiftTab = "\x1B[Z";
-var escape2 = "\x1B";
+var escape3 = "\x1B";
 function App({ children, stdin, stdout, stderr, writeToStdout, writeToStderr, exitOnCtrlC, onExit, onWaitUntilRenderFlush, setCursorPosition, interactive, renderThrottleMs }) {
   const [isFocusEnabled, setIsFocusEnabled] = (0, import_react15.useState)(true);
   const [activeFocusId, setActiveFocusId] = (0, import_react15.useState)(void 0);
@@ -52322,7 +52703,7 @@ function App({ children, stdin, stdout, stderr, writeToStdout, writeToStderr, ex
       handleExit();
       return;
     }
-    if (input === escape2 && isFocusEnabled) {
+    if (input === escape3 && isFocusEnabled) {
       setActiveFocusId(void 0);
     }
   }, [exitOnCtrlC, handleExit, isFocusEnabled]);
@@ -52653,7 +53034,7 @@ function App({ children, stdin, stdout, stderr, writeToStdout, writeToStderr, ex
 App.displayName = "InternalApp";
 var App_default = App;
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/kitty-keyboard.js
+// node_modules/ink/build/kitty-keyboard.js
 var kittyFlags = {
   disambiguateEscapeCodes: 1,
   reportEventTypes: 2,
@@ -52679,7 +53060,7 @@ var kittyModifiers = {
   numLock: 128
 };
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/ink.js
+// node_modules/ink/build/ink.js
 var noop = () => {
 };
 var textEncoder = new TextEncoder();
@@ -53361,7 +53742,7 @@ var Ink = class {
   }
 };
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/render.js
+// node_modules/ink/build/render.js
 var render = (node, options) => {
   const inkOptions = {
     stdout: process13.stdout,
@@ -53412,25 +53793,25 @@ var getInstance = (stdout, createInstance) => {
   return instance;
 };
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/render-to-string.js
+// node_modules/ink/build/render-to-string.js
 var import_constants3 = __toESM(require_constants(), 1);
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/components/Static.js
+// node_modules/ink/build/components/Static.js
 var import_react17 = __toESM(require_react(), 1);
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/components/Transform.js
+// node_modules/ink/build/components/Transform.js
 var import_react18 = __toESM(require_react(), 1);
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/components/Newline.js
+// node_modules/ink/build/components/Newline.js
 var import_react19 = __toESM(require_react(), 1);
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/components/Spacer.js
+// node_modules/ink/build/components/Spacer.js
 var import_react20 = __toESM(require_react(), 1);
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/hooks/use-input.js
+// node_modules/ink/build/hooks/use-input.js
 var import_react22 = __toESM(require_react(), 1);
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/parse-keypress.js
+// node_modules/ink/build/parse-keypress.js
 var textDecoder = new TextDecoder();
 var metaKeyCodeRe = /^(?:\x1b)([a-zA-Z0-9])$/;
 var fnKeyRe = /^(?:\x1b+)(O|N|\[|\[\[)(?:(\d+)(?:;(\d+))?([~^$])|(?:1;)?(\d+)?([a-zA-Z]))/;
@@ -53862,11 +54243,11 @@ var parseKeypress = (s = "") => {
 };
 var parse_keypress_default = parseKeypress;
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/hooks/use-stdin.js
+// node_modules/ink/build/hooks/use-stdin.js
 var import_react21 = __toESM(require_react(), 1);
 var useStdinContext = () => (0, import_react21.useContext)(StdinContext_default);
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/hooks/use-input.js
+// node_modules/ink/build/hooks/use-input.js
 var useInput = (inputHandler, options = {}) => {
   const { setRawMode, internal_exitOnCtrlC, internal_eventEmitter } = useStdinContext();
   (0, import_react22.useEffect)(() => {
@@ -53946,41 +54327,41 @@ var useInput = (inputHandler, options = {}) => {
 };
 var use_input_default = useInput;
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/hooks/use-paste.js
+// node_modules/ink/build/hooks/use-paste.js
 var import_react23 = __toESM(require_react(), 1);
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/hooks/use-app.js
+// node_modules/ink/build/hooks/use-app.js
 var import_react24 = __toESM(require_react(), 1);
 var useApp = () => (0, import_react24.useContext)(AppContext_default);
 var use_app_default = useApp;
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/hooks/use-stdout.js
+// node_modules/ink/build/hooks/use-stdout.js
 var import_react25 = __toESM(require_react(), 1);
 var useStdout = () => (0, import_react25.useContext)(StdoutContext_default);
 var use_stdout_default = useStdout;
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/hooks/use-stderr.js
+// node_modules/ink/build/hooks/use-stderr.js
 var import_react26 = __toESM(require_react(), 1);
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/hooks/use-focus.js
+// node_modules/ink/build/hooks/use-focus.js
 var import_react27 = __toESM(require_react(), 1);
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/hooks/use-focus-manager.js
+// node_modules/ink/build/hooks/use-focus-manager.js
 var import_react28 = __toESM(require_react(), 1);
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/hooks/use-is-screen-reader-enabled.js
+// node_modules/ink/build/hooks/use-is-screen-reader-enabled.js
 var import_react29 = __toESM(require_react(), 1);
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/hooks/use-cursor.js
+// node_modules/ink/build/hooks/use-cursor.js
 var import_react30 = __toESM(require_react(), 1);
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/hooks/use-animation.js
+// node_modules/ink/build/hooks/use-animation.js
 var import_react31 = __toESM(require_react(), 1);
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/hooks/use-window-size.js
+// node_modules/ink/build/hooks/use-window-size.js
 var import_react32 = __toESM(require_react(), 1);
 
-// node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/hooks/use-box-metrics.js
+// node_modules/ink/build/hooks/use-box-metrics.js
 var import_react33 = __toESM(require_react(), 1);
 
 // src/cli/tui.tsx
@@ -55092,6 +55473,8 @@ function doneTime(frontmatter) {
 var LIMIT_NOTE = "own-token-limit-for-this-ticket-exceeded";
 
 // src/lib/sessions.ts
+var SESSION_PAUSED_PREFIX = "pausiert";
+var SESSION_OFFLINE_NOTE = `${SESSION_PAUSED_PREFIX}: keine Verbindung`;
 function num(value) {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
 }
@@ -55848,7 +56231,7 @@ function slugifyTitle(title, maxWords = SLUG_MAX_WORDS) {
   if (!Number.isFinite(maxWords) || maxWords < 1) return "";
   const { cleanTitle } = parseTaskTitle(title);
   let text = cleanTitle.trim() || title;
-  for (const [pattern, replacement] of TRANSLITERATIONS) text = text.replace(pattern, replacement);
+  for (const [pattern2, replacement] of TRANSLITERATIONS) text = text.replace(pattern2, replacement);
   const ascii = text.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   if (!ascii) return "";
   const words = ascii.split(" ").filter(Boolean).map((w) => w.slice(0, SLUG_MAX_WORD_LENGTH));
@@ -56358,7 +56741,7 @@ import { spawn, execSync } from "child_process";
 import { homedir } from "os";
 
 // src/lib/version.ts
-var KANDOWN_VERSION = "0.59.104";
+var KANDOWN_VERSION = "0.59.105";
 
 // src/cli/lib/updater.ts
 import { fileURLToPath } from "url";
@@ -56572,13 +56955,13 @@ import { createReadStream, readFileSync as readFileSync6, statSync as statSync3 
 import { createHash } from "crypto";
 import { basename as basename4, join as join7 } from "path";
 
-// node_modules/.pnpm/chokidar@4.0.3/node_modules/chokidar/esm/index.js
+// node_modules/chokidar/esm/index.js
 import { stat as statcb } from "fs";
 import { stat as stat3, readdir as readdir2 } from "fs/promises";
 import { EventEmitter as EventEmitter3 } from "events";
 import * as sysPath2 from "path";
 
-// node_modules/.pnpm/readdirp@4.1.2/node_modules/readdirp/esm/index.js
+// node_modules/readdirp/esm/index.js
 import { stat, lstat, readdir, realpath } from "fs/promises";
 import { Readable } from "stream";
 import { resolve as presolve, relative as prelative, join as pjoin, sep as psep } from "path";
@@ -56797,7 +57180,7 @@ function readdirp(root, options = {}) {
   return new ReaddirpStream(options);
 }
 
-// node_modules/.pnpm/chokidar@4.0.3/node_modules/chokidar/esm/handler.js
+// node_modules/chokidar/esm/handler.js
 import { watchFile, unwatchFile, watch as fs_watch } from "fs";
 import { open, stat as stat2, lstat as lstat2, realpath as fsrealpath } from "fs/promises";
 import * as sysPath from "path";
@@ -57553,7 +57936,7 @@ var NodeFsHandler = class {
   }
 };
 
-// node_modules/.pnpm/chokidar@4.0.3/node_modules/chokidar/esm/index.js
+// node_modules/chokidar/esm/index.js
 var SLASH = "/";
 var SLASH_SLASH = "//";
 var ONE_DOT = ".";
@@ -57608,8 +57991,8 @@ function normalizePath(path) {
 function matchPatterns(patterns, testString, stats) {
   const path = normalizePath(testString);
   for (let index = 0; index < patterns.length; index++) {
-    const pattern = patterns[index];
-    if (pattern(path, stats)) {
+    const pattern2 = patterns[index];
+    if (pattern2(path, stats)) {
       return true;
     }
   }
