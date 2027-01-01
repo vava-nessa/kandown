@@ -5,7 +5,8 @@
  *  → Element: every Element value (second free property), plus None.
  *  → Priority: P1, P2, P3, P4 and None (tasks without a priority).
  *  → Text (t136): a search field, "Match case" and the places to search
- *    (title, description, subtasks/DOD, questions, report), see src/lib/text-filter.ts.
+ *    (ticket number, title, description, subtasks/DOD, questions, report,
+ *    dependencies), see src/lib/text-filter.ts.
  *  The row starts with "Filter"; each property sits in a gray pill with its
  *  name in bold; no counts (user choice).
  * A click switches a chip on or off; several can be on (a task passes when it
@@ -180,11 +181,13 @@ export function CategoryFilterRow() {
   }, [board, boardKey, textFilter]);
 
   const sectionLabel: Record<TextSection, string> = {
+    ticket: t('categoryFilter.textTicket', 'Ticket ID'),
     title: t('categoryFilter.textTitle', 'Title'),
     description: t('categoryFilter.textDescription', 'Description'),
     subtasks: dod ? t('dod.heading', 'DOD') : t('drawer.subtasks'),
     questions: t('question.heading', 'Questions'),
     report: t('categoryFilter.textReport', 'Report'),
+    dependencies: t('categoryFilter.textDependencies', 'Dependencies'),
   };
   const setText = (change: Partial<TextFilter>) => setFilter('text', { ...textFilter, ...change });
 
