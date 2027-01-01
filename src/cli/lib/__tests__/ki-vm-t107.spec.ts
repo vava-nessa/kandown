@@ -108,7 +108,7 @@ class FakeVm {
       log: () => {},
       startVm: (_name, dirs) => { this.starts.push(dirs); this.running = true; },
       stopVm: () => { this.stops++; this.running = false; },
-      isVmRunning: () => this.running,
+      isVmRunning: () => this.running, runningCount: () => this.running ? 1 : 0,
       connect: async () => {
         this.connects++;
         if (!this.running || !this.answers) return null;
@@ -350,7 +350,7 @@ describe('the VM in the script (Q.24 D, Q.25 D, Q.26 A)', () => {
     const step = runner.step();
     await until(() => runs.length === 1);
     const mcp = JSON.parse(readFileSync(runs[0].args[runs[0].args.indexOf('--mcp-config') + 1], 'utf8'));
-    expect(mcp.mcpServers['beatcut-vm'].args.slice(-8)).toEqual(['ki', 'vermittler', '--ticket', 't1', '--session', expect.any(String), '--path', kandownDir]);
+    expect(mcp.mcpServers['beatcut-vm'].args.slice(-10)).toEqual(['ki', 'vermittler', '--vms', 'beatcut', '--ticket', 't1', '--session', expect.any(String), '--path', kandownDir]);
     expect(mcp.mcpServers.kandown.args.slice(-2)).toEqual(['--path', kandownDir]);
     expect(runs[0].args[runs[0].args.indexOf('-p') + 1]).toContain('/Volumes/My Shared Files/ki/beatcut-t1');
     moveTaskToColumnDetailed(kandownDir, 't1', 'Review');

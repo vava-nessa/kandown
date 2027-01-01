@@ -44,7 +44,7 @@ source to edit instead.
 
 - **`agents.ts`** · 72 lines — Lists every agent in the merged catalog (built-ins + `.kandown/agents.json`) with a live `which`-installed checkmark, and can seed/refresh the committed catalog file.
 - **`daemon.ts`** · 97 lines — Handles `kandown daemon <run|start|stop|restart|status|refresh-all>`.
-- **`ki.ts`** · 337 lines — `kandown ki --modus vorsichtig|auto|alles [--ersetzen] [--path .kandown]`.
+- **`ki.ts`** · 346 lines — `kandown ki --modus vorsichtig|auto|alles [--ersetzen] [--path .kandown]`.
 - **`project.ts`** · 140 lines — Handlers for `kandown init`, `update`/`upgrade`, `doctor`, and `work`.
 - **`rank.ts`** · 26 lines — `kandown rank init`: one-time switch to the global rank (Jira-style "Rank" by position, src/lib/rank.ts).
 - **`reslug.ts`** · 208 lines — Renames task files so their name says what they are: `tasks/t232.md` becomes `tasks/t232_remove_dead_code.md`.
@@ -137,6 +137,7 @@ source to edit instead.
 - **`ki-parallel-t130.spec.ts`** · 257 lines — The rule itself (crossingRun), the entry "max_parallel_sessions" of ki.json (Q.1), the same repo in two worktrees (Q.3) and the VM for only one run (Q.2), with real board files, real git and a stand-in for Claude Code.
 - **`ki-progress-t128.spec.ts`** · 74 lines — Messages and steps in plain words, and no secret in any line.
 - **`ki-runner-t107.spec.ts`** · 692 lines — Real board files, real git (worktrees in a temp folder); the Claude Code run is replaced by a function that moves the ticket, writes a session log and prints stream-json lines like the real program.
+- **`ki-two-vms-t215.spec.ts`** · 214 lines — Who gets which VM, what happens with VMs started by hand, and Apple's limit of two running VMs.
 - **`ki-upgrade-t173.spec.ts`** · 251 lines — The runner with real board files and git and a stand-in for Claude Code; the version on disk is set by the test.
 - **`ki-usage-limit-t168.spec.ts`** · 280 lines — Replays the evening of 29.12.2026 with a clock the test sets: the limit ends at 19:40, Claude Code still reports the same limit at 19:47 and does nothing.
 - **`ki-vm-t107.spec.ts`** · 591 lines — Real board files and real git; Claude Code, tart and the VM's MCP server are stand-ins.
@@ -191,7 +192,7 @@ source to edit instead.
 - **`backup.ts`** · 247 lines — Once a day the script commits `tasks` and `.kandown` of the project to its main branch and uploads the commit (Q.1 A).
 - **`board.ts`** · 258 lines — Reads the tickets and writes what the script itself is responsible for: the assignee ("KI"/"Human"/"Money"), the session row with its note (numbers from the Claude Code log, t102) and the column, only in the script's own cases (table in…
 - **`checks.ts`** · 30 lines — Decides, without writing anything, whether a ticket may start now.
-- **`control.ts`** · 614 lines — The only block that knows the others (picture t107-bausteine.png).
+- **`control.ts`** · 616 lines — The only block that knows the others (picture t107-bausteine.png).
 - **`folders.ts`** · 457 lines — - In Progress: one git worktree per repo of the ticket (Q.2, Q.9 A, Q.16 A), branch = ticket id, rebased on the main branch before every run.
 - **`fulltest.ts`** · 364 lines — A ticket only runs the fast tests and the slow ones that belong to it (rules: run.ts, testLines).
 - **`github.ts`** · 180 lines — Two questions the clean-up asks before it deletes a ticket's code (folders.ts): is it in the main branch, and if not, is it on GitHub?
@@ -199,15 +200,15 @@ source to edit instead.
 - **`live-run.ts`** · 35 lines — Answers `GET /api/tasks/<id>/run`: is a run of `kandown ki` on for this ticket, and what has it done so far.
 - **`live.ts`** · 109 lines — Answers the board's question "is the session marked „läuft“ really running?".
 - **`progress.ts`** · 203 lines — Turns what the AI writes and does during a run of `kandown ki` into lines a person understands: its own messages ("message") and one line per tool ("step") with the description of the command or the name of the file instead of the bare…
-- **`run.ts`** · 532 lines — Starts or resumes the session of a ticket (`-p`, stream-json), with the board's MCP server pointed at this board and the permission mode of the script (Q.3).
+- **`run.ts`** · 535 lines — Starts or resumes the session of a ticket (`-p`, stream-json), with the board's MCP server pointed at this board and the permission mode of the script (Q.3).
 - **`selection.ts`** · 137 lines — Columns with the checkbox "AI works in this column" (t107 Q.13 A), from right to left (Q.11 A), inside a column by rank.
 - **`session-log.ts`** · 181 lines — Claude Code writes every session to `~/.claude/projects/<project>/<session-id>.jsonl`; subagents write their own logs to `<project>/<session-id>/subagents/*.jsonl` and count for the same session.
-- **`settings.ts`** · 263 lines — Read from `.kandown/ki.json` next to kandown.json.
+- **`settings.ts`** · 276 lines — Read from `.kandown/ki.json` next to kandown.json.
 - **`states.ts`** · 166 lines — Each end of a run (and each refusal before a start) is one state.
 - **`test-board.ts`** · 108 lines — Lets the user try a change to Kandown before it is merged, like "Open in Xcode" does for an app: the ticket's worktree is started as a board of its own, on this computer, next to the user's real board.
 - **`types.ts`** · 108 lines — Used by every building block (t107 Q.27, picture t107-bausteine.png): 1 control.ts Steuerung: one pass after the other, the only block that knows the others 2 selection.ts Auswahl: which ticket next 3 checks.ts Prüfungen vor dem Start:…
 - **`upgrade.ts`** · 96 lines — After a merge the project folder of Kandown is moved forward, so the new version lies on the Mac while the script still runs the old code.
-- **`vm.ts`** · 622 lines — The one VM the AI tests in.
+- **`vm.ts`** · 763 lines — The VMs the AI tests in, one or two (t215).
 - **`workspace.ts`** · 63 lines — Which project files the open ticket can open, and opening one.
 
 ## `src/cli/lib/runner/`
@@ -631,6 +632,6 @@ source to edit instead.
 
 ## Coverage
 
-493 of 493 eligible files carry an `@description` header.
+494 of 494 eligible files carry an `@description` header.
 
 Every eligible file is documented. `scripts/build-codemap.js --check` keeps it that way.

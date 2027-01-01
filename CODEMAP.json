@@ -196,7 +196,7 @@
     },
     {
       "path": "src/cli/commands/ki.ts",
-      "lines": 337,
+      "lines": 346,
       "title": "kandown ki — the script of t107",
       "summary": "`kandown ki --modus vorsichtig|auto|alles [--ersetzen] [--path .kandown]`.",
       "exports": "cmdKi, realKiDeps, realVmDeps, tartRunArgs, spawnMcpClient"
@@ -537,6 +537,12 @@
       "lines": 692,
       "title": "The script `kandown ki` (t107) with a stand-in for Claude Code",
       "summary": "Real board files, real git (worktrees in a temp folder); the Claude Code run is replaced by a function that moves the ticket, writes a session log and prints stream-json lines like the real program."
+    },
+    {
+      "path": "src/cli/lib/__tests__/ki-two-vms-t215.spec.ts",
+      "lines": 214,
+      "title": "Two VMs for the script `kandown ki` (t215)",
+      "summary": "Who gets which VM, what happens with VMs started by hand, and Apple's limit of two running VMs."
     },
     {
       "path": "src/cli/lib/__tests__/ki-upgrade-t173.spec.ts",
@@ -1535,7 +1541,7 @@
     },
     {
       "path": "src/cli/lib/ki/control.ts",
-      "lines": 614,
+      "lines": 616,
       "title": "Steuerung (building block 1 of `kandown ki`, t107): starts the runs and turns their ends into states",
       "summary": "The only block that knows the others (picture t107-bausteine.png).",
       "exports": "RunInfo, RunnerStatus, StepResult, KiRunner"
@@ -1631,7 +1637,7 @@
     },
     {
       "path": "src/cli/lib/ki/run.ts",
-      "lines": 532,
+      "lines": 535,
       "title": "Lauf (building block 6 of `kandown ki`, t107): one run of Claude Code",
       "summary": "Starts or resumes the session of a ticket (`-p`, stream-json), with the board's MCP server pointed at this board and the permission mode of the script (Q.3).",
       "exports": "findClaudeBin, buildPrompt, parseLimitReset, isLimitText, writeMcpConfig, RunRegistry, PidFile, RunRequest, RunEvents, RunResult, startRun"
@@ -1666,7 +1672,7 @@
     },
     {
       "path": "src/cli/lib/ki/settings.ts",
-      "lines": 263,
+      "lines": 276,
       "title": "Settings of the script `kandown ki` (t107)",
       "summary": "Read from `.kandown/ki.json` next to kandown.json.",
       "exports": "KiRepo, KiVm, KiBackup, KiFullTests, KiSettings, SUPPORTED_SOURCES, DEFAULT_BACKLOG_SINCE, BACKUP_PATHS, expandHome, loadKiSettings, reposForElements"
@@ -1719,10 +1725,10 @@
     },
     {
       "path": "src/cli/lib/ki/vm.ts",
-      "lines": 622,
+      "lines": 763,
       "title": "Betriebsmittel VM (building block 4 of `kandown ki`, t107 Q.23 to Q.26, Q.32)",
-      "summary": "The one VM the AI tests in.",
-      "exports": "McpServerEntry, VmLock, VmDeps, McpClient, BorrowedVm, VmResource, VmBroker, readServerEntry, vmBash, vmFolder, vmJunk, buildFolders, MIN_FREE_GB, VM_SHARE_ROOT, BOOTSTRAP_TOOL"
+      "summary": "The VMs the AI tests in, one or two (t215).",
+      "exports": "McpServerEntry, VmLock, VmDeps, McpClient, BorrowedVm, VmResource, VmPool, VmBroker, usableVms, MAX_RUNNING_VMS, readServerEntry, vmBash, vmFolder, vmJunk, buildFolders, MIN_FREE_GB, VM_SHARE_ROOT, BOOTSTRAP_TOOL"
     },
     {
       "path": "src/cli/lib/ki/workspace.ts",

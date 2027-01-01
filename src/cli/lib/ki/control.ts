@@ -46,7 +46,7 @@ import { DEFAULT_BACKLOG_SINCE, type KiSettings } from './settings.js';
 import { endState, FALLBACK_PAUSE_MINUTES, isBacklogCheckNote, isVmWaitNote, NOTES, pausedNote, STATES, type Outcome, type OutcomeKind } from './states.js';
 import { claudeProjectKey, hhmm, type KiDeps, type KiFolder, type KiMode, type KiTask, type SpawnedRun } from './types.js';
 import type { Upgrade } from './upgrade.js';
-import { VmResource, type VmDeps } from './vm.js';
+import { VmPool, type VmDeps } from './vm.js';
 
 /** One run that is on right now. */
 export interface RunInfo {
@@ -104,7 +104,8 @@ export class KiRunner {
   readonly folders: Folders;
   readonly registry: RunRegistry;
   readonly progress: ProgressFile;
-  readonly vm: VmResource | null;
+  /** The VMs of ki.json, one or two (t215). */
+  readonly vm: VmPool | null;
   /** t158: null = off (no "volltests" in ki.json or no VM). */
   readonly fullTests: FullTests | null;
   /** Runs at the same time per source (t107 Q.31). */
@@ -142,9 +143,9 @@ export class KiRunner {
     this.folders = new Folders(this.projectRoot, settings, deps);
     this.registry = new RunRegistry(settings.stateDir, claudeProjectKey(this.projectRoot));
     this.progress = new ProgressFile(settings.stateDir, claudeProjectKey(this.projectRoot));
-    this.vm = settings.vm && vmDeps ? new VmResource(settings.vm, settings.stateDir, this.projectRoot, vmDeps) : null;
+    this.vm = settings.vm && vmDeps ? new VmPool([settings.vm, ...(settings.moreVms ?? [])], settings.stateDir, this.projectRoot, vmDeps) : null;
     this.fullTests = settings.fullTests && this.vm
-      ? new FullTests(this.projectRoot, settings, settings.fullTests, deps, new Github(deps, settings.backup?.tokenFile), this.vm, this.board.failureTickets(), () => this.closeVm())
+      ? new FullTests(this.projectRoot, settings, settings.fullTests, deps, new Github(deps, settings.backup?.tokenFile), this.vm, this.board.failureTickets(), name => this.closeVm(name))
       : null;
     this.sources = settings.sources ?? { claude: 1 };
     this.maxParallel = settings.maxParallelSessions ?? Object.values(this.sources).reduce((sum, n) => sum + n, 0);
@@ -299,12 +300,12 @@ export class KiRunner {
     await this.vm.tidyAndClose(this.finishedCheck(), this.pausedCheck());
   }
 
-  /** t123 Q.3: tidies the VM up and shuts it down, unless a ticket waits for it. */
-  async closeVm(): Promise<void> {
+  /** t123 Q.3: tidies the VM of this name up and shuts it down, unless a ticket waits for one. */
+  async closeVm(name: string): Promise<void> {
     if (!this.vm || this.waitingForVm.size > 0) return;
     // 📖 t159: first the Mac, the VM's files go only once the code is safe.
     await this.cleanFolders(this.board.readTasks());
-    await this.vm.tidyAndClose(this.finishedCheck(), this.pausedCheck());
+    await this.vm.tidyAndClose(this.finishedCheck(), this.pausedCheck(), name);
   }
 
   /** Prepares and starts the run of a ticket; the promise resolves with its state at the end. */
@@ -363,8 +364,9 @@ export class KiRunner {
       serverName: this.settings.mcpServer,
       fileKey: `${claudeProjectKey(this.projectRoot)}-${task.id}`,
       replace: this.vm
-        ? { [this.vm.vm.server]: { ...this.vm.brokerEntry({ ticket: task.id, sessionId, kandownDir: this.kandownDir }) } }
+        ? { [this.vm.server]: { ...this.vm.brokerEntry({ ticket: task.id, sessionId, kandownDir: this.kandownDir }) } }
         : undefined,
+      remove: this.vm?.vms.map(v => v.vm.server),
     });
     const cwdLabel = folders[0]?.path ?? this.settings.worktreeRoot;
     this.deps.log(`${task.id}: ${resume ? 'setze Session fort' : 'starte neue Session'} ${sessionId.slice(0, 8)}… in ${cwdLabel} (Modus ${this.mode}, ${model}, ${effort}, bisher ${usedBefore.toFixed(2)} € von ${(stopAt / 2).toFixed(2)} €)`);
@@ -429,11 +431,11 @@ export class KiRunner {
     };
     this.active.set(task.id, entry);
     entry.done = (async (): Promise<Outcome> => {
-      let hadVm = false;
+      let hadVm: string | null = null;
       let ended: Outcome | null = null;
       try {
         const end = await started.end;
-        hadVm = this.vm?.owner()?.ticket === task.id;
+        hadVm = this.vm?.nameFor(task.id) ?? null;
         const vmEnd = this.vm?.endOfRun(task.id) ?? null;
         const after = this.board.readTask(task.id);
         const statusAfter = after?.status ?? task.status;
@@ -473,7 +475,7 @@ export class KiRunner {
         this.active.delete(task.id);
         this.emitStatus();
         // 📖 t123 Q.3: a paused run (yellow) comes back soon, there the 10 minutes of the VM block count.
-        if (hadVm && ended && STATES[ended.kind].colour === 'green') await this.closeVm();
+        if (hadVm && ended && STATES[ended.kind].colour === 'green') await this.closeVm(hadVm);
       }
     })();
     const settled: Promise<unknown> = entry.done.catch(() => undefined).then(() => this.unfinished.delete(settled));
@@ -611,7 +613,7 @@ export class KiRunner {
       } else {
         this.emitStatus();
       }
-      if (this.vm) wait = Math.min(wait, this.vm.vm.checkSeconds * 1000);
+      if (this.vm) wait = Math.min(wait, this.vm.checkSeconds * 1000);
       await Promise.race([...[...this.active.values()].map(a => a.done.catch(e => this.deps.log(`${a.info.ticket}: Fehler am Ende des Laufs: ${(e as Error).message}`))), this.deps.sleep(wait)]);
     }
     await this.fullTests?.stop();

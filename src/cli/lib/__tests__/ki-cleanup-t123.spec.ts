@@ -62,7 +62,7 @@ class FakeVm {
       log: m => { logs.push(m); },
       startVm: () => { this.running = true; },
       stopVm: () => { this.stops++; this.running = false; this.atStop = readdirSync(this.home); },
-      isVmRunning: () => this.running,
+      isVmRunning: () => this.running, runningCount: () => this.running ? 1 : 0,
       connect: async () => this.running ? {
         request: async (_method, params) => {
           const { command } = (params as { arguments: { command: string } }).arguments;
@@ -255,7 +255,7 @@ describe('files of a ticket in the VM', () => {
     vm.put('arbeit/t1');
     writeTask('t1', 'Done');
     const r = runner(() => {}, vm);
-    await r.closeVm();
+    await r.closeVm('beatcut');
     writeFileSync(state('vm-beatcut-gestartet-von-skript.json'), '{}');
     takeVm('t9');
     await r.stopVmAtExit();

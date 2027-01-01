@@ -30,7 +30,7 @@ import { backupDue } from './backup.js';
 import type { Github } from './github.js';
 import { BACKUP_PATHS, type KiFullTests, type KiSettings } from './settings.js';
 import { claudeProjectKey, hhmm, type KiDeps } from './types.js';
-import { VM_SHARE_ROOT, type BorrowedVm, type VmResource } from './vm.js';
+import { VM_SHARE_ROOT, type BorrowedVm, type VmPool } from './vm.js';
 
 export const RC_BRANCH = 'release-candidate';
 /** Start of the title of every failure ticket; the prompt (run.ts) tells the AI the same. */
@@ -116,10 +116,10 @@ export class FullTests {
     readonly tests: KiFullTests,
     readonly deps: FullTestDeps,
     readonly github: Pick<Github, 'fetchMain' | 'advance'>,
-    readonly vm: Pick<VmResource, 'borrow'>,
+    readonly vm: Pick<VmPool, 'borrow'>,
     readonly tickets: FailureTickets,
-    /** The VM is free again. */
-    readonly onVmFree: () => Promise<void> = async () => {},
+    /** The VM of this name is free again. */
+    readonly onVmFree: (name: string) => Promise<void> = async () => {},
   ) {
     this.stateFile = join(settings.stateDir, `${claudeProjectKey(projectRoot)}.volltests.json`);
   }
@@ -206,12 +206,12 @@ export class FullTests {
         return false;
       }
       this.saidBusy = false;
-      this.deps.log(`Volle Tests von ${main} (${commit.slice(0, 7)}) laufen in der VM`);
+      this.deps.log(`Volle Tests von ${main} (${commit.slice(0, 7)}) laufen in der VM ${vm.name}`);
       try {
         results = await this.runAll(vm, commit);
       } finally {
         vm.release();
-        await this.onVmFree();
+        await this.onVmFree(vm.name);
       }
       this.tries = 0;
     } catch (e) {

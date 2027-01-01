@@ -67,7 +67,7 @@ class FakeVm {
       log: m => { logs.push(m); },
       startVm: () => {},
       stopVm: () => { this.stops++; running = false; },
-      isVmRunning: () => running,
+      isVmRunning: () => running, runningCount: () => running ? 1 : 0,
       connect: async () => ({
         request: async (_method, params) => {
           const { command } = (params as { arguments: { command: string } }).arguments;
@@ -136,7 +136,7 @@ describe('archived with code that is not merged (like t155)', () => {
     renameSync(join(board, 'tasks', 't1.md'), join(board, 'tasks', 'archive', 't1.md'));
     const vm = new FakeVm(50);
     vm.put('arbeit/t1/1.png', 'lauf.sh');
-    await runner(vm).closeVm();
+    await runner(vm).closeVm('beatcut');
     expect(onMac('t1')).toEqual([false, false]);
     expect(git(['ls-tree', '--name-only', 't1'], hub).stdout.split('\n').filter(Boolean)).toEqual(['offen.txt', 't1.txt']);
     expect(vm.has('arbeit/t1')).toBe(false);
@@ -151,7 +151,7 @@ describe('archived with code that is not merged (like t155)', () => {
     vm.put('arbeit/t1/1.png');
     const r = runner(vm);
     await r.step();
-    await r.closeVm();
+    await r.closeVm('beatcut');
     expect(onMac('t1')).toEqual([true, true]);
     expect(vm.has('arbeit/t1/1.png')).toBe(true);
     expect(logs.filter(l => l.includes('nichts gelöscht'))).toHaveLength(1);
@@ -303,7 +303,7 @@ describe('less than 10 GB free in the VM', () => {
     fill(vm);
     const r = runner(vm, { isClaudeAlive: () => true });
     writeFileSync(join(root, 'ki', '.laeufe', `${claudeProjectKey(board)}-t1.json`), JSON.stringify({ pid: 5, ticket: 't1', sessionId: 's', kandownDir: join(board, '.kandown'), started: 'x' }));
-    await r.closeVm();
+    await r.closeVm('beatcut');
     for (const name of ['arbeit/t2/alt/DD', 'DD-app-t2', 'arbeit/t2/src/.build', 'arbeit/t3/DD']) expect([name, vm.has(name)]).toEqual([name, false]);
     for (const name of ['arbeit/t1/DD-app-t1', ...KEPT]) expect([name, vm.has(name)]).toEqual([name, true]);
     expect(logs.some(l => l.includes('nur 6,6 GB frei, Bauordner offener Tickets:'))).toBe(true);
@@ -312,7 +312,7 @@ describe('less than 10 GB free in the VM', () => {
   it('enough space: they stay', async () => {
     const vm = new FakeVm(10.1);
     fill(vm);
-    await runner(vm).closeVm();
+    await runner(vm).closeVm('beatcut');
     for (const name of ['arbeit/t1/DD-app-t1', 'arbeit/t2/alt/DD', 'arbeit/t3/DD', ...KEPT]) expect(vm.has(name)).toBe(true);
     expect(vm.stops).toBe(1);
   });
