@@ -282,6 +282,27 @@ describe('a run of the script', () => {
     expect(notes).toEqual(['pausiert: Nutzungslimit bis 15:30', NOTES.running]);
   });
 
+  it('no connection (t218): note from the third try without a reply, running again with the first real answer', async () => {
+    writeTask('t1', { status: 'In Progress', rank: 'b1' });
+    const notes: string[] = [];
+    const note = () => notes.push(parseSessions(readFm('t1').sessions).at(-1)?.note ?? '');
+    const retry = (attempt: number, error_status: number | null) => ({ type: 'system', subtype: 'api_retry', attempt, max_retries: 300, retry_delay_ms: 515, error_status, error: 'unknown' });
+    const runner = new KiRunner(kandownDir, 'auto', settings(), fakeDeps((_c, emit) => {
+      emit(retry(5, 529)); note();
+      emit(retry(1, null)); emit(retry(2, null)); note();
+      emit(retry(3, null)); note();
+      emit({ type: 'assistant', message: { model: '<synthetic>', content: [] } }); note();
+      emit({ type: 'assistant', message: { model: 'claude-opus-5-6', content: [] } }); note();
+      emit(retry(3, null)); note();
+      moveTaskToColumnDetailed(kandownDir, 't1', 'Review');
+      emit({ type: 'result', is_error: false, result: '' });
+      return 0;
+    }, []));
+    expect(await runner.step()).toBe('review');
+    expect(notes).toEqual([NOTES.running, NOTES.running, NOTES.offline, NOTES.offline, NOTES.running, NOTES.offline]);
+    expect(parseSessions(readFm('t1').sessions).at(-1)?.note).toBe(NOTES.review);
+  });
+
   it('crash: PID file without live process → "abgebrochen" and resumed; a live run is not started twice', async () => {
     writeTask('t1', { status: 'In Progress', rank: 'b1', assignee: 'KI', sessions: '{"id":"bbb","last":"2026-12-18T09:00:00Z","input":0,"cacheWrite":0,"cacheRead":0,"output":10,"note":"läuft"}' });
     const s = settings();
