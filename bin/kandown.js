@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.104";
+    KANDOWN_VERSION = "0.59.105";
   }
 });
 
@@ -1174,12 +1174,13 @@ function upsertSession(value, record) {
   else list.push(record);
   return serializeSessions(list);
 }
-var SESSION_RUNNING_NOTE, SESSION_PAUSED_PREFIX;
+var SESSION_RUNNING_NOTE, SESSION_PAUSED_PREFIX, SESSION_OFFLINE_NOTE;
 var init_sessions = __esm({
   "src/lib/sessions.ts"() {
     "use strict";
     SESSION_RUNNING_NOTE = "l\xE4uft";
     SESSION_PAUSED_PREFIX = "pausiert";
+    SESSION_OFFLINE_NOTE = `${SESSION_PAUSED_PREFIX}: keine Verbindung`;
   }
 });
 
@@ -9303,6 +9304,7 @@ var RunRegistry = class {
     });
   }
 };
+var OFFLINE_ATTEMPTS = 3;
 function startRun(request, events, deps) {
   const expectedMode = PERMISSION_MODE[request.mode];
   const args = [
@@ -9327,6 +9329,7 @@ function startRun(request, events, deps) {
   let resultText = "";
   let resultError = false;
   let pauseNoted = false;
+  let offline = false;
   let currentSession = request.sessionId;
   const pending = [];
   const runEur = /* @__PURE__ */ new Map();
@@ -9355,11 +9358,19 @@ function startRun(request, events, deps) {
       const limit = event.usage_limit;
       if (limit && typeof limit.resets_at === "number") {
         pauseNoted = true;
+        offline = false;
         const until = new Date(limit.resets_at * 1e3);
         if (events.onUsagePause) pending.push(Promise.resolve(events.onUsagePause(currentSession, until)));
+      } else if (event.error_status === null && typeof event.attempt === "number" && event.attempt >= OFFLINE_ATTEMPTS && !offline) {
+        offline = true;
+        if (events.onOffline) pending.push(Promise.resolve(events.onOffline(currentSession)));
       }
     } else if (event.type === "assistant") {
       if (event.message?.model !== "<synthetic>") events.onAnswer?.();
+      if (offline && event.message?.model !== "<synthetic>") {
+        offline = false;
+        if (events.onOnline && !pauseNoted) pending.push(Promise.resolve(events.onOnline(currentSession)));
+      }
       if (pauseNoted) {
         pauseNoted = false;
         if (events.onUsageResume) pending.push(Promise.resolve(events.onUsageResume(currentSession)));
@@ -11354,13 +11365,13 @@ import { createReadStream as createReadStream3, readFileSync as readFileSync25, 
 import { createHash as createHash3 } from "crypto";
 import { basename as basename12, join as join31 } from "path";
 
-// node_modules/.pnpm/chokidar@4.0.3/node_modules/chokidar/esm/index.js
+// node_modules/chokidar/esm/index.js
 import { stat as statcb } from "fs";
 import { stat as stat3, readdir as readdir2 } from "fs/promises";
 import { EventEmitter as EventEmitter2 } from "events";
 import * as sysPath2 from "path";
 
-// node_modules/.pnpm/readdirp@4.1.2/node_modules/readdirp/esm/index.js
+// node_modules/readdirp/esm/index.js
 import { stat, lstat, readdir, realpath } from "fs/promises";
 import { Readable } from "stream";
 import { resolve as presolve, relative as prelative, join as pjoin, sep as psep } from "path";
@@ -11579,7 +11590,7 @@ function readdirp(root, options = {}) {
   return new ReaddirpStream(options);
 }
 
-// node_modules/.pnpm/chokidar@4.0.3/node_modules/chokidar/esm/handler.js
+// node_modules/chokidar/esm/handler.js
 import { watchFile, unwatchFile, watch as fs_watch } from "fs";
 import { open, stat as stat2, lstat as lstat2, realpath as fsrealpath } from "fs/promises";
 import * as sysPath from "path";
@@ -12335,7 +12346,7 @@ var NodeFsHandler = class {
   }
 };
 
-// node_modules/.pnpm/chokidar@4.0.3/node_modules/chokidar/esm/index.js
+// node_modules/chokidar/esm/index.js
 var SLASH = "/";
 var SLASH_SLASH = "//";
 var ONE_DOT = ".";
@@ -15756,6 +15767,7 @@ init_ki_limit();
 init_sessions();
 var NOTES = {
   running: SESSION_RUNNING_NOTE,
+  offline: SESSION_OFFLINE_NOTE,
   aborted: "abgebrochen",
   questions: "beendet: R\xFCckfragen \u2192 Todo",
   review: "beendet: fertig \u2192 Review",
@@ -18970,6 +18982,14 @@ var KiRunner = class {
         return this.board.noteSession(task.id, { id: current, run: since }, pausedNote(until));
       },
       onUsageResume: (current) => this.board.noteSession(task.id, { id: current, run: since }, NOTES.running),
+      onOffline: (current) => {
+        this.deps.log(`${task.id}: keine Verbindung zum API-Server, Claude Code versucht es weiter`);
+        return this.board.noteSession(task.id, { id: current, run: since }, NOTES.offline);
+      },
+      onOnline: (current) => {
+        this.deps.log(`${task.id}: Verbindung wieder da`);
+        return this.board.noteSession(task.id, { id: current, run: since }, NOTES.running);
+      },
       onAnswer: () => {
         limit.wait = null;
         this.limitTried.delete(task.id);
