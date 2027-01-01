@@ -181,7 +181,7 @@ export function CategoryFilterRow() {
   }, [board, boardKey, textFilter]);
 
   const sectionLabel: Record<TextSection, string> = {
-    ticket: t('categoryFilter.textTicket', 'Ticket'),
+    ticket: t('categoryFilter.textTicket', 'Ticket ID'),
     title: t('categoryFilter.textTitle', 'Title'),
     description: t('categoryFilter.textDescription', 'Description'),
     subtasks: dod ? t('dod.heading', 'DOD') : t('drawer.subtasks'),
