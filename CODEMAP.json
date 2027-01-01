@@ -2546,7 +2546,7 @@
     },
     {
       "path": "src/components/CategoryFilterRow.tsx",
-      "lines": 336,
+      "lines": 339,
       "title": "Filter row above the board, list and open task",
       "summary": "One pill per property: → Category: every category on the board, plus None.",
       "functions": [
@@ -4626,9 +4626,9 @@
     },
     {
       "path": "src/lib/__tests__/text-filter-t136.spec.ts",
-      "lines": 164,
+      "lines": 175,
       "title": "Text filter of the filter row (t136)",
-      "summary": "The \"Text\" pill finds tasks by a piece of text, with \"Match case\" and five places to search, each on or off."
+      "summary": "The \"Text\" pill finds tasks by a piece of text, with \"Match case\" and seven places to search (t217: ticket number and dependencies), each on or off."
     },
     {
       "path": "src/lib/__tests__/token-refresh.spec.ts",
@@ -6929,7 +6929,7 @@
     },
     {
       "path": "src/lib/text-filter.ts",
-      "lines": 111,
+      "lines": 119,
       "title": "Text filter of the filter row (t136)",
       "summary": "The \"Text\" pill of the filter row (CategoryFilterRow) finds tasks by a piece of text.",
       "functions": [

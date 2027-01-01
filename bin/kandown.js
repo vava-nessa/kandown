@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.105";
+    KANDOWN_VERSION = "0.59.106";
   }
 });
 
@@ -11365,13 +11365,13 @@ import { createReadStream as createReadStream3, readFileSync as readFileSync25, 
 import { createHash as createHash3 } from "crypto";
 import { basename as basename12, join as join31 } from "path";
 
-// node_modules/chokidar/esm/index.js
+// node_modules/.pnpm/chokidar@4.0.3/node_modules/chokidar/esm/index.js
 import { stat as statcb } from "fs";
 import { stat as stat3, readdir as readdir2 } from "fs/promises";
 import { EventEmitter as EventEmitter2 } from "events";
 import * as sysPath2 from "path";
 
-// node_modules/readdirp/esm/index.js
+// node_modules/.pnpm/readdirp@4.1.2/node_modules/readdirp/esm/index.js
 import { stat, lstat, readdir, realpath } from "fs/promises";
 import { Readable } from "stream";
 import { resolve as presolve, relative as prelative, join as pjoin, sep as psep } from "path";
@@ -11590,7 +11590,7 @@ function readdirp(root, options = {}) {
   return new ReaddirpStream(options);
 }
 
-// node_modules/chokidar/esm/handler.js
+// node_modules/.pnpm/chokidar@4.0.3/node_modules/chokidar/esm/handler.js
 import { watchFile, unwatchFile, watch as fs_watch } from "fs";
 import { open, stat as stat2, lstat as lstat2, realpath as fsrealpath } from "fs/promises";
 import * as sysPath from "path";
@@ -12346,7 +12346,7 @@ var NodeFsHandler = class {
   }
 };
 
-// node_modules/chokidar/esm/index.js
+// node_modules/.pnpm/chokidar@4.0.3/node_modules/chokidar/esm/index.js
 var SLASH = "/";
 var SLASH_SLASH = "//";
 var ONE_DOT = ".";

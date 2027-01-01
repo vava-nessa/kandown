@@ -248,7 +248,7 @@ source to edit instead.
 - **`CardContextMenu.tsx`** · 120 lines — Small floating menu at the pointer with five actions (t91): rank top, rank bottom, clone, (un)select and open in a new browser tab.
 - **`CardStack.tsx`** · 326 lines — Renders a group of 2+ cards that share the same `[bracket]` or `#hashtag` title tag as a visually stacked card.
 - **`CategoryChip.tsx`** · 90 lines — Renders a category name as a chip.
-- **`CategoryFilterRow.tsx`** · 336 lines — One pill per property: → Category: every category on the board, plus None.
+- **`CategoryFilterRow.tsx`** · 339 lines — One pill per property: → Category: every category on the board, plus None.
 - **`Cheatsheet.tsx`** · 182 lines — Centered modal that lists every keyboard shortcut in Kandown, grouped by context (Global, Board, Drawer, Command Palette).
 - **`Column.tsx`** · 429 lines — Renders a single kanban column, accepts dropped cards, shows the filtered task count, and creates new tasks directly in the column.
 - **`ColumnColorMenu.tsx`** · 97 lines — 3-dot dropdown menu for selecting column background tint color.
@@ -479,7 +479,7 @@ source to edit instead.
 - **`task-meta.ts`** · 129 lines — Owns the `updated:` frontmatter field — the single source of truth for "when did this task last change" — and the compact relative-age formatting the TUI list view renders in its `Age` column.
 - **`task-title-category.ts`** · 57 lines — Provides the canonical way to read a task's category (frontmatter `category:` field first, legacy leading bracket in the title as fallback) and title parsing utilities.
 - **`task-url.ts`** · 65 lines — Parses and writes deep-link URLs for task drawers.
-- **`text-filter.ts`** · 111 lines — The "Text" pill of the filter row (CategoryFilterRow) finds tasks by a piece of text.
+- **`text-filter.ts`** · 119 lines — The "Text" pill of the filter row (CategoryFilterRow) finds tasks by a piece of text.
 - **`text-view.ts`** · 36 lines — With "Pure text" (config.ui.textEditor = 'plain') every text field of the task window has two tabs, like GitHub: "Write" (plain text field) and "Preview" (the markdown rendered, read only).
 - **`theme.ts`** · 338 lines — Manages appearance tokens (--radius, --shadow-*, --font-display, --motion-scale), the single bundled `base` preset (t333), installed community themes, and dynamic inheritance.
 - **`token-refresh.ts`** · 70 lines — The board page holds the daemon token it was served with.
@@ -553,7 +553,7 @@ source to edit instead.
 - **`task-links.spec.ts`** · 88 lines — Locks the pure contract of src/lib/task-links.ts: the `[show: tXXX]` directive (last one wins, known anchors kept, unknown anchors and malformed forms rejected), the stripping of directives from displayed text without leaving ragged…
 - **`task-maximize-t110.spec.ts`** · 206 lines — → Top row: Back, Minimize, Maximize, Open in new tab; about 25 % smaller buttons (33 px instead of 44 px high, less padding, 16 px icons).
 - **`task-workspace-t91.spec.ts`** · 527 lines — → Title and meta line (T91, category, ...) sit in the fixed header under Back; only the content below them scrolls (review t91).
-- **`text-filter-t136.spec.ts`** · 164 lines — The "Text" pill finds tasks by a piece of text, with "Match case" and five places to search, each on or off.
+- **`text-filter-t136.spec.ts`** · 175 lines — The "Text" pill finds tasks by a piece of text, with "Match case" and seven places to search (t217: ticket number and dependencies), each on or off.
 - **`token-refresh.spec.ts`** · 54 lines — After a daemon restart (new token), an open board tab must not keep failing with 401: it fetches the current token and retries once.
 - **`workflow-skills.spec.ts`** · 197 lines — Locks data-only skill validation, compatibility filtering, semantic role diagnostics, and optional chat button metadata for additive workflow guidance.
 - **`workflows.spec.ts`** · 280 lines — Locks the pure version 1 workflow contract across valid source folders, malformed manifests, portable path security, duplicate template declarations, loaded-package validation, Markdown capsule round trips, strict section parsing,…
