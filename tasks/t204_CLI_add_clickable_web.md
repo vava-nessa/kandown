@@ -10,6 +10,7 @@ created: 2026-07-07
 order: 16
 updated: 2026-09-05T09:16:18Z
 category: CLI
+rank: a0
 ---
 
 # Add clickable web URL in TUI header

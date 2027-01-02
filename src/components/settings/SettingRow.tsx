@@ -14,6 +14,7 @@
  * @exports SettingRow
  */
 
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useStore } from '../../lib/store';
 import { ThemeSwitcher } from '../ui/theme-switcher-1';
@@ -49,6 +50,9 @@ export function SettingRow({
   onAction,
 }: SettingRowProps) {
   const { t } = useTranslation();
+  // 📖 The typed text stays while the field has focus: "0," is no valid rate yet, and the
+  // config read back from disk would otherwise clear it ("0,92" ended up as "92", t102).
+  const [draft, setDraft] = useState<string | null>(null);
   const handleToggle = () => {
     if (setting.type === 'toggle') {
       onChange(!value);
@@ -119,8 +123,9 @@ export function SettingRow({
 
         {setting.type === 'text' && (
           <input
-            value={String(value ?? '')}
-            onChange={e => onChange(e.target.value.trim())}
+            value={draft ?? String(value ?? '')}
+            onChange={e => { setDraft(e.target.value); onChange(e.target.value.trim()); }}
+            onBlur={() => setDraft(null)}
             placeholder={setting.placeholder}
             className="h-8 w-full rounded-[7px] border border-border bg-bg-2 px-2.5 text-[13.5px] text-fg outline-none transition-colors placeholder:text-fg-faint focus:border-border-focus focus:bg-bg-3 md:w-[168px]"
           />

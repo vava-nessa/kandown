@@ -29,6 +29,7 @@ import { getCurrentVersion, PKG_ROOT, semverGt } from './updater.js';
 import { findTaskPath, listTaskIds, readBoard, readTask } from './board-reader.js';
 import { serializeTaskFile } from '../../lib/serializer.js';
 import { stampUpdated } from '../../lib/task-meta.js';
+import { doneDateOnWrite, isDoneColumn } from '../../lib/done-date.js';
 import type { ColumnAgentMeta, ColumnRole } from '../../lib/types.js';
 import { resolveColumnNamesByRole } from '../../lib/config.js';
 
@@ -238,6 +239,9 @@ export function previewBoardPreset(kandownDir: string, id: string): BoardPresetP
 export function applyBoardPreset(kandownDir: string, id: string): BoardPresetPreview {
   const preview = previewBoardPreset(kandownDir, id);
   const preset = presetColumns(loadWorkflowById(kandownDir, id));
+  // 📖 t135: the done date survives when Done only gets another name.
+  const before = loadConfig(kandownDir);
+  const doneAfter = preset.find(column => column.role === 'terminal')?.name ?? preview.targetColumns.at(-1);
   for (const taskId of listTaskIds(kandownDir)) {
     const task = readTask(kandownDir, taskId);
     const from = task.frontmatter.status ?? preview.currentColumns[0];
@@ -245,7 +249,9 @@ export function applyBoardPreset(kandownDir: string, id: string): BoardPresetPre
     if (to === from) continue;
     const path = findTaskPath(kandownDir, taskId);
     if (!path) continue;
-    atomicWriteFileSync(path, serializeTaskFile(stampUpdated({ ...task.frontmatter, status: to }), task.body));
+    atomicWriteFileSync(path, serializeTaskFile(stampUpdated(doneDateOnWrite(
+      { ...task.frontmatter, status: to }, isDoneColumn(from, before), to === doneAfter,
+    )), task.body));
   }
   const config = loadConfig(kandownDir);
   const nextMeta: Record<string, ColumnAgentMeta> = {};

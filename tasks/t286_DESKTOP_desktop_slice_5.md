@@ -10,6 +10,7 @@ ownerType: agent
 depends_on: [t284]
 category: DESKTOP
 order: 17
+rank: aY
 ---
 
 # Desktop slice 5, Tauri auto-updater

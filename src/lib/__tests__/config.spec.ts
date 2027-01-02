@@ -150,3 +150,11 @@ describe('semantic column roles', () => {
     expect(resolveColumnNameByRole(config, 'terminal')).toBeUndefined();
   });
 });
+
+describe('board.taskFilenames', () => {
+  it('defaults to descriptive and keeps only the two known values', () => {
+    expect(normalizeKandownConfig(undefined).board.taskFilenames).toBe('descriptive');
+    expect(normalizeKandownConfig({ board: { taskFilenames: 'id' } }).board.taskFilenames).toBe('id');
+    expect(normalizeKandownConfig({ board: { taskFilenames: 'weird' } }).board.taskFilenames).toBe('descriptive');
+  });
+});

@@ -7,6 +7,7 @@ tags: [qa, web, ux, agentic]
 created: 2026-09-07
 updated: 2026-09-07T00:14:52Z
 order: 6
+rank: b0C
 ---
 
 # QA : 10 rounds de tests navigateur en mode utilisateur (fix + repeat)

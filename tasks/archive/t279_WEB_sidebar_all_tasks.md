@@ -64,6 +64,7 @@ report: |
   - src/lib/i18n/locales/fr.json (translated `taskWorkspace` block)
   - CODEMAP.md / CODEMAP.json (regenerated from updated JSDoc headers)
 archived: true
+rank: aR
 ---
 
 # Sidebar "All tasks" : toggle group by status / [category]

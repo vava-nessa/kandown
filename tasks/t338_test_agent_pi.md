@@ -6,6 +6,7 @@ created: 2026-09-08
 updated: 2026-09-08T17:39:51Z
 priority: P2
 tags: [test]
+rank: b0J
 ---
 
 # Test agent pi : cocher une sous-tâche et écrire le rapport

@@ -10,6 +10,7 @@ created: 2026-07-26
 order: 0
 updated: 2026-09-07T00:09:09Z
 category: AGENTIC
+rank: aM
 ---
 
 # Intégration Herdr (Opt-in / Auto-détection)

@@ -242,24 +242,22 @@ export function Header() {
                 <motion.span
                   key="project"
                   {...MOTION.headerCrossfade}
-                  className="text-[15px] font-semibold tracking-tight text-fg truncate max-w-[240px]"
+                  className="flex items-center gap-2 min-w-0"
                 >
-                  {projectName}
+                  <span className="text-[15px] font-semibold tracking-tight text-fg truncate max-w-[240px]">
+                    {projectName}
+                  </span>
+                  {/* 📖 The version stays visible next to the project name, so a
+                   * fresh build is recognizable at a glance (not only during the
+                   * 5 s boot splash). */}
+                  <span className="inline-flex items-center h-5 px-1.5 text-[10.5px] font-semibold text-red-600 bg-red-50 dark:text-red-400 dark:bg-red-500/15 rounded-md flex-shrink-0">
+                    v{KANDOWN_VERSION}
+                  </span>
                 </motion.span>
               ) : null}
             </AnimatePresence>
           </button>
-          {drawerTaskId && (
-            <button
-              type="button"
-              onClick={() => { void saveDrawer(); }}
-              className="hidden md:inline-flex items-center gap-2 rounded-xl border border-border bg-bg px-3 py-2 text-[13px] font-semibold text-fg shadow-sm transition-colors hover:border-border-strong hover:bg-bg-2"
-              title={t('taskWorkspace.backToCards')}
-            >
-              <Icon.ArrowLeft size={15} />
-              <span>{t('common.back')}</span>
-            </button>
-          )}
+          {/* 📖 Back moved into the open task (TaskWorkspace header, top left). */}
         </div>
 
         {dirHandle && (

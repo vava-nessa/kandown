@@ -11,6 +11,7 @@ order: 1
 depends_on: [t260]
 updated: 2026-09-05T09:36:00Z
 category: ARCHITECTURE
+rank: aK
 ---
 
 # Make the agent workflow chosen, not imposed

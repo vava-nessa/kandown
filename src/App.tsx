@@ -21,6 +21,7 @@ import { useEffect, useState } from 'react';
 import { Header } from './components/Header';
 import { SideNav } from './components/SideNav';
 import { Board } from './components/Board';
+import { CategoryFilterRow } from './components/CategoryFilterRow';
 import { ArchiveView } from './components/ArchiveView';
 import { ListView } from './components/ListView';
 import { EmptyState } from './components/EmptyState';
@@ -45,9 +46,12 @@ import { isDemoMode } from './lib/filesystem';
 import { getProjectSlugFromLocation, getTaskIdFromLocation } from './lib/task-url';
 import { changeLanguage, SUPPORTED_LANGUAGES, type SupportedLanguage } from './lib/i18n';
 import i18n from './lib/i18n';
+import { MinimizedTaskBar } from './components/MinimizedTaskBar';
+import { filterRowVisible, useTaskMaximized } from './lib/task-maximized';
 
 export function App() {
   const dirHandle = useStore(s => s.dirHandle);
+  const taskMaximized = useTaskMaximized(s => s.maximized);
   const isOpen = useStore(s => s.isOpen);
   const viewMode = useStore(s => s.viewMode);
   const setViewMode = useStore(s => s.setViewMode);
@@ -63,6 +67,7 @@ export function App() {
   const reloadBoard = useStore(s => s.reloadBoard);
   const openDrawer = useStore(s => s.openDrawer);
   const closeDrawer = useStore(s => s.closeDrawer);
+  const saveCommentDrafts = useStore(s => s.saveCommentDrafts);
   const recentProjects = useStore(s => s.recentProjects);
   const openRecentProject = useStore(s => s.openRecentProject);
   const tryAutoOpenServerProject = useStore(s => s.tryAutoOpenServerProject);
@@ -127,14 +132,27 @@ export function App() {
   useEffect(() => {
     if (!isOpen && !dirHandle) return;
     if (!urlTaskId) {
-      if (drawerTaskId) closeDrawer({ syncUrl: false });
+      // 📖 The browser's Back: a comment being written is saved first (t153).
+      if (drawerTaskId) {
+        void saveCommentDrafts().then(saved => {
+          if (saved && useStore.getState().drawerTaskId === drawerTaskId && !getTaskIdFromLocation(window.location)) closeDrawer({ syncUrl: false });
+        });
+      }
       return;
     }
     if (drawerTaskId === urlTaskId) return;
 
     const urlStillHasTask = getTaskIdFromLocation(window.location) === urlTaskId;
     void openDrawer(urlTaskId, { syncUrl: !urlStillHasTask, replace: !urlStillHasTask });
-  }, [isOpen, dirHandle, urlTaskId, drawerTaskId, openDrawer, closeDrawer]);
+  }, [isOpen, dirHandle, urlTaskId, drawerTaskId, openDrawer, closeDrawer, saveCommentDrafts]);
+
+  // 📖 t153: closing or reloading the tab leaves the task as well. The write
+  // outlives the page (`keepalive` in src/lib/filesystem.ts).
+  useEffect(() => {
+    const save = () => void saveCommentDrafts();
+    window.addEventListener('pagehide', save);
+    return () => window.removeEventListener('pagehide', save);
+  }, [saveCommentDrafts]);
 
   // 📖 When served via `npx kandown`, window.__KANDOWN_ROOT__ is set. Try to auto-open
   // the matching recent project (if user previously granted access) without showing the picker.
@@ -291,6 +309,10 @@ export function App() {
               {/* 📖 Granular boundary around the board area: if a malformed task
                * crashes the render, the drawer (which may hold unsaved edits)
                * and the header keep working — only the board view falls back. */}
+              {/* 📖 Filter row (category, priority): above the board, the list and an
+               * open task, so the filter can be changed while a task is open. */}
+              {/* 📖 t110: a maximized open task hides the filter row. */}
+              {filterRowVisible(showArchives, Boolean(drawerTaskId && drawerData), taskMaximized) && <CategoryFilterRow />}
               <ErrorBoundary fallback={(error, retry) => <BoardErrorFallback error={error} onRetry={retry} compact />}>
                 {drawerTaskId && drawerData ? (
                   <TaskWorkspace />
@@ -302,6 +324,8 @@ export function App() {
                   <ListView />
                 )}
               </ErrorBoundary>
+              {/* 📖 t91: minimized tasks, one line at the bottom of the frame. */}
+              <MinimizedTaskBar />
             </div>
           </div>
         ) : (

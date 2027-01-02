@@ -10,6 +10,7 @@ created: 2026-09-05
 order: 3
 updated: 2026-09-04T23:05:53Z
 category: AGENTIC
+rank: aq
 ---
 
 # Kandown Agent : socle harness

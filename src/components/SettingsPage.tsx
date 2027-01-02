@@ -30,6 +30,7 @@ import {
 import { KANDOWN_VERSION } from '../lib/version';
 import { KbdButton } from './KbdButton';
 import { ThemeSwitcher } from './ui/theme-switcher-1';
+import { normalizeEurPerUsd } from '../lib/config';
 import { useStore } from '../lib/store';
 import { fileWatcher } from '../lib/watcher';
 import { getBrowserNotificationPermission, requestBrowserNotificationPermission, type BrowserNotificationPermission } from '../lib/notifications';
@@ -49,6 +50,7 @@ import { SettingRow } from './settings/SettingRow';
 import { WorkOutputConfigurator } from './settings/WorkOutputConfigurator';
 import { AboutVersionCard } from './settings/AboutVersionCard';
 import { ExtensionsPanel } from './settings/ExtensionsPanel';
+import { ColorsPanel } from './settings/ColorsPanel';
 import { AgentHarnessesPanel } from './settings/AgentHarnessesPanel';
 
 export function SettingsPage() {
@@ -111,13 +113,15 @@ export function SettingsPage() {
   // 📖 t337 master switch: rendered as its own card at the top of the agent
   // section (the section otherwise bypasses the generic row list).
   const useAgentsSetting = settings.find(setting => setting.key === 'agent.useAgents');
+  // 📖 t102: same reason, otherwise the rate for the € amounts is reachable only by search.
+  const eurPerUsdSetting = settings.find(setting => setting.key === 'agent.eurPerUsd');
   const activeSection = SECTIONS(t).find(section => section.id === activeSectionId) ?? SECTIONS(t)[0];
 
   const sectionCounts = useMemo(() => {
     return SECTIONS(t).reduce<Record<SettingsSectionId, number>>((acc, section) => {
       acc[section.id] = settings.filter(setting => setting.section === section.id && isSettingVisible(setting, config)).length;
       return acc;
-    }, { appearance: 0, agent: 0, board: 0, fields: 0, notifications: 0, extensions: 0, about: 0 });
+    }, { appearance: 0, colors: 0, agent: 0, board: 0, fields: 0, notifications: 0, extensions: 0, about: 0 });
   }, [config, t, settings]);
 
   const visibleSettings = useMemo(() => {
@@ -142,7 +146,8 @@ export function SettingsPage() {
       updateConfig(currentConfig => setConfigValue(currentConfig, setting.key, columns));
       return;
     }
-    updateConfig(currentConfig => setConfigValue(currentConfig, setting.key, newValue));
+    const value = setting.key === 'agent.eurPerUsd' ? normalizeEurPerUsd(newValue) : newValue;
+    updateConfig(currentConfig => setConfigValue(currentConfig, setting.key, value));
   };
 
   const handleRequestNotificationPermission = async () => {
@@ -318,6 +323,8 @@ export function SettingsPage() {
                 </div>
               ) : activeSectionId === 'extensions' ? (
                 <ExtensionsPanel />
+              ) : activeSectionId === 'colors' && !normalizedQuery ? (
+                <ColorsPanel />
               ) : !normalizedQuery && activeSectionId === 'agent' ? (
                 <div className="flex flex-col gap-4">
                   {useAgentsSetting && (
@@ -330,6 +337,21 @@ export function SettingsPage() {
                         isLast
                         nested={Boolean(useAgentsSetting.parentKey)}
                         onChange={(newValue) => handleChange(useAgentsSetting, newValue)}
+                        notificationPermission={notificationPermission}
+                        onRequestNotificationPermission={handleRequestNotificationPermission}
+                      />
+                    </div>
+                  )}
+                  {eurPerUsdSetting && (
+                    <div className="overflow-hidden rounded-[8px] border border-border bg-bg-1">
+                      <SettingRow
+                        key={eurPerUsdSetting.key}
+                        setting={eurPerUsdSetting}
+                        value={getConfigValue(config, eurPerUsdSetting.key)}
+                        showSection={false}
+                        isLast
+                        nested={false}
+                        onChange={(newValue) => handleChange(eurPerUsdSetting, newValue)}
                         notificationPermission={notificationPermission}
                         onRequestNotificationPermission={handleRequestNotificationPermission}
                       />

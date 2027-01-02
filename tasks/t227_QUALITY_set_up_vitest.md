@@ -9,6 +9,7 @@ created: 2026-07-25
 order: 0
 updated: 2026-09-05T21:57:47Z
 category: QUALITY
+rank: a1
 ---
 
 # Set up Vitest + test suite for the pure core and the CLI

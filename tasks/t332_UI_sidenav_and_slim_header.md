@@ -1,12 +1,13 @@
 ---
 id: t332
-title: "[UI] Side nav rail with git footer, slim header"
+title: [UI] Side nav rail with git footer, slim header
 status: Review
 priority: P1
 tags: [ui, redesign, navigation]
 created: 2026-09-08
 updated: 2026-09-08T00:30:00Z
 order: 1
+rank: b0E
 ---
 
 # [UI] Side nav rail with git footer, slim header

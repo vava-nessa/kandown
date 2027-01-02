@@ -15,6 +15,10 @@
 # get a hook disabled. CI runs `pnpm codemap:check` and `pnpm changelog:check`
 # and blocks there instead. See docs/ARCHITECTURE.md.
 #
+# On a ticket branch (t<number>) it is the other way round (t137): generated files and
+# the version number are taken out of the commit, whatever was staged. They are
+# created on the main branch after the merge (scripts/generated-files.mjs release).
+#
 # Installed by scripts/install-hooks.js via core.hooksPath (runs on pnpm install).
 
 set -e
@@ -23,6 +27,11 @@ if ! command -v node >/dev/null 2>&1; then
   echo "pre-commit: node not found, skipping generated indexes" >&2
   exit 0
 fi
+
+# Exit 0: ticket branch, done. 3: another branch, go on below. Else: say so, do not block.
+code=0
+node scripts/generated-files.mjs unstage || code=$?
+if [ "$code" -ne 3 ]; then exit 0; fi
 
 node scripts/build-codemap.js || exit 0
 git add CODEMAP.md CODEMAP.json 2>/dev/null || true

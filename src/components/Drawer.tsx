@@ -32,6 +32,9 @@ import { useTranslation } from 'react-i18next';
 import { IconMessage } from '@tabler/icons-react';
 import { KbdButton } from './KbdButton';
 import { SubtaskEditor } from './SubtaskEditor';
+import { TaskComments } from './TaskComments';
+import { ChecklistCounts } from './TaskCounts';
+import { countChecklist } from '../lib/parser';
 import { BlockNoteMarkdownEditor } from './ui/BlockNoteMarkdownEditor';
 import { DependenciesHeaderMenu } from './DependenciesHeaderMenu';
 import { TaskExtensionSurface } from './TaskExtensionSurface';
@@ -41,10 +44,22 @@ import { AgentPresenceBadge } from './agent/AgentPresenceBadge';
 import { DiffOverlay } from './agent/DiffOverlay';
 import { parseTaskTitle } from '../lib/task-title-category';
 import { CategoryChip } from './CategoryChip';
+import { PropertyPicker } from './PropertyPicker';
+import { ElementsPicker } from './ElementsPicker';
+import { ColumnPicker } from './ColumnPicker';
+import { elementsValue, taskElements } from '../lib/elements';
+import { AttachmentsSection } from './AttachmentsSection';
+import { KiRunSettings } from './KiRunSettings';
+import { freshSessions, SessionsSection } from './SessionsSection';
+import { useTaskAttachments } from './useTaskAttachments';
+import { boardCategories, boardElements } from '../lib/category-filter';
 import { useStore } from '../lib/store';
 import { buildTaskUrl } from '../lib/task-url';
+import { parseSessions } from '../lib/sessions';
 import type { Subtask } from '../lib/types';
 import { terminalStatus } from '../lib/dependencies';
+import { escapeClosesFromEditor } from '../lib/editor-escape';
+import { TaskTitleEditor } from './TaskTitleEditor';
 
 export function Drawer() {
   const { t } = useTranslation();
@@ -52,11 +67,14 @@ export function Drawer() {
   const drawerData = useStore(s => s.drawerData);
   const columns = useStore(s => s.columns);
   const config = useStore(s => s.config);
+  const sessions = freshSessions(columns, drawerTaskId, drawerData?.frontmatter.sessions);
   const projectName = useStore(s => s.projectName);
   const toast = useStore(s => s.toast);
   const closeDrawer = useStore(s => s.closeDrawer);
   const saveDrawer = useStore(s => s.saveDrawer);
+  const hasCommentDrafts = useStore(s => s.hasCommentDrafts);
   const saveDrawerMetadata = useStore(s => s.saveDrawerMetadata);
+  const moveOpenTask = useStore(s => s.moveOpenTask);
   const deleteTask = useStore(s => s.deleteTask);
   const archiveTask = useStore(s => s.archiveTask);
   const unarchiveTask = useStore(s => s.unarchiveTask);
@@ -75,8 +93,9 @@ export function Drawer() {
 
   const isTaskArchived = String(drawerData?.frontmatter.archived) === 'true';
   const updateDrawerData = useStore(s => s.updateDrawerData);
+  const undoDrawer = useStore(s => s.undoDrawer);
+  const redoDrawer = useStore(s => s.redoDrawer);
 
-  const titleInputRef = useRef<HTMLTextAreaElement>(null);
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isSavingRef = useRef(false);
 
@@ -124,6 +143,11 @@ export function Drawer() {
   }, [flushAutoSave, saveDrawer]);
 
   const handleProtectedClose = useCallback(async () => {
+    // 📖 t153: a comment being written is saved on leaving, without a question.
+    if (hasCommentDrafts()) {
+      await handleClose();
+      return;
+    }
     if (hasUnsavedDrawerEdits || lastSaveError) {
       const msg = lastSaveError
         ? `${lastSaveError}\n\nDiscard your unsaved edits? They will be kept as a draft you can restore.`
@@ -133,7 +157,7 @@ export function Drawer() {
       return;
     }
     await handleClose();
-  }, [hasUnsavedDrawerEdits, lastSaveError, forceCloseDrawer, handleClose]);
+  }, [hasCommentDrafts, hasUnsavedDrawerEdits, lastSaveError, forceCloseDrawer, handleClose]);
 
   const safeCloseDrawer = useCallback(async () => {
     await flushAutoSave();
@@ -201,26 +225,17 @@ export function Drawer() {
     return map;
   }, [columns, config]);
 
-  useEffect(() => {
-    if (isOpen && !isDesktop) {
-      setTimeout(() => titleInputRef.current?.focus(), 250);
-    }
-  }, [isOpen, isDesktop]);
+  // 📖 Focus on open moved into TaskTitleEditor: only an untitled (new) task
+  // opens with the cursor in the title; titles are renamed via the pencil.
 
-  // Auto-resize title
-  useEffect(() => {
-    if (titleInputRef.current) {
-      titleInputRef.current.style.height = 'auto';
-      titleInputRef.current.style.height = titleInputRef.current.scrollHeight + 'px';
-    }
-  }, [drawerData?.frontmatter.title]);
 
   // Keyboard shortcuts
   useEffect(() => {
     if (!isOpen || isDesktop) return;
     const handler = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !e.defaultPrevented) {
-        void handleProtectedClose();
+        // 📖 Esc acts like the OK button: save and close.
+        void handleClose();
       }
       if ((e.metaKey || e.ctrlKey) && e.key === 's') {
         e.preventDefault();
@@ -235,6 +250,37 @@ export function Drawer() {
     return () => window.removeEventListener('keydown', handler);
   }, [isOpen, isDesktop, handleProtectedClose, handleClose, handleDelete]);
 
+  // 📖 One Cmd+Z history for the whole task window (src/lib/drawer-history.ts):
+  // title, description, subtasks and their checkboxes, category, report.
+  // Capture phase, so it runs before the description editor and the inputs,
+  // whose own undo only covered their own text. Shift+Cmd+Z redoes.
+  useEffect(() => {
+    if (!isOpen || isDesktop) return;
+    const handler = (e: KeyboardEvent) => {
+      // 📖 One Esc closes from the description editor too (like OK), unless a
+      // BlockNote menu is open: then BlockNote closes that menu first.
+      if (e.key === 'Escape' && escapeClosesFromEditor(e.target, document)) {
+        e.preventDefault();
+        e.stopPropagation();
+        void handleClose();
+        return;
+      }
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== 'z') return;
+      // 📖 While a subtask is being renamed, Cmd+Z first undoes the typing in that field.
+      if ((e.target as HTMLElement | null)?.closest?.('[data-kd-native-undo]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (editLocked) return;
+      const changed = e.shiftKey ? redoDrawer() : undoDrawer();
+      if (changed) {
+        markDrawerDirty();
+        triggerAutoSave();
+      }
+    };
+    window.addEventListener('keydown', handler, true);
+    return () => window.removeEventListener('keydown', handler, true);
+  }, [isOpen, isDesktop, editLocked, undoDrawer, redoDrawer, markDrawerDirty, triggerAutoSave, handleClose]);
+
   const handleSubtasksChange = useCallback((subtasks: Subtask[]) => {
     // 📖 Live agent edit (t309): read-only lock while a session edits the task.
     if (editLocked) return;
@@ -242,6 +288,9 @@ export function Drawer() {
     markDrawerDirty();
     triggerAutoSave();
   }, [editLocked, markDrawerDirty, triggerAutoSave, updateDrawerData]);
+
+  // 📖 Attachments: drop files/links anywhere on the open task (useTaskAttachments).
+  const { containerProps: attachmentDrop, sectionProps: attachmentSection, questionFiles } = useTaskAttachments(editLocked, triggerAutoSave);
 
   if (!drawerData || isDesktop) return null;
 
@@ -315,7 +364,7 @@ export function Drawer() {
             transition={{ duration: 0 }}
             className="fixed inset-0 z-[101] flex items-center justify-center p-[10vh] pointer-events-none"
           >
-            <div className="w-[80vw] max-w-[1200px] h-[80vh] pointer-events-auto flex flex-col glass rounded-2xl shadow-2xl">
+            <div {...attachmentDrop} className="w-[80vw] max-w-[1200px] h-[80vh] pointer-events-auto flex flex-col glass rounded-2xl shadow-2xl">
               {/* Header. `relative`: the chat presence floating blob
                   (AgentPresenceBadge) anchors to it, hovering over the panel
                   just below this line. */}
@@ -337,40 +386,38 @@ export function Drawer() {
                     </span>
                   )}
 
-                  {/* Category Tag on header line */}
-                  {isEditingCategory ? (
-                    <input
-                      type="text"
-                      autoFocus
-                      defaultValue={displayCategory}
-                      placeholder="CATEGORY"
-                      onBlur={e => handleCategorySubmit(e.target.value)}
-                      onKeyDown={e => {
-                        if (e.key === 'Enter') handleCategorySubmit(e.currentTarget.value);
-                        if (e.key === 'Escape') setIsEditingCategory(false);
-                      }}
-                      className="font-mono text-[12px] uppercase px-1.5 py-0.5 bg-accent/15 border border-accent/40 rounded text-accent-foreground font-semibold outline-none w-28"
-                    />
-                  ) : displayCategory ? (
-                    <CategoryChip category={displayCategory} onClick={editLocked ? undefined : () => setIsEditingCategory(true)} />
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setIsEditingCategory(true)}
-                      disabled={editLocked}
-                      className="text-[11.5px] text-fg-faint hover:text-fg-muted border border-dashed border-border px-1.5 py-0.5 rounded transition-colors disabled:pointer-events-none disabled:opacity-50"
-                      title="Add category tag"
-                    >
-                      + Category
-                    </button>
-                  )}
+                  {/* 📖 Category and Element: list of the board's values with a search
+                      field on top, Enter takes a new value (PropertyPicker). */}
+                  <PropertyPicker
+                    label="Category"
+                    name="category"
+                    value={displayCategory}
+                    options={boardCategories(columns)}
+                    normalize={value => value.trim().toUpperCase()}
+                    onChange={handleCategorySubmit}
+                    renderValue={(value, open) => <CategoryChip category={value} onClick={editLocked ? undefined : open} />}
+                    disabled={editLocked}
+                  />
+                  {/* 📖 t96: several Elements, chips side by side plus "+ Element". */}
+                  <ElementsPicker
+                    values={taskElements(drawerData.frontmatter.element)}
+                    options={boardElements(columns)}
+                    onChange={next => updateField('element', elementsValue(next))}
+                    disabled={editLocked}
+                  />
 
+                  {/* 📖 t98: click on the column name lists all columns to move the task. */}
                   {currentCol && (
-                    <span className="text-[12.5px] text-fg-dim">· {currentCol}</span>
+                    <ColumnPicker
+                      current={currentCol}
+                      columns={columns.map(column => column.name)}
+                      disabled={editLocked}
+                      onMove={column => { void flushAutoSave().then(() => moveOpenTask(column)); }}
+                    />
                   )}
                   {drawerData.subtasks.length > 0 && (
                     <span className="text-[12px] text-fg-muted tabular-nums">
-                      {drawerData.subtasks.filter(subtask => subtask.done).length}/{drawerData.subtasks.length} {t('drawer.doneSubtasks')}
+                      <ChecklistCounts {...countChecklist(drawerData.subtasks)} />
                     </span>
                   )}
                   <button
@@ -403,15 +450,15 @@ export function Drawer() {
             {/* Body */}
             <div className="flex-1 overflow-y-auto px-5 py-5">
               <div className="flex flex-col gap-5">
-                {/* Naked Title Input */}
-                <textarea
-                  ref={titleInputRef}
+                {/* 📖 Title: plain text + pencil button (TaskTitleEditor). */}
+                <TaskTitleEditor
                   value={parsedTitle.cleanTitle}
-                  onChange={e => handleCleanTitleChange(e.target.value)}
+                  taskKey={drawerTaskId}
                   readOnly={editLocked}
                   placeholder={t('drawer.taskTitle')}
-                  rows={1}
-                  className="w-full bg-transparent border-none outline-none text-fg text-[22px] font-semibold tracking-tight leading-tight resize-none placeholder:text-fg-faint read-only:opacity-90"
+                  sizeClass="text-[22px]"
+                  focusDelayMs={250}
+                  onCommit={handleCleanTitleChange}
                 />
 
                 <div className="h-px bg-border -mx-5" />
@@ -441,6 +488,18 @@ export function Drawer() {
 
                 <div className="h-px bg-border -mx-5" />
 
+                {/* 📖 t101: questions between description and DOD, same list as the subtasks. */}
+                <div data-task-section="questions" className="scroll-mt-3">
+                  <SubtaskEditor
+                    kind="questions"
+                    questionFiles={questionFiles}
+                    subtasks={drawerData.subtasks}
+                    onSubtasksChange={handleSubtasksChange}
+                  />
+                </div>
+
+                <div className="h-px bg-border -mx-5" />
+
                 {/* 📖 data-task-section: the chat [show:] directive anchor target. */}
                 <div data-task-section="subtasks" className="scroll-mt-3">
                   <SubtaskEditor
@@ -451,17 +510,41 @@ export function Drawer() {
 
                 <div className="h-px bg-border -mx-5" />
 
-                {/* Report (full width, below subtasks) */}
+                {/* 📖 Attachments and links (files and links are dropped anywhere on the task). */}
+                <AttachmentsSection {...attachmentSection} />
+
+                <div className="h-px bg-border -mx-5" />
+
+                {/* 📖 t121: € limit, model and effort of this ticket for the KI script. */}
+                <KiRunSettings
+                  frontmatter={drawerData.frontmatter}
+                  eurPerUsd={config.agent.eurPerUsd}
+                  disabled={editLocked}
+                  onChange={updateField}
+                />
+
+                <div className="h-px bg-border -mx-5" />
+
+                {/* 📖 t102 Q.16: same table as on the desktop, scrolls sideways. */}
+                {parseSessions(sessions).length > 0 && (
+                  <>
+                    <SessionsSection
+                      taskId={drawerData.frontmatter.id}
+                      value={sessions}
+                      limit={drawerData.frontmatter.eur_limit}
+                      eurPerUsd={config.agent.eurPerUsd}
+                    />
+                    <div className="h-px bg-border -mx-5" />
+                  </>
+                )}
+
+                {/* 📖 t149: comments (and the report of older tasks), below subtasks. */}
                 <div data-task-section="report" className="scroll-mt-3">
-                  <div className="text-[12px] font-semibold uppercase tracking-wider text-fg-muted mb-2">
-                    {t('drawer.report')}
-                  </div>
-                  <BlockNoteMarkdownEditor
-                    value={drawerData.frontmatter.report as string || ''}
+                  <TaskComments
+                    key={drawerData.frontmatter.id}
+                    frontmatter={drawerData.frontmatter}
                     readOnly={editLocked}
-                    onChange={val => updateField('report', val)}
-                    placeholder={t('drawer.reportPlaceholder')}
-                    minHeight="180px"
+                    onChange={updateField}
                   />
                 </div>
 
@@ -534,17 +617,12 @@ export function Drawer() {
                     ● unsaved
                   </span>
                 )}
-                <KbdButton
-                  variant="secondary"
-                  label={t('drawer.cancel')}
-                  shortcut="Esc"
-                  onClick={handleProtectedClose}
-                />
+                {/* 📖 One button: Kandown autosaves every edit, so Cancel and Save & Close did the same. */}
                 <KbdButton
                   variant="primary"
-                  label={t('drawer.saveClose')}
-                  shortcut="⌘S"
-                  onClick={saveDrawer}
+                  label={t('drawer.ok', 'OK')}
+                  shortcut="Esc · ⌘S"
+                  onClick={handleClose}
                 />
               </div>
             </div>

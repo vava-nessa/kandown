@@ -10,6 +10,7 @@ created: 2026-07-25
 order: 4
 updated: 2026-09-04T10:46:16Z
 category: CLI
+rank: a5
 ---
 
 # Harden the local HTTP API

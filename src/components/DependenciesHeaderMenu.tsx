@@ -75,6 +75,20 @@ export function DependenciesHeaderMenu({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [isOpen]);
 
+  // 📖 Esc while the menu is open closes only the menu, wherever the focus is:
+  // capture phase + preventDefault, so the task window's Esc (which skips
+  // prevented events) stays open.
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      setIsOpen(false);
+    };
+    document.addEventListener('keydown', handleEscape, true);
+    return () => document.removeEventListener('keydown', handleEscape, true);
+  }, [isOpen]);
+
   const handleMouseEnter = () => {
     if (hoverTimeoutRef.current) clearTimeout(hoverTimeoutRef.current);
     setIsOpen(true);
@@ -211,6 +225,7 @@ export function DependenciesHeaderMenu({
                     addDependency(inputValue);
                   }
                 } else if (e.key === 'Escape') {
+                  e.preventDefault();
                   setIsOpen(false);
                 }
               }}

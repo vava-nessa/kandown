@@ -10,6 +10,7 @@ created: 2026-09-05
 order: 3
 updated: 2026-09-05T09:16:18Z
 category: WEB
+rank: av
 ---
 
 # Web app remote : le board hors localhost

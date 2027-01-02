@@ -9,6 +9,7 @@ created: 2026-07-25
 order: 8
 updated: 2026-09-05T09:16:18Z
 category: QUALITY
+rank: aA
 ---
 
 # Validate task frontmatter at parse time

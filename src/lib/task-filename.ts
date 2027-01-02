@@ -305,10 +305,14 @@ export function buildTaskFilename(
   title?: string | null,
   category?: string | null,
   takenFilenames: readonly string[] = [],
+  mode: 'descriptive' | 'id' = 'descriptive',
 ): string {
   const safeId = String(id ?? '').trim();
   if (!safeId) throw new Error('buildTaskFilename requires a task id');
   if (/[\\/]|^\.+$/.test(safeId)) throw new Error(`Unsafe task id for a filename: ${safeId}`);
+  // 📖 Project setting `board.taskFilenames: 'id'`: the bare id, always. Ids are
+  // unique, so no collision suffix is ever needed.
+  if (mode === 'id') return `${safeId}.md`;
 
   // 📖 A slug is only safe on an id the resolver can split back out, i.e. one
   // matching ID_LIKE (`t232`, `BUG-001`). On a digitless custom id

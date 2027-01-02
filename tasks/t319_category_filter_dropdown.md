@@ -4,6 +4,7 @@ title: Category filter dropdown in header
 status: Done
 created: 2026-09-05
 updated: 2026-09-05T16:10:29Z
+rank: b02
 ---
 
 ## Goal

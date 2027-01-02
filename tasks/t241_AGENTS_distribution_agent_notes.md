@@ -9,6 +9,7 @@ created: 2026-07-25
 order: 28
 updated: 2026-09-05T09:16:18Z
 category: AGENTS
+rank: aF
 ---
 
 # Distribution agent : notes de traduction + skill install

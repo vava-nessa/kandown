@@ -6,6 +6,7 @@ created: 2026-09-05
 updated: 2026-09-05T09:16:18Z
 category: TEST
 order: 32
+rank: b00
 ---
 
 # Delete me when you are done playing

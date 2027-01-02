@@ -46,8 +46,10 @@
  */
 
 import { registerDemoApi } from './filesystem';
-import { DependencyGateError, resolveDependencyStatus, resolveTransition } from './dependencies';
-import { buildColumnsFromTasks, parseTaskFile } from './parser';
+import { DependencyGateError, resolveDependencyStatus, resolveTransition, terminalStatus } from './dependencies';
+import { withDoneDate } from './done-date';
+import { resolveDodGate, returnedFrontmatter } from './dod-gate';
+import { buildColumnsFromTasks, parseTaskFile, taskToBoardTask } from './parser';
 import { serializeTaskFile } from './serializer';
 import { stampUpdated } from './task-meta';
 import type { KandownConfig, MoveTaskResult, ParsedTask } from './types';
@@ -192,6 +194,8 @@ export async function demoApi(path: string, options?: RequestInit): Promise<Resp
   }
 
   /* ── tasks ── */
+  // 📖 t124: opening a project needs a program on this computer.
+  if (resource === 'tasks' && sub === 'projects') return notImplemented('Opening a project');
   if (resource === 'tasks') {
     // 📖 The list includes archived ids, matching the CLI: the board filters
     // them out by reading the `archived:` frontmatter, not by their absence.
@@ -252,7 +256,7 @@ export async function demoApi(path: string, options?: RequestInit): Promise<Resp
       };
       const activeTasks = [...store.tasks.entries()].map(([taskId, content]) => toParsedTask(taskId, content, false));
       const archivedTasks = [...store.archived.entries()].map(([taskId, content]) => toParsedTask(taskId, content, true));
-      const columns = buildColumnsFromTasks([...activeTasks, ...archivedTasks], config.board.columns);
+      const columns = buildColumnsFromTasks([...activeTasks, ...archivedTasks], config.board.columns, terminalStatus(config));
       const sourceColumn = columns.find((column) => column.tasks.some((task) => task.id === id));
       const targetColumn = columns.find((column) => column.name.toLowerCase() === targetStatus.toLowerCase());
       if (!sourceColumn || !targetColumn) {
@@ -283,6 +287,23 @@ export async function demoApi(path: string, options?: RequestInit): Promise<Resp
         return json(result, 409);
       }
 
+      const dodVerdict = resolveDodGate(
+        { id, status: from, progress: taskToBoardTask(parsed).progress, sessions: parsed.frontmatter.sessions },
+        targetColumn.name,
+        config,
+      );
+      if (!dodVerdict.allowed) {
+        const back = dodVerdict.kind === 'no-dods' ? dodVerdict : null;
+        if (back) store.tasks.set(id, serializeTaskFile(stampUpdated(returnedFrontmatter(parsed.frontmatter, id, back)), parsed.body));
+        const result: MoveTaskResult = {
+          ok: false,
+          kind: 'dod',
+          reason: dodVerdict.message,
+          ...(back ? { returnedTo: back.returnTo } : {}),
+        };
+        return json(result, 409);
+      }
+
       // 📖 The demo has no Node extension host. Core dependency policy remains
       // active while extension gates intentionally degrade open.
       const sourceIds = sourceColumn.tasks.map((task) => task.id).filter((taskId) => taskId !== id);
@@ -304,12 +325,12 @@ export async function demoApi(path: string, options?: RequestInit): Promise<Resp
           const currentRaw = store.tasks.get(taskId);
           if (currentRaw === undefined) return;
           const current = parseTaskFile(currentRaw);
-          store.tasks.set(taskId, serializeTaskFile(stampUpdated({
+          store.tasks.set(taskId, serializeTaskFile(stampUpdated(withDoneDate({
             ...current.frontmatter,
             id: taskId,
             status: layout.status,
             order,
-          }), current.body));
+          }, current.frontmatter.status, config)), current.body));
         });
       }
       const result: MoveTaskResult = {

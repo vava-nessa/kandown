@@ -1,12 +1,13 @@
 ---
 id: t335
-title: "[UI] Frameless task workspace"
+title: [UI] Frameless task workspace
 status: Review
 priority: P1
 tags: [ui, redesign, editor]
 created: 2026-09-08
 updated: 2026-09-08T00:30:00Z
 order: 4
+rank: b0H
 ---
 
 # [UI] Frameless task workspace

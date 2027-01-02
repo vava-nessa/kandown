@@ -9,6 +9,7 @@ created: 2026-07-26
 order: 15
 updated: 2026-09-05T09:16:18Z
 category: ARCHITECTURE
+rank: aI
 ---
 
 # Community plugin system and store

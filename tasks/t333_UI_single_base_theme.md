@@ -1,12 +1,13 @@
 ---
 id: t333
-title: "[UI] One clean base theme, customizer UI removed"
+title: [UI] One clean base theme, customizer UI removed
 status: Review
 priority: P1
 tags: [ui, redesign, theme]
 created: 2026-09-08
 updated: 2026-09-08T00:30:00Z
 order: 2
+rank: b0F
 ---
 
 # [UI] One clean base theme, customizer UI removed

@@ -9,6 +9,7 @@ created: 2026-07-25
 order: 9
 updated: 2026-09-05T09:16:18Z
 category: CLI
+rank: aB
 ---
 
 # TUI — render markdown properly in the task detail

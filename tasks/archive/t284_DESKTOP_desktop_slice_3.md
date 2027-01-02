@@ -10,6 +10,7 @@ ownerType: agent
 depends_on: [t283]
 category: DESKTOP
 archived: true
+rank: aW
 ---
 
 # Desktop slice 3, recents launcher, multi-window projects and lifecycle

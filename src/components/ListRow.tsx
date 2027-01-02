@@ -17,13 +17,12 @@
  *      assignee, due) collapses into a single compact sub-row below the
  *      title. Used by `TaskWorkspace` sidebar (narrow ~300px column) so a
  *      1-line title with ellipsis beats a 12-line vertical word stack.
- * 📖 Two modes: `list` (default, draggable, Linear-style selection — a
- * checkbox appears on hover, or stays visible for every row once any task is
- * selected, so multi-select + bulk actions feel like Linear) and `archive`
+ * 📖 Two modes: `list` (default, draggable; selection without checkboxes:
+ * Cmd/Ctrl+click and Shift+click, src/lib/multi-select.ts) and `archive`
  * (not draggable, shows a Restore button on hover). Both modes share one
  * renderer — see `ArchiveView`.
- * 📖 Live agent edits (t309): the row hosts the animated border beam while an
- * agent edits the task, and the single "stack host" row mounts the fixed
+ * 📖 AI session (t129): the row glows like the card (TaskGlow).
+ * 📖 Live agent edits (t309): the single "stack host" row mounts the fixed
  * permission approval stack (mount-point agnostic, see isApprovalStackHost).
  * 📖 Autopilot (t311): the row shows the Working / Queued / Resumable chip in
  * its meta sub-row and a stop button in the right chip cluster while an
@@ -36,17 +35,20 @@
  * @see src/components/ListView.tsx
  * @see src/components/ArchiveView.tsx
  * @see src/components/Card.tsx
- * @see src/components/agent/CardBeam.tsx
+ * @see src/components/agent/TaskGlow.tsx
  */
 
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { CountBars, EurBar } from './TaskCounts';
 import { Icon } from './Icons';
 import { AssigneeAvatar } from './agentIcons';
 import type { BoardTask, Density, SearchMatch } from '../lib/types';
 import { useStore } from '../lib/store';
+import { dragGroup } from '../lib/multi-select';
+import { createDragGhost } from '../lib/drag-ghost';
 import { CategoryChip } from './CategoryChip';
-import { CardBeam } from './agent/CardBeam';
+import { GLOW_HOST_CLASS, TaskGlow, useTaskGlow } from './agent/TaskGlow';
 import { ApprovalCardStack, isApprovalStackHost } from './agent/ApprovalCard';
 import { AutopilotStatusChip, CardStopButton } from './agent/CardStopButton';
 import { autopilotTaskStatus } from '../lib/store/autopilotSlice';
@@ -198,6 +200,9 @@ interface ListRowProps {
    * (chip or legacy bracket tag) is already announced by the stack's centered
    * header, so repeating it on every row is noise. */
   inStack?: boolean;
+  /** 📖 Visible task ids of the row's section, top to bottom: the range of a
+   * Shift+click when no `onShiftSelect` is given (src/lib/multi-select.ts). */
+  rangeIds?: string[];
 }
 
 export function ListRow({
@@ -215,27 +220,56 @@ export function ListRow({
   inline = false,
   statusLabel,
   inStack = false,
+  rangeIds,
 }: ListRowProps) {
   const { t } = useTranslation();
   const openDrawer = useStore(s => s.openDrawer);
   const unarchiveTask = useStore(s => s.unarchiveTask);
   const showMetadata = useStore(s => s.showMetadata);
   const selectedTaskIds = useStore(s => s.selectedTaskIds);
-  const toggleTaskSelection = useStore(s => s.toggleTaskSelection);
+  const clickTaskSelection = useStore(s => s.clickTaskSelection);
+  const resetTaskSelection = useStore(s => s.resetTaskSelection);
+
+  const glow = useTaskGlow(task);
 
   const [isRestoring, setIsRestoring] = useState(false);
   const isMountedRef = useRef(true);
 
   const isCompact = density === 'compact';
   const isSelected = isActive || (selectedTaskIds?.includes(task.id) ?? false);
-  // 📖 Linear behaviour: once any task is selected, every row reveals its
-  // checkbox so the user can keep adding to the selection without hunting
-  // for the hover target.
-  const anySelected = (selectedTaskIds?.length ?? 0) > 0;
 
+  // 📖 Hover and drag tracked in the store (one hovered row at most), not via
+  // CSS :hover, which Safari leaves stuck after a drag.
+  const isHovered = useStore(s => s.hoverTaskId === task.id && s.draggingTaskId === null);
+  // 📖 Every task that moves along with the drag (the whole selection, when a selected task is dragged).
+  const isDragged = useStore(s =>
+    s.draggingTaskId !== null && dragGroup(s.draggingTaskId, s.selectedTaskIds).includes(task.id));
+  const ghostRef = useRef<HTMLElement | null>(null);
+  const setHoverTaskId = useStore(s => s.setHoverTaskId);
+  const setDraggingTaskId = useStore(s => s.setDraggingTaskId);
+  // 📖 A card that disappears under the pointer (task opened, board re-rendered)
+  // gets no mouseleave: drop its hover frame, or it stayed green after closing the task.
+  useEffect(() => () => {
+    if (useStore.getState().hoverTaskId === task.id) useStore.getState().setHoverTaskId(null);
+  }, [task.id]);
   const dragHandlers = {
-    onDragStart,
-    onDragEnd,
+    onDragStart: onDragStart ? (e: React.DragEvent) => {
+      setDraggingTaskId(task.id);
+      // 📖 Several selected tasks: the drag image hints a small stack (src/lib/drag-ghost.ts).
+      const count = dragGroup(task.id, useStore.getState().selectedTaskIds).length;
+      if (count > 1) {
+        const row = e.currentTarget as HTMLElement;
+        ghostRef.current = createDragGhost(row, count);
+        e.dataTransfer.setDragImage(ghostRef.current, row.offsetWidth / 2, row.offsetHeight / 2);
+      }
+      onDragStart(e);
+    } : undefined,
+    onDragEnd: (e: React.DragEvent) => {
+      setDraggingTaskId(null);
+      ghostRef.current?.remove();
+      ghostRef.current = null;
+      onDragEnd?.(e);
+    },
   } as unknown as Record<string, unknown>;
 
   const tagMatch = task.title.match(/^\[([^\]]+)\]\s*/);
@@ -243,6 +277,9 @@ export function ListRow({
   const titleWithoutTag = tagMatch ? task.title.slice(tagMatch[0].length) : task.title;
 
   const categoryChips = useStore(s => s.config.ui.categoryChips !== false);
+  // 📖 Priority switched off (fields.priority false, the board ranks by position
+  // instead, src/lib/rank.ts): no P-badge. Before, every row showed a fallback "P4".
+  const showPriority = useStore(s => s.config.fields.priority !== false);
   const showPreview = searchMatches.length > 0 && !isCompact;
   const prioKey = task.priority || 'P4';
   const prioStyle = priorityBadges[prioKey] || priorityBadges.P4;
@@ -278,34 +315,44 @@ export function ListRow({
     <div
       draggable={!!onDragStart}
       {...dragHandlers}
+      onMouseEnter={() => setHoverTaskId(task.id)}
+      onMouseLeave={() => { if (useStore.getState().hoverTaskId === task.id) setHoverTaskId(null); }}
+      // 📖 Shift+click would also select page text: keep the browser from doing that.
+      onMouseDown={(e) => { if (e.shiftKey) e.preventDefault(); }}
       onClick={(e) => {
+        // 📖 Multi-select (src/lib/multi-select.ts): Cmd/Ctrl+click toggles,
+        // Shift+click adds the range from the last clicked task (same section),
+        // a plain click opens the task and clears the selection.
         if (e.shiftKey) {
           e.stopPropagation();
           if (onShiftSelect) onShiftSelect(task.id);
-          else toggleTaskSelection(task.id);
+          else clickTaskSelection(task.id, 'range', rangeIds ?? [task.id]);
         } else if (e.metaKey || e.ctrlKey) {
           e.stopPropagation();
-          toggleTaskSelection(task.id);
-        } else if (onSelect) {
-          onSelect(task.id);
+          clickTaskSelection(task.id, 'toggle', []);
         } else {
-          openDrawer(task.id);
+          resetTaskSelection(task.id);
+          if (onSelect) onSelect(task.id);
+          else openDrawer(task.id);
         }
       }}
       data-task-id={task.id}
       data-col={columnName}
-      className={`group relative px-3 transition-colors duration-150 ease-out border-b border-border/60 last:border-b-0 cursor-pointer ${
+      className={`group relative ${glow ? GLOW_HOST_CLASS : ''} px-3 transition-colors duration-150 ease-out border-b border-border/60 last:border-b-0 cursor-pointer ${
         isCompact ? 'py-1.5' : 'py-2.5'
       } ${
-        isSelected
-          ? 'bg-primary/[0.08] dark:bg-primary/[0.12]'
-          : 'hover:bg-black/[0.03] dark:hover:bg-white/[0.04]'
+        isDragged
+          ? 'bg-primary/[0.22]'
+          : isSelected
+          ? 'bg-primary/[0.08] dark:bg-primary/[0.12] ring-2 ring-inset ring-primary'
+          : isHovered
+          ? 'bg-black/[0.03] dark:bg-white/[0.04] ring-2 ring-inset ring-primary'
+          : ''
       } ${task.checked ? 'opacity-60' : ''}`}
     >
-      {/* 📖 Live agent edit (t309): animated border beam while a session edits
-          this task. Self-hiding, insets itself inside the row (variant "row"). */}
-      <CardBeam taskId={task.id} variant="row" />
-      {/* Title row: checkbox | category chip | title (flex-1) | #id + priority + right chips.
+      {/* 📖 AI session (t129): glow behind the text, inside the row. */}
+      <TaskGlow taskId={task.id} glow={glow} variant="row" />
+      {/* Title row: category chip | title (flex-1) | #id + priority + right chips.
           - Wide layout: title grows freely, the meta cluster (#id, priority, tags,
             subtask counter) sits right-aligned AFTER the title. Category chip is
             the first content element, before the title.
@@ -313,39 +360,6 @@ export function ListRow({
             full available width and shows ellipsis on overflow. Right chips
             move to the meta sub-row below. */}
       <div className={`flex ${inline ? 'items-center' : 'items-start'} gap-2`}>
-        {/* 📖 Linear-style selection checkbox. Appears on hover, but stays
-            visible for EVERY row once at least one task is selected, so the
-            user can keep adding to the selection. Only shown in list mode —
-            archive rows are not selectable. Clicking it toggles selection
-            without opening the drawer. */}
-        {mode === 'list' && (
-          <button
-            type="button"
-            aria-label={isSelected ? t('bulk.deselect') : t('bulk.select')}
-            aria-pressed={isSelected}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (e.shiftKey && onShiftSelect) {
-                onShiftSelect(task.id);
-                return;
-              }
-              toggleTaskSelection(task.id);
-            }}
-            onPointerDown={e => e.stopPropagation()}
-            className={`absolute left-0.5 z-20 flex items-center justify-center h-[18px] w-[18px] rounded-[5px] border bg-card/90 shadow-sm transition-opacity duration-150 cursor-pointer ${
-              isCompact ? 'top-[7px]' : 'top-[11px]'
-            } ${
-              isSelected
-                ? 'bg-primary border-primary text-primary-foreground'
-                : `border-border/70 text-transparent hover:border-primary/60 hover:bg-primary/5 ${
-                    anySelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
-                  }`
-            }`}
-          >
-            <Icon.Check size={12} strokeWidth={3} />
-          </button>
-        )}
-
         {/* 📖 Category chip FIRST, before the title. When chips are off or the
             task has no category, the row starts with the title (and a legacy
             bracket tag inside it). */}
@@ -385,16 +399,17 @@ export function ListRow({
             {task.id.replace(/^t/i, '')}
           </span>
 
-          {/* Priority indicator badge */}
-          <span
-            className={`inline-flex items-center justify-center px-1.5 py-0.2 h-[18px] text-[10px] font-mono font-bold rounded border ${prioStyle.bg} ${prioStyle.text} ${prioStyle.border}`}
-          >
-            {prioKey}
-          </span>
+          {/* Priority indicator badge (only when the priority field is on) */}
+          {showPriority && (
+            <span
+              className={`inline-flex items-center justify-center px-1.5 py-0.2 h-[18px] text-[10px] font-mono font-bold rounded border ${prioStyle.bg} ${prioStyle.text} ${prioStyle.border}`}
+            >
+              {prioKey}
+            </span>
+          )}
 
           {/* Tags + subtask counter, wide layout only. */}
-          {!inline && ((task.progress && task.progress.total > 0) ||
-            (task.tags && task.tags.length > 0)) && (
+          {!inline && (
             <div className="flex items-center gap-1.5 flex-none">
               {/* Tags */}
               {task.tags && task.tags.length > 0 && (
@@ -410,24 +425,9 @@ export function ListRow({
                 </span>
               )}
 
-              {/* Subtasks counter — always LAST, always the same width. */}
-              {task.progress && task.progress.total > 0 && (
-                <div
-                  className="inline-flex items-center justify-center gap-1.5 px-2 py-0.5 rounded bg-black/[0.04] dark:bg-white/[0.06] border border-border/50 text-[10.5px] font-mono text-fg-muted w-[64px] flex-none"
-                  title={`Subtasks: ${task.progress.done}/${task.progress.total}`}
-                >
-                  <div className="w-8 h-1 rounded-full bg-black/10 dark:bg-white/15 overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all duration-300"
-                      style={{
-                        width: `${Math.round((task.progress.done / task.progress.total) * 100)}%`,
-                        backgroundColor: task.progress.done === task.progress.total ? '#22c55e' : 'var(--primary, #3b82f6)',
-                      }}
-                    />
-                  </div>
-                  <span className="tabular-nums font-semibold text-[10px] whitespace-nowrap">{task.progress.done}/{task.progress.total}</span>
-                </div>
-              )}
+              {/* 📖 t126: used € / limit, then DODs and questions as two counts. */}
+              <EurBar taskId={task.id} frontmatter={task.frontmatter} view="row" />
+              <CountBars row progress={task.progress} questions={task.questions} />
             </div>
           )}
         </div>
@@ -444,8 +444,8 @@ export function ListRow({
         task.frontmatter.due ||
         autopilotStatus ||
         (task.tags && task.tags.length > 0) ||
-        (task.progress && task.progress.total > 0)) && (
-        <div className="mt-1 pl-[60px] flex items-center gap-1.5 flex-wrap" onPointerDown={e => e.stopPropagation()}>
+        task.progress || task.questions) && (
+        <div className={`mt-1 ${inline ? 'pl-0' : 'pl-[60px]'} flex items-center gap-1.5 flex-wrap`} onPointerDown={e => e.stopPropagation()}>
           {/* Status chip, first in the meta sub-row. Only rendered when the
               row sits in a category-mode section, where the status is not
               obvious from the grouping. */}
@@ -472,14 +472,8 @@ export function ListRow({
           {/* Subtasks counter — only rendered in the sub-row when in inline
               mode (in wide layout it sits on the title line). Compact,
               no progress bar, just the digits. */}
-          {inline && task.progress && task.progress.total > 0 && (
-            <span
-              className="inline-flex items-center h-[16px] px-1.5 rounded bg-black/[0.04] dark:bg-white/[0.06] border border-border/50 text-[10.5px] font-mono text-fg-muted font-semibold tabular-nums"
-              title={`Subtasks: ${task.progress.done}/${task.progress.total}`}
-            >
-              {task.progress.done}/{task.progress.total}
-            </span>
-          )}
+          {inline && <CountBars row progress={task.progress} questions={task.questions} />}
+          {inline && <EurBar taskId={task.id} frontmatter={task.frontmatter} view="row" />}
 
           {/* Epic badge */}
           {task.frontmatter.epic ? (

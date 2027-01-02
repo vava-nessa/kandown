@@ -9,6 +9,7 @@ tags: [desktop, spike]
 ownerType: agent
 category: DESKTOP
 archived: true
+rank: aa
 ---
 
 # Desktop spike, throwaway Tauri window on a running daemon (go/no-go)

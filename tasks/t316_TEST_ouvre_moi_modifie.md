@@ -5,6 +5,7 @@ status: Backlog
 created: 2026-09-05
 updated: 2026-09-05T11:28:35Z
 category: TEST
+rank: az
 ---
 
 # Ouvre-moi et modifie la description

@@ -79,13 +79,24 @@
     "deleteAllConfirm": "Permanently delete all {{count}} tasks in \"{{column}}\"? This cannot be undone."
   },
   "card": {
+    "eurUsed": "Used by KI runs / limit of this ticket",
     "delete": "Delete task",
     "confirmDelete": "Click again to delete",
     "archive": "Archive task",
     "archiving": "Archiving…",
     "blockedBy": "Blocked by: {{ids}}",
     "move": "Move to list",
-    "moving": "Moving…"
+    "moving": "Moving…",
+    "contextMenu": {
+      "rankTop": "Rank top",
+      "rankBottom": "Rank bottom",
+      "clone": "Clone",
+      "select": "Select",
+      "unselect": "Unselect",
+      "openInNewTab": "Open in new browser tab",
+      "menuLabel": "Task actions",
+      "countSuffix": "({{count}} tasks)"
+    }
   },
   "dependencies": {
     "label": "Dependencies",
@@ -98,6 +109,72 @@
     "unknown": "Unknown task",
     "blockedByPanel": "Blocked by",
     "blocksPanel": "Blocks"
+  },
+  "picker": {
+    "new": "New",
+    "remove": "Remove"
+  },
+  "attachments": {
+    "openInXcode": "Open in Xcode",
+    "openTestBoard": "Open test board",
+    "testBoardStarting": "Starting the test board of {{id}} …",
+    "openProject": "Open {{name}}",
+    "addLatestDownload": "Latest from Downloads",
+    "addFile": "Attachment",
+    "badLink": "This is not a web address (e.g. www.example.com).",
+    "title": "Attachments and links",
+    "addLink": "Link",
+    "dropHere": "Drop to attach",
+    "linkName": "Name (optional)",
+    "empty": "No attachments yet.",
+    "remove": "Remove"
+  },
+  "colors": {
+    "families": "Color families",
+    "priority": "Priority",
+    "autoFamily": "Automatic (family)",
+    "family": {
+      "blue": "Blue",
+      "green": "Green",
+      "red": "Red",
+      "orange": "Orange",
+      "violet": "Violet",
+      "teal": "Teal",
+      "yellow": "Yellow",
+      "pink": "Pink",
+      "gray": "Gray"
+    },
+    "categories": "Categories",
+    "elements": "Elements",
+    "color": "Color",
+    "symbol": "Symbol",
+    "auto": "Automatic",
+    "autoBlue": "Automatic (blue tones)",
+    "autoGreen": "Automatic (green tones)",
+    "noSymbol": "None",
+    "none": "None on this board yet."
+  },
+  "categoryFilter": {
+    "text": "Text",
+    "textPlaceholder": "Search text...",
+    "matchCase": "Match case",
+    "searchIn": "Search in:",
+    "textTicket": "Ticket ID",
+    "textTitle": "Title",
+    "textDescription": "Description",
+    "textReport": "Report",
+    "textDependencies": "Dependencies",
+    "configure": "Choose filters",
+    "title": "Filter",
+    "clear": "Reset filter",
+    "element": "Element",
+    "label": "Category",
+    "priority": "Priority",
+    "none": "None"
+  },
+  "editor": {
+    "write": "Write",
+    "preview": "Preview"
   },
   "drawer": {
     "close": "Close (Esc)",
@@ -131,6 +208,8 @@
     "archive": "Archive",
     "restore": "Restore",
     "saveClose": "Save & Close",
+    "ok": "OK",
+    "renameTask": "Rename task",
     "cancel": "Cancel",
     "sendToAgent": "Send to Agent",
     "sendToAgentTitle": "Forward the full task to the configured agent hook (env: KANDOWN_AGENT_HOOK_URL)"
@@ -143,13 +222,61 @@
     "groupByStatus": "Status",
     "groupByCategory": "Category",
     "switchHintCategory": "Grouped by [category] tag for related tasks.",
-    "uncategorized": "Uncategorized"
+    "uncategorized": "Uncategorized",
+    "minimize": "Minimize",
+    "minimizeTitle": "Minimize: close the task and keep it in the bar at the bottom",
+    "maximize": "Maximize",
+    "maximizeTitle": "Maximize: show the task as large as possible",
+    "restore": "Restore",
+    "restoreTitle": "Restore: normal size, column and filters visible again",
+    "openInNewTab": "Open in new tab",
+    "openInNewTabTitle": "Open this task in a new browser tab"
   },
   "archive": {
     "empty": "No archived tasks."
   },
+  "dod": {
+    "confirmRemove": "Really delete this DOD?",
+    "heading": "DOD",
+    "add": "Add DOD",
+    "placeholder": "DOD...",
+    "rename": "Rename DOD",
+    "empty": "No DODs yet.",
+    "markDone": "Mark DOD done",
+    "markOpen": "Mark DOD open",
+    "remove": "Remove DOD",
+    "progress": "{{done}} of {{total}} DODs done",
+    "tooltip": "DOD"
+  },
+  "comments": {
+    "heading": "Comments",
+    "placeholder": "Write a comment...",
+    "send": "Comment",
+    "save": "Save",
+    "cancel": "Cancel",
+    "edit": "Edit comment",
+    "remove": "Delete comment",
+    "confirmRemove": "Really delete this comment?",
+    "edited": "edited"
+  },
+  "question": {
+    "heading": "Questions",
+    "add": "Add question",
+    "placeholder": "Question...",
+    "empty": "No questions yet.",
+    "progress": "{{done}} of {{total}} questions answered",
+    "clear": "Clear answer",
+    "other": "Other (own answer)",
+    "answerPlaceholder": "Answer...",
+    "remove": "Remove question",
+    "confirmRemove": "Really delete this question?"
+  },
   "subtask": {
+    "confirmRemove": "Really delete this subtask?",
+    "assignee": "Assignee",
+    "nobody": "<none>",
     "placeholder": "Subtask...",
+    "rename": "Rename subtask",
     "description": "Description",
     "descriptionPlaceholder": "Add context, links, or notes for this step...",
     "report": "Report",
@@ -389,6 +516,32 @@
     "themes": "Themes",
     "themesDesc": "Browse the community theme store, install curated + community themes, and open the floating editor to tweak or propose your own.",
     "categoryChips": "Colored category chips",
+    "colors": "Colors",
+    "kickerColors": "Categories & elements",
+    "colorsDesc": "Color family per property: its values get steps from light to dark (A–Z; Priority: P1 strongest). Own color and symbol per value below.",
+    "textView": "Pure text: Write and Preview",
+    "textViewDesc": "Tabs \"Write | Preview\"; or split (write left, preview right, from 500px field width); or preview that turns into the text field on click and back to preview on a click outside.",
+    "textViewTabs": "Tabs (Write | Preview)",
+    "textViewSplit": "Split: write left, preview right",
+    "textViewAuto": "Preview, write on click",
+    "taskSidebar": "Left side of an open task",
+    "taskSidebarDesc": "All tasks grouped (as before), or only the column of the open task as cards: drag them to change their rank.",
+    "taskSidebarAll": "All tasks",
+    "taskSidebarColumn": "The task's column",
+    "checklistLabel": "Name of the checklist",
+    "checklistLabelDesc": "Shown in the task window. The task file keeps the \"## Subtasks\" heading either way.",
+    "checklistLabelSubtasks": "Subtasks",
+    "checklistLabelDod": "DOD (Definition of Done)",
+    "checklistEnterAddsRow": "Enter starts the next row",
+    "checklistEnterAddsRowDesc": "After naming a new checklist row, Enter adds the next empty row. Off: Enter only keeps the row.",
+    "taskFilenames": "Task file names",
+    "taskFilenamesDesc": "Descriptive: t93_BUG_login_button.md, renamed when the category changes. Number only: t93.md, never renamed. Existing files keep their names.",
+    "taskFilenamesDescriptive": "Descriptive",
+    "taskFilenamesId": "Number only",
+    "textEditor": "Text fields in a task",
+    "textEditorDesc": "Extended type & font options (menus at the line start and when selecting), or pure text: a plain field that shows the markdown as it is stored.",
+    "textEditorExtended": "Extended type & font options",
+    "textEditorPlain": "Pure text",
     "categoryChipsDesc": "Give every category a stable hash-derived color and icon. Off keeps the plain monochrome labels.",
     "columnAccents": "Column color accents",
     "columnAccentsDesc": "Show a small color dot next to each column title",
@@ -679,5 +832,14 @@
     "worktree": "Worktree",
     "header.more": "More options",
     "header.commandPalette": "Command palette"
+  },
+  "minimizedBar": {
+    "label": "Minimized tasks",
+    "open": "Open {{id}}",
+    "remove": "Remove from the bar"
+  },
+  "sessions": {
+    "running": "Running: show what is happening",
+    "noLines": "Nothing to show yet"
   }
 }

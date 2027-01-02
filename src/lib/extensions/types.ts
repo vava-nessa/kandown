@@ -75,7 +75,22 @@ export interface TaskEvent {
   task: TaskLike;
   from?: string;
   to?: string;
+  /**
+   * 📖 Which surface asked for the change. Lets a gate tell a human in the
+   * browser from an agent over MCP (e.g. "only humans may move to Done").
+   * Absent when a caller predates the field.
+   */
+  source?: TaskEventSource;
+  /**
+   * 📖 DODs and questions of the task: how many DODs, how many items
+   * together and how many of them are unchecked. Set for `task:beforeMove`, so a gate can ask for a complete
+   * checklist (t127: agents may move to Done only then).
+   */
+  checklist?: { dods: number; total: number; open: number };
 }
+
+/** Surfaces that can trigger a task event. */
+export type TaskEventSource = 'browser' | 'cli' | 'mcp';
 
 /** Gate events reuse the task event shape; handlers may return a verdict. */
 export interface GateEvent extends TaskEvent {}

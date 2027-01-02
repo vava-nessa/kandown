@@ -10,6 +10,7 @@ created: 2026-07-26
 order: 0
 updated: 2026-09-05T09:32:44Z
 category: ARCHITECTURE
+rank: aL
 ---
 
 # Delete AGENT_KANDOWN.md

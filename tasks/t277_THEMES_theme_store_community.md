@@ -10,6 +10,7 @@ ownerType: agent
 assignee: pi
 tags: [themes, store, community, editor, website]
 category: THEMES
+rank: aQ
 ---
 
 ## Goal

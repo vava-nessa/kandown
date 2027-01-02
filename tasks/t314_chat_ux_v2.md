@@ -4,6 +4,7 @@ title: Chat UX v2 : markdown, bloc d'activite unifie, liens de tache + presence 
 status: Done
 created: 2026-09-05
 updated: 2026-09-05T09:07:58Z
+rank: ax
 ---
 
 ## Context

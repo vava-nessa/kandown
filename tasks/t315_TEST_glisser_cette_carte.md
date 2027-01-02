@@ -3,9 +3,10 @@ id: t315
 title: Glisser cette carte d'une colonne à l'autre
 status: Todo
 created: 2026-09-05
-updated: 2026-09-08T21:57:16Z
+updated: 2026-12-04T19:00:06Z
 category: TEST
 order: 4
+rank: ay
 ---
 
 # Glisser cette carte d'une colonne à l'autre

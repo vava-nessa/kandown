@@ -25,6 +25,7 @@ import {
   IconInfoCircle,
   IconLayoutBoard,
   IconPalette,
+  IconColorSwatch,
   IconPuzzle,
   IconRobot,
   IconTags,
@@ -35,7 +36,7 @@ import { SUPPORTED_LANGUAGES, LANGUAGE_LABELS } from '../../lib/i18n';
 import type { KandownConfig } from '../../lib/types';
 
 export type SettingType = 'toggle' | 'select' | 'number' | 'text' | 'theme' | 'language' | 'permission' | 'button';
-export type SettingsSectionId = 'appearance' | 'agent' | 'board' | 'fields' | 'notifications' | 'extensions' | 'about';
+export type SettingsSectionId = 'appearance' | 'colors' | 'agent' | 'board' | 'fields' | 'notifications' | 'extensions' | 'about';
 
 export interface SettingOption {
   value: string;
@@ -102,6 +103,14 @@ export const SECTIONS = (t: ReturnType<typeof useTranslation>['t']): SettingsSec
     kicker: t('settings.kickerInterface'),
     description: t('settings.appearanceDesc'),
     icon: IconPalette,
+  },
+  {
+    // 📖 Settings → Colors (ColorsPanel): color and symbol per Category, color per Element.
+    id: 'colors',
+    label: t('settings.colors', { defaultValue: 'Colors' }),
+    kicker: t('settings.kickerColors', { defaultValue: 'Categories & elements' }),
+    description: t('settings.colorsDesc', { defaultValue: 'Color family per property: its values get steps from light to dark (A–Z; Priority: P1 strongest). Own color and symbol per value below.' }),
+    icon: IconColorSwatch,
   },
   {
     id: 'agent',
@@ -184,6 +193,73 @@ export const getSETTINGS = (t: ReturnType<typeof useTranslation>['t']): SettingD
     type: 'toggle',
     description: t('settings.columnAccentsDesc'),
     keywords: ['column', 'color', 'accent', 'dot'],
+  },
+  {
+    key: 'ui.taskSidebar',
+    label: t('settings.taskSidebar', { defaultValue: 'Left side of an open task' }),
+    section: 'appearance',
+    type: 'select',
+    description: t('settings.taskSidebarDesc', {
+      defaultValue: 'All tasks grouped (as before), or only the column of the open task as cards: drag them to change their rank.',
+    }),
+    options: [
+      { value: 'all', label: t('settings.taskSidebarAll', { defaultValue: 'All tasks' }) },
+      { value: 'column', label: t('settings.taskSidebarColumn', { defaultValue: "The task's column" }) },
+    ],
+    keywords: ['sidebar', 'left', 'column', 'task', 'list', 'drag', 'rank'],
+  },
+  {
+    key: 'ui.checklistLabel',
+    label: t('settings.checklistLabel', { defaultValue: 'Name of the checklist' }),
+    section: 'appearance',
+    type: 'select',
+    description: t('settings.checklistLabelDesc', {
+      defaultValue: 'Shown in the task window. The task file keeps the "## Subtasks" heading either way.',
+    }),
+    options: [
+      { value: 'subtasks', label: t('settings.checklistLabelSubtasks', { defaultValue: 'Subtasks' }) },
+      { value: 'dod', label: t('settings.checklistLabelDod', { defaultValue: 'DOD (Definition of Done)' }) },
+    ],
+    keywords: ['subtask', 'dod', 'definition of done', 'checklist', 'criteria'],
+  },
+  {
+    key: 'ui.checklistEnterAddsRow',
+    label: t('settings.checklistEnterAddsRow', { defaultValue: 'Enter starts the next row' }),
+    section: 'appearance',
+    type: 'toggle',
+    description: t('settings.checklistEnterAddsRowDesc', {
+      defaultValue: 'After naming a new checklist row, Enter adds the next empty row. Off: Enter only keeps the row.',
+    }),
+    keywords: ['subtask', 'dod', 'enter', 'checklist', 'row'],
+  },
+  {
+    key: 'ui.textEditor',
+    label: t('settings.textEditor', { defaultValue: 'Text fields in a task' }),
+    section: 'appearance',
+    type: 'select',
+    description: t('settings.textEditorDesc', {
+      defaultValue: 'Extended type & font options (menus at the line start and when selecting), or pure text: a plain field that shows the markdown as it is stored.',
+    }),
+    options: [
+      { value: 'extended', label: t('settings.textEditorExtended', { defaultValue: 'Extended type & font options' }) },
+      { value: 'plain', label: t('settings.textEditorPlain', { defaultValue: 'Pure text' }) },
+    ],
+    keywords: ['editor', 'text', 'plain', 'pure', 'markdown', 'font', 'heading', 'color', 'menu', 'blocknote'],
+  },
+  {
+    key: 'ui.textView',
+    label: t('settings.textView', { defaultValue: 'Pure text: Write and Preview' }),
+    section: 'appearance',
+    type: 'select',
+    description: t('settings.textViewDesc', {
+      defaultValue: 'Tabs "Write | Preview"; or split (write left, preview right, from 500px field width); or preview that turns into the text field on click and back to preview on a click outside.',
+    }),
+    options: [
+      { value: 'tabs', label: t('settings.textViewTabs', { defaultValue: 'Tabs (Write | Preview)' }) },
+      { value: 'split', label: t('settings.textViewSplit', { defaultValue: 'Split: write left, preview right' }) },
+      { value: 'auto', label: t('settings.textViewAuto', { defaultValue: 'Preview, write on click' }) },
+    ],
+    keywords: ['preview', 'write', 'split', 'markdown', 'pure', 'text'],
   },
   {
     // 📖 Action row: re-opens the onboarding modal. The `key` is a synthetic
@@ -305,6 +381,19 @@ export const getSETTINGS = (t: ReturnType<typeof useTranslation>['t']): SettingD
     max: 10_000,
     keywords: ['autopilot', 'cost', 'dollar', 'budget', 'cap', 'run', 'limit'],
   },
+  // 📖 t102 Q.12 A: exchange rate for the € amount the KI script writes into
+  // the Sessions table of a task. Text field so "0,92" can be typed.
+  {
+    key: 'agent.eurPerUsd',
+    label: t('settings.eurPerUsd', { defaultValue: 'Euro per US dollar' }),
+    section: 'agent',
+    type: 'text',
+    description: t('settings.eurPerUsdDesc', {
+      defaultValue: 'Exchange rate for the € amount of a KI session in the Sessions table of a task, e.g. 0.92. Also used by the € limit of the KI script. Empty: 1 $ counts as 1 €.',
+    }),
+    placeholder: '0.92',
+    keywords: ['euro', 'dollar', 'cost', 'price', 'sessions', 'tokens', 'usage'],
+  },
 
   {
     key: 'board.columns',
@@ -316,16 +405,18 @@ export const getSETTINGS = (t: ReturnType<typeof useTranslation>['t']): SettingD
     keywords: ['statuses', 'workflow', 'kanban'],
   },
   {
-    key: 'board.stackDefaultState',
-    label: t('settings.stackDefaultState'),
+    key: 'board.taskFilenames',
+    label: t('settings.taskFilenames', { defaultValue: 'Task file names' }),
     section: 'board',
     type: 'select',
-    description: t('settings.stackDefaultStateDesc'),
+    description: t('settings.taskFilenamesDesc', {
+      defaultValue: 'Descriptive: t93_BUG_login_button.md, renamed when the category changes. Number only: t93.md, never renamed. Existing files keep their names.',
+    }),
     options: [
-      { value: 'collapsed', label: t('settings.stackCollapsed') },
-      { value: 'expanded', label: t('settings.stackExpanded') },
+      { value: 'descriptive', label: t('settings.taskFilenamesDescriptive', { defaultValue: 'Descriptive' }) },
+      { value: 'id', label: t('settings.taskFilenamesId', { defaultValue: 'Number only' }) },
     ],
-    keywords: ['group', 'stack', 'collapse', 'expand', 'tag', 'bracket', 'hashtag'],
+    keywords: ['file', 'filename', 'name', 'slug', 'rename', 'git'],
   },
   {
     key: 'board.defaultPriority',

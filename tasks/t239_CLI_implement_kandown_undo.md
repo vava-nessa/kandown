@@ -9,6 +9,7 @@ created: 2026-07-25
 order: 11
 updated: 2026-09-05T18:34:00Z
 category: CLI
+rank: aD
 ---
 
 # Implement `kandown undo`

@@ -9,6 +9,7 @@ tags: [desktop, apps, architecture, epic, spec, decision]
 ownerType: human
 depends_on: [t281]
 category: DESKTOP
+rank: aS
 ---
 
 # Native desktop apps via Tauri 2.x (spec)

@@ -535,6 +535,11 @@ export function TaskDetailPane({ row, filePath, width, now = Date.now() }: {
           {task.progress ? `${task.progress.done}/${task.progress.total}` : '—'}
         </Text>
       </DetailRow>
+      <DetailRow name="Questions" labelWidth={labelWidth}>
+        <Text color={task.questions ? (task.questions.done === task.questions.total ? 'green' : 'white') : 'gray'}>
+          {task.questions ? `${task.questions.done}/${task.questions.total}` : '-'}
+        </Text>
+      </DetailRow>
       <DetailRow name="Updated" labelWidth={labelWidth}>
         <Text color="white">{formatAge(task.updatedAt, now)} ago</Text>
         <Text color="gray" dimColor>{'   '}{truncate(updatedIso ?? 'no `updated:` field yet', valueWidth - 12)}</Text>

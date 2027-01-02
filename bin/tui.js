@@ -24350,26 +24350,26 @@ var require_permessage_deflate = __commonJS({
             value = value[0];
             if (key === "client_max_window_bits") {
               if (value !== true) {
-                const num = +value;
-                if (!Number.isInteger(num) || num < 8 || num > 15) {
+                const num2 = +value;
+                if (!Number.isInteger(num2) || num2 < 8 || num2 > 15) {
                   throw new TypeError(
                     `Invalid value for parameter "${key}": ${value}`
                   );
                 }
-                value = num;
+                value = num2;
               } else if (!this._isServer) {
                 throw new TypeError(
                   `Invalid value for parameter "${key}": ${value}`
                 );
               }
             } else if (key === "server_max_window_bits") {
-              const num = +value;
-              if (!Number.isInteger(num) || num < 8 || num > 15) {
+              const num2 = +value;
+              if (!Number.isInteger(num2) || num2 < 8 || num2 > 15) {
                 throw new TypeError(
                   `Invalid value for parameter "${key}": ${value}`
                 );
               }
-              value = num;
+              value = num2;
             } else if (key === "client_no_context_takeover" || key === "server_no_context_takeover") {
               if (value !== true) {
                 throw new TypeError(
@@ -25064,8 +25064,8 @@ var require_receiver = __commonJS({
           return;
         }
         const buf = this.consume(8);
-        const num = buf.readUInt32BE(0);
-        if (num > Math.pow(2, 53 - 32) - 1) {
+        const num2 = buf.readUInt32BE(0);
+        if (num2 > Math.pow(2, 53 - 32) - 1) {
           const error = this.createError(
             RangeError,
             "Unsupported WebSocket frame: payload length > 2^53 - 1",
@@ -25076,7 +25076,7 @@ var require_receiver = __commonJS({
           cb(error);
           return;
         }
-        this._payloadLength = num * Math.pow(2, 32) + buf.readUInt32BE(4);
+        this._payloadLength = num2 * Math.pow(2, 32) + buf.readUInt32BE(4);
         this.haveLength(cb);
       }
       /**
@@ -29565,8 +29565,8 @@ var require_backend = __commonJS({
                   function _isNumber(n) {
                     return !isNaN(parseFloat(n)) && isFinite(n);
                   }
-                  function _capitalize(str) {
-                    return str.charAt(0).toUpperCase() + str.substring(1);
+                  function _capitalize(str2) {
+                    return str2.charAt(0).toUpperCase() + str2.substring(1);
                   }
                   function _getter(p) {
                     return function() {
@@ -29625,12 +29625,12 @@ var require_backend = __commonJS({
                       return fileName + ":" + lineNumber + ":" + columnNumber;
                     }
                   };
-                  StackFrame.fromString = function StackFrame$$fromString(str) {
-                    var argsStartIndex = str.indexOf("(");
-                    var argsEndIndex = str.lastIndexOf(")");
-                    var functionName = str.substring(0, argsStartIndex);
-                    var args = str.substring(argsStartIndex + 1, argsEndIndex).split(",");
-                    var locationString = str.substring(argsEndIndex + 1);
+                  StackFrame.fromString = function StackFrame$$fromString(str2) {
+                    var argsStartIndex = str2.indexOf("(");
+                    var argsEndIndex = str2.lastIndexOf(")");
+                    var functionName = str2.substring(0, argsStartIndex);
+                    var args = str2.substring(argsStartIndex + 1, argsEndIndex).split(",");
+                    var locationString = str2.substring(argsEndIndex + 1);
                     if (locationString.indexOf("@") === 0) {
                       var parts = /@(.+?)(?::(\d+))?(?::(\d+))?$/.exec(locationString, "");
                       var fileName = parts[1];
@@ -30622,7 +30622,7 @@ var require_backend = __commonJS({
               }
               return 0;
             };
-            var validate2 = function validate3(version) {
+            var validate3 = function validate4(version) {
               return typeof version === "string" && /^[v\d]/.test(version) && semver.test(version);
             };
             var compare = function compare2(v1, v2, operator) {
@@ -35628,11 +35628,11 @@ var require_backend = __commonJS({
                     } else if (typeof value.name === "string") {
                       return value.name;
                     } else {
-                      var str = value.toString();
-                      if (str.startsWith("[object ") || str.length < 5 || str.length > 500) {
+                      var str2 = value.toString();
+                      if (str2.startsWith("[object ") || str2.length < 5 || str2.length > 500) {
                         return "";
                       }
-                      return str;
+                      return str2;
                     }
                   case "string":
                     if (value.length < 5 || value.length > 500) {
@@ -42714,17 +42714,17 @@ var require_backend = __commonJS({
                 }
                 pendingOperations.push(op);
               }
-              function getStringID(str) {
-                if (str === null) {
+              function getStringID(str2) {
+                if (str2 === null) {
                   return 0;
                 }
-                var existingID = pendingStringTable.get(str);
+                var existingID = pendingStringTable.get(str2);
                 if (existingID !== void 0) {
                   return existingID;
                 }
                 var stringID = pendingStringTable.size + 1;
-                pendingStringTable.set(str, stringID);
-                pendingStringTableLength += str.length + 1;
+                pendingStringTable.set(str2, stringID);
+                pendingStringTableLength += str2.length + 1;
                 return stringID;
               }
               var currentlyInspectedElementID = null;
@@ -50568,39 +50568,39 @@ var ansiRegex2 = /^ansi256\(\s?(\d+)\s?\)$/;
 var isNamedColor = (color) => {
   return color in source_default;
 };
-var colorize = (str, color, type) => {
+var colorize = (str2, color, type) => {
   if (!color) {
-    return str;
+    return str2;
   }
   if (isNamedColor(color)) {
     if (type === "foreground") {
-      return source_default[color](str);
+      return source_default[color](str2);
     }
     const methodName = `bg${color[0].toUpperCase() + color.slice(1)}`;
-    return source_default[methodName](str);
+    return source_default[methodName](str2);
   }
   if (color.startsWith("#")) {
-    return type === "foreground" ? source_default.hex(color)(str) : source_default.bgHex(color)(str);
+    return type === "foreground" ? source_default.hex(color)(str2) : source_default.bgHex(color)(str2);
   }
   if (color.startsWith("ansi256")) {
     const matches = ansiRegex2.exec(color);
     if (!matches) {
-      return str;
+      return str2;
     }
     const value = Number(matches[1]);
-    return type === "foreground" ? source_default.ansi256(value)(str) : source_default.bgAnsi256(value)(str);
+    return type === "foreground" ? source_default.ansi256(value)(str2) : source_default.bgAnsi256(value)(str2);
   }
   if (color.startsWith("rgb")) {
     const matches = rgbRegex.exec(color);
     if (!matches) {
-      return str;
+      return str2;
     }
     const firstValue = Number(matches[1]);
     const secondValue = Number(matches[2]);
     const thirdValue = Number(matches[3]);
-    return type === "foreground" ? source_default.rgb(firstValue, secondValue, thirdValue)(str) : source_default.bgRgb(firstValue, secondValue, thirdValue)(str);
+    return type === "foreground" ? source_default.rgb(firstValue, secondValue, thirdValue)(str2) : source_default.bgRgb(firstValue, secondValue, thirdValue)(str2);
   }
-  return str;
+  return str2;
 };
 var colorize_default = colorize;
 
@@ -51001,9 +51001,9 @@ function findOSCTerminatorIndex(string, startIndex) {
   }
   return -1;
 }
-function findSGRSequenceEndIndex(str) {
-  for (let index = 2; index < str.length; index++) {
-    const charCode = str.charCodeAt(index);
+function findSGRSequenceEndIndex(str2) {
+  for (let index = 2; index < str2.length; index++) {
+    const charCode = str2.charCodeAt(index);
     if (charCode === CC_M)
       return index;
     if (charCode === CC_SEMI)
@@ -51044,19 +51044,19 @@ function splitCompoundSGRSequences(code) {
   }
   return ret.map((part) => `\x1B[${part}m`);
 }
-function tokenize(str, endChar = Number.POSITIVE_INFINITY) {
+function tokenize(str2, endChar = Number.POSITIVE_INFINITY) {
   const ret = [];
   let visible = 0;
   let codeEndIndex = 0;
-  for (const { segment, index } of segmenter3.segment(str)) {
+  for (const { segment, index } of segmenter3.segment(str2)) {
     if (index < codeEndIndex)
       continue;
     const codePoint = segment.codePointAt(0);
     if (ESCAPES3.has(codePoint)) {
       let code;
-      const nextCodePoint = str.codePointAt(index + 1);
+      const nextCodePoint = str2.codePointAt(index + 1);
       if (nextCodePoint === CC_OSC) {
-        code = parseLinkCode(str, index);
+        code = parseLinkCode(str2, index);
         if (code) {
           ret.push({
             type: "ansi",
@@ -51064,7 +51064,7 @@ function tokenize(str, endChar = Number.POSITIVE_INFINITY) {
             endCode: getEndCode(code)
           });
         } else {
-          code = parseOSCSequence(str, index);
+          code = parseOSCSequence(str2, index);
           if (code) {
             ret.push({
               type: "control",
@@ -51073,7 +51073,7 @@ function tokenize(str, endChar = Number.POSITIVE_INFINITY) {
           }
         }
       } else if (nextCodePoint === CC_CSI) {
-        code = parseSGRSequence(str, index);
+        code = parseSGRSequence(str2, index);
         if (code) {
           const codes = splitCompoundSGRSequences(code);
           for (const individualCode of codes) {
@@ -51424,7 +51424,7 @@ cliCursor.toggle = (force, writableStream) => {
 var cli_cursor_default = cliCursor;
 
 // node_modules/.pnpm/ink@7.0.1_@types+react@19.2.14_react-devtools-core@7.0.1_react@19.2.5/node_modules/ink/build/log-update.js
-var visibleLineCount = (lines, str) => str.endsWith("\n") ? lines.length - 1 : lines.length;
+var visibleLineCount = (lines, str2) => str2.endsWith("\n") ? lines.length - 1 : lines.length;
 var createStandard = (stream, { showCursor = false } = {}) => {
   let previousLineCount = 0;
   let previousOutput = "";
@@ -51434,11 +51434,11 @@ var createStandard = (stream, { showCursor = false } = {}) => {
   let previousCursorPosition;
   let cursorWasShown = false;
   const getActiveCursor = () => cursorDirty ? cursorPosition : void 0;
-  const hasChanges = (str, activeCursor) => {
+  const hasChanges = (str2, activeCursor) => {
     const cursorChanged = cursorPositionChanged(activeCursor, previousCursorPosition);
-    return str !== previousOutput || cursorChanged;
+    return str2 !== previousOutput || cursorChanged;
   };
-  const render2 = (str) => {
+  const render2 = (str2) => {
     if (!showCursor && !hasHiddenCursor) {
       cli_cursor_default.hide(stream);
       hasHiddenCursor = true;
@@ -51446,13 +51446,13 @@ var createStandard = (stream, { showCursor = false } = {}) => {
     const activeCursor = getActiveCursor();
     cursorDirty = false;
     const cursorChanged = cursorPositionChanged(activeCursor, previousCursorPosition);
-    if (!hasChanges(str, activeCursor)) {
+    if (!hasChanges(str2, activeCursor)) {
       return false;
     }
-    const lines = str.split("\n");
-    const visibleCount = visibleLineCount(lines, str);
+    const lines = str2.split("\n");
+    const visibleCount = visibleLineCount(lines, str2);
     const cursorSuffix = buildCursorSuffix(visibleCount, activeCursor);
-    if (str === previousOutput && cursorChanged) {
+    if (str2 === previousOutput && cursorChanged) {
       stream.write(buildCursorOnlySequence({
         cursorWasShown,
         previousLineCount,
@@ -51461,9 +51461,9 @@ var createStandard = (stream, { showCursor = false } = {}) => {
         cursorPosition: activeCursor
       }));
     } else {
-      previousOutput = str;
+      previousOutput = str2;
       const returnPrefix = buildReturnToBottomPrefix(cursorWasShown, previousLineCount, previousCursorPosition);
-      stream.write(returnPrefix + base_exports.eraseLines(previousLineCount) + str + cursorSuffix);
+      stream.write(returnPrefix + base_exports.eraseLines(previousLineCount) + str2 + cursorSuffix);
       previousLineCount = lines.length;
     }
     previousCursorPosition = activeCursor ? { ...activeCursor } : void 0;
@@ -51494,17 +51494,17 @@ var createStandard = (stream, { showCursor = false } = {}) => {
     previousCursorPosition = void 0;
     cursorWasShown = false;
   };
-  render2.sync = (str) => {
+  render2.sync = (str2) => {
     const activeCursor = cursorDirty ? cursorPosition : void 0;
     cursorDirty = false;
-    const lines = str.split("\n");
-    previousOutput = str;
+    const lines = str2.split("\n");
+    previousOutput = str2;
     previousLineCount = lines.length;
     if (!activeCursor && cursorWasShown) {
       stream.write(hideCursorEscape);
     }
     if (activeCursor) {
-      stream.write(buildCursorSuffix(visibleLineCount(lines, str), activeCursor));
+      stream.write(buildCursorSuffix(visibleLineCount(lines, str2), activeCursor));
     }
     previousCursorPosition = activeCursor ? { ...activeCursor } : void 0;
     cursorWasShown = activeCursor !== void 0;
@@ -51514,7 +51514,7 @@ var createStandard = (stream, { showCursor = false } = {}) => {
     cursorDirty = true;
   };
   render2.isCursorDirty = () => cursorDirty;
-  render2.willRender = (str) => hasChanges(str, getActiveCursor());
+  render2.willRender = (str2) => hasChanges(str2, getActiveCursor());
   return render2;
 };
 var createIncremental = (stream, { showCursor = false } = {}) => {
@@ -51526,11 +51526,11 @@ var createIncremental = (stream, { showCursor = false } = {}) => {
   let previousCursorPosition;
   let cursorWasShown = false;
   const getActiveCursor = () => cursorDirty ? cursorPosition : void 0;
-  const hasChanges = (str, activeCursor) => {
+  const hasChanges = (str2, activeCursor) => {
     const cursorChanged = cursorPositionChanged(activeCursor, previousCursorPosition);
-    return str !== previousOutput || cursorChanged;
+    return str2 !== previousOutput || cursorChanged;
   };
-  const render2 = (str) => {
+  const render2 = (str2) => {
     if (!showCursor && !hasHiddenCursor) {
       cli_cursor_default.hide(stream);
       hasHiddenCursor = true;
@@ -51538,13 +51538,13 @@ var createIncremental = (stream, { showCursor = false } = {}) => {
     const activeCursor = getActiveCursor();
     cursorDirty = false;
     const cursorChanged = cursorPositionChanged(activeCursor, previousCursorPosition);
-    if (!hasChanges(str, activeCursor)) {
+    if (!hasChanges(str2, activeCursor)) {
       return false;
     }
-    const nextLines = str.split("\n");
-    const visibleCount = visibleLineCount(nextLines, str);
+    const nextLines = str2.split("\n");
+    const visibleCount = visibleLineCount(nextLines, str2);
     const previousVisible = visibleLineCount(previousLines, previousOutput);
-    if (str === previousOutput && cursorChanged) {
+    if (str2 === previousOutput && cursorChanged) {
       stream.write(buildCursorOnlySequence({
         cursorWasShown,
         previousLineCount: previousLines.length,
@@ -51557,16 +51557,16 @@ var createIncremental = (stream, { showCursor = false } = {}) => {
       return true;
     }
     const returnPrefix = buildReturnToBottomPrefix(cursorWasShown, previousLines.length, previousCursorPosition);
-    if (str === "\n" || previousOutput.length === 0) {
+    if (str2 === "\n" || previousOutput.length === 0) {
       const cursorSuffix2 = buildCursorSuffix(visibleCount, activeCursor);
-      stream.write(returnPrefix + base_exports.eraseLines(previousLines.length) + str + cursorSuffix2);
+      stream.write(returnPrefix + base_exports.eraseLines(previousLines.length) + str2 + cursorSuffix2);
       cursorWasShown = activeCursor !== void 0;
       previousCursorPosition = activeCursor ? { ...activeCursor } : void 0;
-      previousOutput = str;
+      previousOutput = str2;
       previousLines = nextLines;
       return true;
     }
-    const hasTrailingNewline = str.endsWith("\n");
+    const hasTrailingNewline = str2.endsWith("\n");
     const buffer = [];
     buffer.push(returnPrefix);
     if (visibleCount < previousVisible) {
@@ -51593,7 +51593,7 @@ var createIncremental = (stream, { showCursor = false } = {}) => {
     stream.write(buffer.join(""));
     cursorWasShown = activeCursor !== void 0;
     previousCursorPosition = activeCursor ? { ...activeCursor } : void 0;
-    previousOutput = str;
+    previousOutput = str2;
     previousLines = nextLines;
     return true;
   };
@@ -51621,17 +51621,17 @@ var createIncremental = (stream, { showCursor = false } = {}) => {
     previousCursorPosition = void 0;
     cursorWasShown = false;
   };
-  render2.sync = (str) => {
+  render2.sync = (str2) => {
     const activeCursor = cursorDirty ? cursorPosition : void 0;
     cursorDirty = false;
-    const lines = str.split("\n");
-    previousOutput = str;
+    const lines = str2.split("\n");
+    previousOutput = str2;
     previousLines = lines;
     if (!activeCursor && cursorWasShown) {
       stream.write(hideCursorEscape);
     }
     if (activeCursor) {
-      stream.write(buildCursorSuffix(visibleLineCount(lines, str), activeCursor));
+      stream.write(buildCursorSuffix(visibleLineCount(lines, str2), activeCursor));
     }
     previousCursorPosition = activeCursor ? { ...activeCursor } : void 0;
     cursorWasShown = activeCursor !== void 0;
@@ -51641,7 +51641,7 @@ var createIncremental = (stream, { showCursor = false } = {}) => {
     cursorDirty = true;
   };
   render2.isCursorDirty = () => cursorDirty;
-  render2.willRender = (str) => hasChanges(str, getActiveCursor());
+  render2.willRender = (str2) => hasChanges(str2, getActiveCursor());
   return render2;
 };
 var create2 = (stream, { showCursor = false, incremental = false } = {}) => {
@@ -54051,7 +54051,7 @@ var DEFAULT_COLUMN_META = {
   }
 };
 var DEFAULT_CONFIG = {
-  ui: { language: "en", theme: "auto", skin: "base", font: "inter", background: "solid", onboardingCompleted: false, categoryChips: true, columnAccents: false },
+  ui: { language: "en", theme: "auto", skin: "base", font: "inter", background: "solid", onboardingCompleted: false, categoryChips: true, columnAccents: false, taskSidebar: "all", checklistLabel: "subtasks", checklistEnterAddsRow: true, textEditor: "extended", textView: "tabs" },
   agent: { useAgents: true, suggestFollowUp: false, maxSuggestions: 3, permissionMode: "yolo", workOutput: DEFAULT_WORK_OUTPUT, autopilot: { maxParallel: 2 } },
   workflow: { active: "kandown-standard", skills: [], trackingCadence: "balanced" },
   board: {
@@ -54066,7 +54066,8 @@ var DEFAULT_CONFIG = {
       done: "green"
     },
     columnMeta: DEFAULT_COLUMN_META,
-    stackDefaultState: "collapsed"
+    stackDefaultState: "collapsed",
+    taskFilenames: "descriptive"
   },
   tui: {
     defaultView: "list",
@@ -54104,6 +54105,77 @@ var DEFAULT_CONFIG = {
     restricted: true
   }
 };
+
+// src/lib/chip-style-config.ts
+var CHIP_ICON_NAMES = [
+  "box",
+  "code",
+  "palette",
+  "rocket",
+  "settings",
+  "bug",
+  "terminal",
+  "shield",
+  "chart",
+  "database",
+  "globe",
+  "file",
+  "tool",
+  "sparkles",
+  "stack",
+  "tag",
+  "components"
+];
+var CHIP_COLOR_NAMES = [
+  "red",
+  "orange",
+  "amber",
+  "yellow",
+  "lime",
+  "green",
+  "emerald",
+  "teal",
+  "cyan",
+  "sky",
+  "blue",
+  "indigo",
+  "violet",
+  "purple",
+  "fuchsia",
+  "pink",
+  "rose",
+  "slate",
+  "gray",
+  "zinc",
+  "black"
+];
+function normalizeChipStyles(value, allowIcon) {
+  const out = {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return out;
+  for (const [key, raw] of Object.entries(value)) {
+    if (!raw || typeof raw !== "object") continue;
+    const entry = raw;
+    const style = {};
+    if (typeof entry.color === "string" && CHIP_COLOR_NAMES.includes(entry.color)) {
+      style.color = entry.color;
+    }
+    if (allowIcon && typeof entry.icon === "string" && (entry.icon === "none" || CHIP_ICON_NAMES.includes(entry.icon))) {
+      style.icon = entry.icon;
+    }
+    if (style.color || style.icon) out[key] = style;
+  }
+  return out;
+}
+var CHIP_FAMILIES = ["blue", "green", "red", "orange", "violet", "teal", "yellow", "pink", "gray"];
+function normalizeChipFamilies(value) {
+  const out = {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return out;
+  for (const key of ["category", "element", "priority"]) {
+    const family = value[key];
+    if (typeof family === "string" && CHIP_FAMILIES.includes(family)) out[key] = family;
+  }
+  return out;
+}
 
 // src/lib/config.ts
 var COLUMN_ROLES = [
@@ -54194,7 +54266,9 @@ function normalizeColumnMeta(columns, value) {
     const fallback = safeObject(lookupCaseInsensitive(defaultMeta, column));
     const role = isOneOf(raw.role, COLUMN_ROLES) ? raw.role : isOneOf(fallback.role, COLUMN_ROLES) ? fallback.role : "custom";
     const instructions = hasRawMeta ? typeof raw.instructions === "string" ? raw.instructions.trim() : void 0 : typeof fallback.instructions === "string" ? fallback.instructions : void 0;
-    normalized[column] = instructions ? { role, instructions } : { role };
+    const meta = instructions ? { role, instructions } : { role };
+    if (raw.aiWorks === true) meta.aiWorks = true;
+    normalized[column] = meta;
   }
   return normalized;
 }
@@ -54257,6 +54331,10 @@ function normalizeAutopilot(value) {
   if (runCostCapUsd !== void 0) autopilot.runCostCapUsd = runCostCapUsd;
   return autopilot;
 }
+function normalizeEurPerUsd(value) {
+  const parsed = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value.trim().replace(",", ".")) : NaN;
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : void 0;
+}
 function normalizeCustomThemes(value) {
   if (!Array.isArray(value)) return void 0;
   const themes = value.filter((entry) => {
@@ -54301,6 +54379,11 @@ function normalizeKandownConfig(raw) {
       ),
       categoryChips: booleanOr(ui.categoryChips, DEFAULT_CONFIG.ui.categoryChips),
       columnAccents: booleanOr(ui.columnAccents, false),
+      taskSidebar: ui.taskSidebar === "column" ? "column" : "all",
+      checklistLabel: ui.checklistLabel === "dod" ? "dod" : "subtasks",
+      checklistEnterAddsRow: booleanOr(ui.checklistEnterAddsRow, true),
+      textEditor: ui.textEditor === "plain" ? "plain" : "extended",
+      textView: ui.textView === "split" || ui.textView === "auto" ? ui.textView : "tabs",
       ...customThemes ? { customThemes } : {}
     },
     agent: {
@@ -54344,7 +54427,8 @@ function normalizeKandownConfig(raw) {
           )
         }
       },
-      autopilot: normalizeAutopilot(agent.autopilot)
+      autopilot: normalizeAutopilot(agent.autopilot),
+      ...normalizeEurPerUsd(agent.eurPerUsd) !== void 0 ? { eurPerUsd: normalizeEurPerUsd(agent.eurPerUsd) } : {}
     },
     workflow: {
       active: stringOr(workflow.active, DEFAULT_CONFIG.workflow.active),
@@ -54356,8 +54440,13 @@ function normalizeKandownConfig(raw) {
       defaultPriority: stringOr(board.defaultPriority, DEFAULT_CONFIG.board.defaultPriority),
       defaultOwnerType: board.defaultOwnerType === "ai" ? "ai" : "human",
       columnColors: normalizeColumnColors(board.columnColors),
+      // 📖 Settings → Colors: only written when something is set.
+      ...Object.keys(normalizeChipStyles(board.categoryStyles, true)).length > 0 ? { categoryStyles: normalizeChipStyles(board.categoryStyles, true) } : {},
+      ...Object.keys(normalizeChipStyles(board.elementStyles, false)).length > 0 ? { elementStyles: normalizeChipStyles(board.elementStyles, false) } : {},
+      ...Object.keys(normalizeChipFamilies(board.chipFamilies)).length > 0 ? { chipFamilies: normalizeChipFamilies(board.chipFamilies) } : {},
       columnMeta: normalizeColumnMeta(columns, board.columnMeta),
       stackDefaultState: board.stackDefaultState === "expanded" ? "expanded" : "collapsed",
+      taskFilenames: board.taskFilenames === "id" ? "id" : "descriptive",
       ...wipLimits ? { wipLimits } : {}
     },
     tui: {
@@ -54693,13 +54782,13 @@ function Settings({ kandownDir, version }) {
       return;
     }
     if (setting.type === "number") {
-      const num = Number(currentValue);
+      const num2 = Number(currentValue);
       const min = setting.min ?? 0;
       const max = setting.max ?? 99;
       if (key.leftArrow) {
-        persistConfig(setConfigValue(config, setting.key, Math.max(min, num - 1)));
+        persistConfig(setConfigValue(config, setting.key, Math.max(min, num2 - 1)));
       } else if (key.rightArrow) {
-        persistConfig(setConfigValue(config, setting.key, Math.min(max, num + 1)));
+        persistConfig(setConfigValue(config, setting.key, Math.min(max, num2 + 1)));
       }
     }
   });
@@ -54821,17 +54910,17 @@ function ValueDisplay({ setting, value, focused }) {
     return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Text, { dimColor: true, children: displayValue });
   }
   if (setting.type === "number") {
-    const num = Number(value);
-    const atMin = num <= (setting.min ?? 0);
-    const atMax = num >= (setting.max ?? 99);
+    const num2 = Number(value);
+    const atMin = num2 <= (setting.min ?? 0);
+    const atMax = num2 >= (setting.max ?? 99);
     if (focused) {
       return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Box_default, { children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Text, { color: atMin ? "gray" : "cyan", children: "\u25C2 " }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Text, { color: "white", bold: true, children: num }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Text, { color: "white", bold: true, children: num2 }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Text, { color: atMax ? "gray" : "cyan", children: " \u25B8" })
       ] });
     }
-    return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Text, { dimColor: true, children: num });
+    return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Text, { dimColor: true, children: num2 });
   }
   return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Text, { children: String(value) });
 }
@@ -54980,6 +55069,130 @@ function formatAge(timestampMs, now = Date.now()) {
   return `${Math.floor(delta / YEAR)}y`;
 }
 
+// src/lib/done-date.ts
+function isDoneColumn(status, config) {
+  return typeof status === "string" && status.trim().toLowerCase() === terminalStatus(config).toLowerCase();
+}
+function doneDateOnWrite(frontmatter, wasDone, isDone) {
+  const next = { ...frontmatter };
+  if (!isDone) delete next.done_at;
+  else if (!wasDone) next.done_at = (/* @__PURE__ */ new Date()).toISOString();
+  else if (!next.done_at) next.done_at = next.updated || next.created || (/* @__PURE__ */ new Date()).toISOString();
+  return next;
+}
+function withDoneDate(frontmatter, from, config) {
+  return doneDateOnWrite(frontmatter, isDoneColumn(from, config), isDoneColumn(frontmatter.status, config));
+}
+function doneTime(frontmatter) {
+  const parsed = typeof frontmatter.done_at === "string" ? Date.parse(frontmatter.done_at.trim()) : NaN;
+  return Number.isFinite(parsed) ? parsed : taskTimestamp(frontmatter) ?? 0;
+}
+
+// src/lib/ki-limit.ts
+var LIMIT_NOTE = "own-token-limit-for-this-ticket-exceeded";
+
+// src/lib/sessions.ts
+var SESSION_PAUSED_PREFIX = "pausiert";
+var SESSION_OFFLINE_NOTE = `${SESSION_PAUSED_PREFIX}: keine Verbindung`;
+function num(value) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
+}
+function str(value) {
+  return typeof value === "string" && value.trim() ? value : void 0;
+}
+function toRecord(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const o = raw;
+  const id = str(o.id);
+  if (!id) return null;
+  const record = {
+    id,
+    last: str(o.last) ?? "",
+    input: num(o.input),
+    cacheWrite: num(o.cacheWrite),
+    cacheRead: num(o.cacheRead),
+    output: num(o.output)
+  };
+  const run2 = str(o.run);
+  if (run2) record.run = run2;
+  if (typeof o.kb === "number" && Number.isFinite(o.kb)) record.kb = o.kb;
+  const model = str(o.model);
+  if (model) record.model = model;
+  const effort = str(o.effort);
+  if (effort) record.effort = effort;
+  const source = str(o.source);
+  if (source) record.source = source;
+  if (typeof o.usd === "number" && Number.isFinite(o.usd)) record.usd = o.usd;
+  if (typeof o.knownUsd === "number" && Number.isFinite(o.knownUsd)) record.knownUsd = o.knownUsd;
+  if (typeof o.eur === "number" && Number.isFinite(o.eur)) record.eur = o.eur;
+  const note = str(o.note);
+  if (note) record.note = note;
+  return record;
+}
+function parseSessions(value) {
+  if (typeof value !== "string" || !value.trim()) return [];
+  const out = [];
+  for (const line of value.split("\n")) {
+    const text = line.trim();
+    if (!text) continue;
+    try {
+      const record = toRecord(JSON.parse(text));
+      if (record) out.push(record);
+    } catch {
+    }
+  }
+  return out;
+}
+
+// src/lib/dod-gate.ts
+function returnAssignee(sessions) {
+  const list = parseSessions(sessions);
+  return list[list.length - 1]?.note === LIMIT_NOTE ? "Money" : "Human";
+}
+function resolveDodGate(task, target, config) {
+  if (isArchivedStatus(target) || !isTerminalStatus(target, config) || isTerminalStatus(task.status, config)) {
+    return { allowed: true };
+  }
+  if (task.progress && task.progress.total > 0) {
+    const { done, total } = task.progress;
+    if (done >= total) return { allowed: true };
+    return {
+      allowed: false,
+      kind: "open-dods",
+      message: `Cannot move ${task.id} to ${target}: ${total - done} of ${total} DODs open. It stays in ${task.status}.`
+    };
+  }
+  const returnTo = resolveColumnNameByRole(config, "ready") ?? config.board.columns[0] ?? task.status;
+  const assignee = returnAssignee(task.sessions);
+  return {
+    allowed: false,
+    kind: "no-dods",
+    returnTo,
+    assignee,
+    message: `Cannot move ${task.id} to ${target}: it has no DODs. It is now in ${returnTo}, assignee ${assignee}.`
+  };
+}
+function returnedFrontmatter(frontmatter, id, verdict) {
+  return { ...frontmatter, id, status: verdict.returnTo, assignee: verdict.assignee };
+}
+
+// src/lib/elements.ts
+var keyOf = (value) => value.trim().toLowerCase();
+function taskElements(value) {
+  const raw = typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
+  const out = [];
+  for (const entry of raw) {
+    if (typeof entry !== "string") continue;
+    const label = entry.trim();
+    if (label && !hasElement(out, label)) out.push(label);
+  }
+  return out;
+}
+function hasElement(list, value) {
+  const key = keyOf(value);
+  return list.some((entry) => keyOf(entry) === key);
+}
+
 // src/lib/task-title-category.ts
 function taskCategory(frontmatter) {
   if (typeof frontmatter.category === "string" && frontmatter.category.trim()) {
@@ -54998,6 +55211,149 @@ function parseTaskTitle(title) {
     rawCategory: match[0].trim(),
     cleanTitle: title.slice(match[0].length)
   };
+}
+
+// src/lib/rank.ts
+var RANK_DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+var ZERO = RANK_DIGITS[0];
+var SMALLEST_INTEGER = "A" + ZERO.repeat(26);
+function midpoint(a, b) {
+  if (b !== null && a >= b) throw new Error(`${a} >= ${b}`);
+  if (a.slice(-1) === ZERO || b && b.slice(-1) === ZERO) throw new Error("trailing zero");
+  if (b) {
+    let n = 0;
+    while ((a[n] || ZERO) === b[n]) n++;
+    if (n > 0) return b.slice(0, n) + midpoint(a.slice(n), b.slice(n));
+  }
+  const digitA = a ? RANK_DIGITS.indexOf(a[0]) : 0;
+  const digitB = b !== null ? RANK_DIGITS.indexOf(b[0]) : RANK_DIGITS.length;
+  if (digitB - digitA > 1) return RANK_DIGITS[Math.round(0.5 * (digitA + digitB))];
+  if (b && b.length > 1) return b.slice(0, 1);
+  return RANK_DIGITS[digitA] + midpoint(a.slice(1), null);
+}
+function integerLength(head) {
+  if (head >= "a" && head <= "z") return head.charCodeAt(0) - "a".charCodeAt(0) + 2;
+  if (head >= "A" && head <= "Z") return "Z".charCodeAt(0) - head.charCodeAt(0) + 2;
+  throw new Error(`invalid rank head: ${head}`);
+}
+function integerPart(key) {
+  const length = integerLength(key[0]);
+  if (length > key.length) throw new Error(`invalid rank: ${key}`);
+  return key.slice(0, length);
+}
+function validate2(key) {
+  if (key === SMALLEST_INTEGER) throw new Error(`invalid rank: ${key}`);
+  const integer = integerPart(key);
+  for (const ch of key) if (!RANK_DIGITS.includes(ch)) throw new Error(`invalid rank: ${key}`);
+  if (key.slice(integer.length).slice(-1) === ZERO) throw new Error(`invalid rank: ${key}`);
+}
+function incrementInteger(x) {
+  const [head, ...digits] = x.split("");
+  let carry = true;
+  for (let i = digits.length - 1; carry && i >= 0; i--) {
+    const d = RANK_DIGITS.indexOf(digits[i]) + 1;
+    if (d === RANK_DIGITS.length) digits[i] = ZERO;
+    else {
+      digits[i] = RANK_DIGITS[d];
+      carry = false;
+    }
+  }
+  if (carry) {
+    if (head === "Z") return "a" + ZERO;
+    if (head === "z") return null;
+    const h = String.fromCharCode(head.charCodeAt(0) + 1);
+    if (h > "a") digits.push(ZERO);
+    else digits.pop();
+    return h + digits.join("");
+  }
+  return head + digits.join("");
+}
+function decrementInteger(x) {
+  const [head, ...digits] = x.split("");
+  let borrow = true;
+  for (let i = digits.length - 1; borrow && i >= 0; i--) {
+    const d = RANK_DIGITS.indexOf(digits[i]) - 1;
+    if (d === -1) digits[i] = RANK_DIGITS.slice(-1);
+    else {
+      digits[i] = RANK_DIGITS[d];
+      borrow = false;
+    }
+  }
+  if (borrow) {
+    if (head === "a") return "Z" + RANK_DIGITS.slice(-1);
+    if (head === "A") return null;
+    const h = String.fromCharCode(head.charCodeAt(0) - 1);
+    if (h < "Z") digits.push(RANK_DIGITS.slice(-1));
+    else digits.pop();
+    return h + digits.join("");
+  }
+  return head + digits.join("");
+}
+function generateKeyBetween(a, b) {
+  if (a !== null) validate2(a);
+  if (b !== null) validate2(b);
+  if (a !== null && b !== null && a >= b) throw new Error(`${a} >= ${b}`);
+  if (a === null) {
+    if (b === null) return "a" + ZERO;
+    const ib2 = integerPart(b);
+    const fb2 = b.slice(ib2.length);
+    if (ib2 === SMALLEST_INTEGER) return ib2 + midpoint("", fb2);
+    if (ib2 < b) return ib2;
+    const decremented = decrementInteger(ib2);
+    if (decremented === null) throw new Error("cannot rank before this");
+    return decremented;
+  }
+  if (b === null) {
+    const ia2 = integerPart(a);
+    const fa2 = a.slice(ia2.length);
+    const incremented2 = incrementInteger(ia2);
+    return incremented2 === null ? ia2 + midpoint(fa2, null) : incremented2;
+  }
+  const ia = integerPart(a);
+  const fa = a.slice(ia.length);
+  const ib = integerPart(b);
+  const fb = b.slice(ib.length);
+  if (ia === ib) return ia + midpoint(fa, fb);
+  const incremented = incrementInteger(ia);
+  if (incremented === null) throw new Error("cannot rank after this");
+  if (incremented < b) return incremented;
+  return ia + midpoint(fa, null);
+}
+function isValidRank(value) {
+  if (typeof value !== "string" || value === "") return false;
+  try {
+    validate2(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function compareRanks(a, b) {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+function rankAfterAll(ranks) {
+  let highest = null;
+  for (const rank of ranks) {
+    if (isValidRank(rank) && (highest === null || rank > highest)) highest = rank;
+  }
+  return generateKeyBetween(highest, null);
+}
+
+// src/lib/comments.ts
+var COMMENT_LINE = /^\s*\[COMMENT(?: ([^\]\s]+) ([^\]\s]+?)(?: edited=([^\]\s]+))?)?\]\s?(.*)$/;
+function readCommentLine(line, comments) {
+  const match = line.match(COMMENT_LINE);
+  if (!match) return false;
+  const [, author, at, edited, text = ""] = match;
+  if (author && at) {
+    comments.push({ author, at, ...edited ? { edited } : {}, text });
+    return true;
+  }
+  const last = comments[comments.length - 1];
+  if (!last) return false;
+  last.text += `
+${text}`;
+  return true;
 }
 
 // src/lib/parser.ts
@@ -55137,24 +55493,33 @@ function taskOrder(task) {
   }
   return Number.MAX_SAFE_INTEGER;
 }
+function countChecklist(items) {
+  const count = (list) => list.length > 0 ? { done: list.filter((item) => item.done).length, total: list.length } : null;
+  return {
+    progress: count(items.filter((item) => typeof item.question !== "number")),
+    questions: count(items.filter((item) => typeof item.question === "number"))
+  };
+}
 function taskToBoardTask(task, defaultStatus = "Backlog") {
   const { frontmatter, body } = task;
   const { subtasks } = extractSubtasks(body);
-  const done = subtasks.filter((s) => s.done).length;
-  const total = subtasks.length;
   const status = normalizeStatus(frontmatter.status, defaultStatus);
   const tags = Array.isArray(frontmatter.tags) ? frontmatter.tags.filter((tag) => typeof tag === "string" && tag.trim().length > 0) : [];
-  const { id: _id, title: _title, status: _status, order: _order, created: _created, updated: _updated, archived: _archived, report: _report, category: _category, ...metadata } = frontmatter;
+  const { id: _id, title: _title, status: _status, order: _order, rank: _rank, created: _created, updated: _updated, done_at: _doneAt, backlog_checked: _backlogChecked, archived: _archived, report: _report, comments: _comments, category: _category, element: _element, attachments: _attachments, links: _links, ...metadata } = frontmatter;
   return {
     id: frontmatter.id || "",
     title: frontmatter.title || frontmatter.id || "Untitled task",
     checked: /done|termin|closed|complet/i.test(status),
     category: taskCategory(frontmatter),
+    // 📖 t96: `element:` is one value or a list; `element` keeps the first for older readers.
+    element: taskElements(frontmatter.element)[0] ?? null,
+    elements: taskElements(frontmatter.element),
     tags,
     assignee: typeof frontmatter.assignee === "string" && frontmatter.assignee ? frontmatter.assignee : null,
     priority: normalizePriority(frontmatter.priority),
+    rank: isValidRank(frontmatter.rank) ? frontmatter.rank : null,
     ownerType: normalizeOwnerType(frontmatter.ownerType),
-    progress: total > 0 ? { done, total } : null,
+    ...countChecklist(subtasks),
     // 📖 Effective last-activity epoch ms — `updated` when present, `created`
     // otherwise, null on a task carrying neither. Resolved once here so every
     // consumer (Age column, age sort) agrees on the same fallback chain.
@@ -55163,7 +55528,7 @@ function taskToBoardTask(task, defaultStatus = "Backlog") {
     frontmatter: metadata
   };
 }
-function buildColumnsFromTasks(tasks, configuredColumns = DEFAULT_COLUMNS) {
+function buildColumnsFromTasks(tasks, configuredColumns = DEFAULT_COLUMNS, doneColumn) {
   const columnNames = configuredColumns.length > 0 ? configuredColumns : DEFAULT_COLUMNS;
   const defaultStatus = columnNames[0] ?? DEFAULT_COLUMNS[0];
   const columnsByName = /* @__PURE__ */ new Map();
@@ -55171,11 +55536,22 @@ function buildColumnsFromTasks(tasks, configuredColumns = DEFAULT_COLUMNS) {
   for (const column of configured) columnsByName.set(column.name.toLowerCase(), column);
   const unknownColumns = [];
   const sortedTasks = [...tasks].filter((task) => Boolean(task.frontmatter.id)).filter((task) => !isArchived(task)).sort((a, b) => {
+    const rankA = isValidRank(a.frontmatter.rank) ? a.frontmatter.rank : null;
+    const rankB = isValidRank(b.frontmatter.rank) ? b.frontmatter.rank : null;
+    if (rankA && rankB && rankA !== rankB) return compareRanks(rankA, rankB);
+    if (rankA && !rankB) return -1;
+    if (!rankA && rankB) return 1;
     const byOrder = taskOrder(a) - taskOrder(b);
     if (byOrder !== 0) return byOrder;
     return a.frontmatter.id.localeCompare(b.frontmatter.id, void 0, { numeric: true });
   });
-  for (const task of sortedTasks) {
+  const doneKey = doneColumn?.toLowerCase();
+  const isDone = (task) => normalizeStatus(task.frontmatter.status, defaultStatus).toLowerCase() === doneKey;
+  const orderedTasks = doneKey === void 0 ? sortedTasks : [
+    ...sortedTasks.filter((task) => !isDone(task)),
+    ...sortedTasks.filter(isDone).sort((a, b) => doneTime(b.frontmatter) - doneTime(a.frontmatter))
+  ];
+  for (const task of orderedTasks) {
     const status = normalizeStatus(task.frontmatter.status, defaultStatus);
     let column = columnsByName.get(status.toLowerCase());
     if (!column) {
@@ -55190,27 +55566,69 @@ function buildColumnsFromTasks(tasks, configuredColumns = DEFAULT_COLUMNS) {
 function isArchived(task) {
   return String(task.frontmatter.archived) === "true";
 }
+var SUBTASK_HEADING = /^#{1,6}\s+(subtasks?|sous[- ]t[âa]ches?|crit[èe]res?)/i;
+var QUESTION_HEADING = /^#{1,6}\s+questions?\s*$/i;
+function nextQuestionNumber(items) {
+  return items.reduce((max, item) => typeof item.question === "number" && item.question > max ? item.question : max, 0) + 1;
+}
+var OWN_HEADING = /^## (Subtasks|Questions)\s*$/;
 function extractSubtasks(body) {
   const subtasks = [];
   if (!body || typeof body !== "string") return { subtasks, bodyWithoutSubtasks: body ?? "" };
   const lines = body.split("\n");
   const kept = [];
   let inSubtaskSection = false;
+  let inQuestionSection = false;
+  let inCodeFence = false;
+  let joining = false;
+  const keep = (line) => {
+    if (joining) {
+      if (line.trim() === "") return;
+      if (kept.length > 0) kept.push("");
+      joining = false;
+    }
+    kept.push(line);
+  };
+  const keepHeading = (line) => {
+    if (inCodeFence || !OWN_HEADING.test(line)) {
+      keep(line);
+      return;
+    }
+    while (kept.length > 0 && kept[kept.length - 1].trim() === "") kept.pop();
+    joining = true;
+  };
   for (const line of lines) {
-    if (/^#{1,6}\s+(subtasks?|sous[- ]t[âa]ches?|crit[èe]res?)/i.test(line)) {
+    if (/^\s*(```|~~~)/.test(line)) inCodeFence = !inCodeFence;
+    if (SUBTASK_HEADING.test(line)) {
       inSubtaskSection = true;
-      kept.push(line);
+      inQuestionSection = false;
+      keepHeading(line);
       continue;
     }
-    if (/^#{1,6}\s+/.test(line) && inSubtaskSection) {
+    if (QUESTION_HEADING.test(line)) {
+      inQuestionSection = true;
       inSubtaskSection = false;
-      kept.push(line);
+      keepHeading(line);
+      continue;
+    }
+    if (/^#{1,6}\s+/.test(line) && (inSubtaskSection || inQuestionSection)) {
+      inSubtaskSection = false;
+      inQuestionSection = false;
+      keep(line);
       continue;
     }
     const m = line.match(/^\s*-\s+\[([ xX])\]\s*(.*)$/);
     if (m && inSubtaskSection) {
       const text = m[2]?.trim() ?? "";
       subtasks.push({ done: (m[1]?.toLowerCase() ?? "") === "x", text });
+      continue;
+    }
+    if (m && inQuestionSection) {
+      const raw = m[2]?.trim() ?? "";
+      const numbered = raw.match(/^Q\.(\d+)(?:\.(\d+))?:?\s*(.*)$/i);
+      const question = numbered ? Number(numbered[1]) : nextQuestionNumber(subtasks);
+      const followUp = numbered?.[2] ? { followUp: Number(numbered[2]) } : {};
+      subtasks.push({ done: (m[1]?.toLowerCase() ?? "") === "x", text: numbered ? (numbered[3] ?? "").trim() : raw, question, ...followUp });
       continue;
     }
     const descMatch = line.match(/^\s*\[DESC\]\s?(.*)$/);
@@ -55220,6 +55638,30 @@ function extractSubtasks(body) {
       subtask.description = subtask.description === void 0 ? nextLine : `${subtask.description}
 ${nextLine}`;
       continue;
+    }
+    const answerMatch = line.match(/^\s*\[ANSWER\]\s?(.*)$/);
+    if (answerMatch && subtasks.length > 0) {
+      const subtask = subtasks[subtasks.length - 1];
+      const nextLine = answerMatch[1] ?? "";
+      subtask.answer = subtask.answer === void 0 ? nextLine : `${subtask.answer}
+${nextLine}`;
+      continue;
+    }
+    const ownItem = inSubtaskSection || inQuestionSection ? subtasks[subtasks.length - 1] : void 0;
+    const fieldMatch = ownItem && line.match(/^\s*\[(CHOICE|ASSIGNEE|ASKED)\]\s*(\S+)\s*$/);
+    if (fieldMatch) {
+      const value = fieldMatch[2];
+      if (fieldMatch[1] === "CHOICE") ownItem.choice = value;
+      else if (fieldMatch[1] === "ASKED") ownItem.asked = value;
+      else if (value === "human" || value === "ki") ownItem.assignee = value;
+      continue;
+    }
+    if (ownItem) {
+      const comments = ownItem.comments ?? [];
+      if (readCommentLine(line, comments)) {
+        ownItem.comments = comments;
+        continue;
+      }
     }
     const reportMatch = line.match(/^\s*\[REPORT\]\s?(.*)$/);
     if (reportMatch && subtasks.length > 0) {
@@ -55245,7 +55687,7 @@ ${nextLine}` : nextLine;
 ${nextLine}` : nextLine;
       continue;
     }
-    kept.push(line);
+    keep(line);
   }
   return { subtasks, bodyWithoutSubtasks: kept.join("\n") };
 }
@@ -55273,7 +55715,8 @@ function serializeValue(key, value, lines, indent) {
     return;
   }
   if (typeof value === "string") {
-    if (value.includes("\n")) {
+    const list = indent === 0 && (key === "attachments" || key === "links" || key === "sessions" || key === "comments") && !value.endsWith("\n");
+    if (list || value.includes("\n")) {
       lines.push(`${pad2}${key}: |`);
       const childPad = " ".repeat(indent + 2);
       for (const l of value.split("\n")) lines.push(l === "" ? "" : `${childPad}${l}`);
@@ -55420,10 +55863,11 @@ function slugifyTitle(title, maxWords = SLUG_MAX_WORDS) {
   }
   return slug.replace(/^_+|_+$/g, "");
 }
-function buildTaskFilename(id, title, category, takenFilenames = []) {
+function buildTaskFilename(id, title, category, takenFilenames = [], mode = "descriptive") {
   const safeId = String(id ?? "").trim();
   if (!safeId) throw new Error("buildTaskFilename requires a task id");
   if (/[\\/]|^\.+$/.test(safeId)) throw new Error(`Unsafe task id for a filename: ${safeId}`);
+  if (mode === "id") return `${safeId}.md`;
   const sluggable = ID_LIKE.test(safeId);
   const categorySegment = sluggable ? normalizeCategorySegment(category ?? null) ?? categorySegmentFromTitle(title ?? "") : null;
   const slug = sluggable ? slugifyTitle(title ?? "") : "";
@@ -55567,7 +56011,8 @@ function findTaskPath(kandownDir, taskId) {
 }
 function newTaskFilePath(kandownDir, id, title, category) {
   const tasksDir = getTasksDir(kandownDir);
-  return join2(tasksDir, buildTaskFilename(id, title, category, listTaskFilenames(tasksDir)));
+  const mode = loadConfig(kandownDir).board.taskFilenames;
+  return join2(tasksDir, buildTaskFilename(id, title, category, listTaskFilenames(tasksDir), mode));
 }
 function readBoard(kandownDir) {
   const config = loadConfig(kandownDir);
@@ -55591,7 +56036,7 @@ function readBoard(kandownDir) {
   return {
     frontmatter: null,
     title: "Project Kanban",
-    columns: buildColumnsFromTasks(tasks, config.board.columns)
+    columns: buildColumnsFromTasks(tasks, config.board.columns, terminalStatus(config))
   };
 }
 function readTask(kandownDir, taskId, defaultStatus) {
@@ -55620,6 +56065,13 @@ function readTask(kandownDir, taskId, defaultStatus) {
     }
   };
 }
+function writeReturnedTask(kandownDir, taskId, path, verdict) {
+  const previousContent = readFileSync3(path, "utf8");
+  const { frontmatter, body } = readTask(kandownDir, taskId);
+  const newContent = serializeTaskFile(stampUpdated(returnedFrontmatter(frontmatter, taskId, verdict)), body);
+  atomicWriteFileSync(path, newContent);
+  pushUndo(kandownDir, { type: "move", taskId, path, previousContent, newContent, timestamp: Date.now() });
+}
 function moveTaskToColumnDetailed(kandownDir, taskId, targetColumn) {
   const taskPath = findTaskPath(kandownDir, taskId);
   if (!taskPath) {
@@ -55646,12 +56098,22 @@ function moveTaskToColumnDetailed(kandownDir, taskId, targetColumn) {
         message: `Cannot move ${taskId} to ${targetColumn}: blocked by ${verdict.blockedBy.join(", ")}`
       };
     }
+    const dodVerdict = resolveDodGate({
+      id: taskId,
+      status: parsed.frontmatter.status || cfg.board.columns[0] || "Backlog",
+      progress: taskToBoardTask(parsed).progress,
+      sessions: parsed.frontmatter.sessions
+    }, targetColumn, cfg);
+    if (!dodVerdict.allowed) {
+      if (dodVerdict.kind === "no-dods") writeReturnedTask(kandownDir, taskId, taskPath, dodVerdict);
+      return { ok: false, reason: dodVerdict.kind, blockedBy: [], message: dodVerdict.message };
+    }
     const prevContent = readFileSync3(taskPath, "utf8");
-    const newContent = serializeTaskFile(stampUpdated({
+    const newContent = serializeTaskFile(stampUpdated(withDoneDate({
       ...parsed.frontmatter,
       id: taskId,
       status: targetColumn
-    }), parsed.body);
+    }, parsed.frontmatter.status, cfg)), parsed.body);
     atomicWriteFileSync(taskPath, newContent);
     pushUndo(kandownDir, {
       type: "move",
@@ -55800,12 +56262,20 @@ function createTaskInBoard(kandownDir, rawInput, status) {
   });
   const title = text.replace(/\s+/g, " ").trim() || rawInput;
   const { category, cleanTitle } = parseTaskTitle(title);
-  const fm = stampUpdated({
+  const rank = rankAfterAll(ids.map((id) => {
+    try {
+      return readTask(kandownDir, id).frontmatter.rank;
+    } catch {
+      return null;
+    }
+  }));
+  const fm = stampUpdated(withDoneDate({
     id: newId,
+    rank,
     title: category ? cleanTitle : title,
     status: targetStatus,
     created: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10)
-  });
+  }, void 0, loadConfig(kandownDir)));
   if (category) fm.category = category;
   if (priority) fm.priority = priority;
   if (assignee) fm.assignee = assignee;
@@ -55890,7 +56360,7 @@ import { spawn, execSync } from "child_process";
 import { homedir } from "os";
 
 // src/lib/version.ts
-var KANDOWN_VERSION = "0.58.0";
+var KANDOWN_VERSION = "0.59.107";
 
 // src/cli/lib/updater.ts
 import { fileURLToPath } from "url";
@@ -57168,18 +57638,18 @@ var unifyPaths = (paths_) => {
   return paths.map(normalizePathToUnix);
 };
 var toUnix = (string) => {
-  let str = string.replace(BACK_SLASH_RE, SLASH);
+  let str2 = string.replace(BACK_SLASH_RE, SLASH);
   let prepend = false;
-  if (str.startsWith(SLASH_SLASH)) {
+  if (str2.startsWith(SLASH_SLASH)) {
     prepend = true;
   }
-  while (str.match(DOUBLE_SLASH_RE)) {
-    str = str.replace(DOUBLE_SLASH_RE, SLASH);
+  while (str2.match(DOUBLE_SLASH_RE)) {
+    str2 = str2.replace(DOUBLE_SLASH_RE, SLASH);
   }
   if (prepend) {
-    str = SLASH + str;
+    str2 = SLASH + str2;
   }
-  return str;
+  return str2;
 };
 var normalizePathToUnix = (path) => toUnix(sysPath2.normalize(toUnix(path)));
 var normalizeIgnored = (cwd2 = "") => (path) => {
@@ -60155,8 +60625,8 @@ function buildShellCmd(binary, args) {
   const parts = [binary, ...args].map(shellescape);
   return parts.join(" ");
 }
-function shellescape(str) {
-  return `'${str.replace(/'/g, "'\\''")}'`;
+function shellescape(str2) {
+  return `'${str2.replace(/'/g, "'\\''")}'`;
 }
 
 // src/cli/screens/agent-picker.tsx
@@ -60195,9 +60665,9 @@ function AgentPicker({ agents, taskId, onSelect, onCancel }) {
       if (agent) onSelect(agent.id);
       return;
     }
-    const num = parseInt(input, 10);
-    if (!isNaN(num) && num >= 1 && num <= agents.length) {
-      const agent = agents[num - 1];
+    const num2 = parseInt(input, 10);
+    if (!isNaN(num2) && num2 >= 1 && num2 <= agents.length) {
+      const agent = agents[num2 - 1];
       if (agent) onSelect(agent.id);
     }
   });
@@ -60338,10 +60808,10 @@ var MENU_HEIGHT = 2;
 
 // src/cli/screens/board/helpers.ts
 var TASKS_START_Y = 5;
-function truncate(str, maxLen) {
+function truncate(str2, maxLen) {
   if (maxLen <= 0) return "";
-  if (str.length <= maxLen) return str;
-  return str.slice(0, Math.max(0, maxLen - 1)) + "\u2026";
+  if (str2.length <= maxLen) return str2;
+  return str2.slice(0, Math.max(0, maxLen - 1)) + "\u2026";
 }
 function terminalHyperlink(label, url) {
   return `\x1B]8;;${url}\x07${label}\x1B]8;;\x07`;
@@ -60349,8 +60819,8 @@ function terminalHyperlink(label, url) {
 function webLinkLabel(url) {
   return `\u2197 ${url.replace(/^https?:\/\//, "")}`;
 }
-function pad(str, len) {
-  const t = truncate(str, len);
+function pad(str2, len) {
+  const t = truncate(str2, len);
   return t + " ".repeat(Math.max(0, len - t.length));
 }
 function termWidth() {
@@ -60613,6 +61083,7 @@ function StatusBar({ message, task, daemonStatus }) {
       "\u25C6 ",
       /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Text, { color: "yellow", bold: true, children: task.id }),
       task.progress ? `  checklist ${task.progress.done}/${task.progress.total}` : "",
+      task.questions ? `  questions ${task.questions.done}/${task.questions.total}` : "",
       "  ",
       task.checked ? "\u2713 done" : "\u25CB open"
     ] }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Text, { color: "gray", children: " " }),
@@ -61225,6 +61696,7 @@ function TaskDetailPane({ row, filePath, width, now = Date.now() }) {
     /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(DetailRow, { name: "Tags", labelWidth, children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Text, { color: task.tags.length ? "magenta" : "gray", children: task.tags.length ? truncate(task.tags.join(", "), valueWidth) : "\u2014" }) }),
     /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(DetailRow, { name: "Blocked by", labelWidth, children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Text, { color: task.dependsOn.length ? "yellow" : "gray", children: task.dependsOn.length ? truncate(task.dependsOn.join(", "), valueWidth) : "\u2014" }) }),
     /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(DetailRow, { name: "Checklist", labelWidth, children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Text, { color: task.progress ? task.progress.done === task.progress.total ? "green" : "white" : "gray", children: task.progress ? `${task.progress.done}/${task.progress.total}` : "\u2014" }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(DetailRow, { name: "Questions", labelWidth, children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Text, { color: task.questions ? task.questions.done === task.questions.total ? "green" : "white" : "gray", children: task.questions ? `${task.questions.done}/${task.questions.total}` : "-" }) }),
     /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(DetailRow, { name: "Updated", labelWidth, children: [
       /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(Text, { color: "white", children: [
         formatAge(task.updatedAt, now),
@@ -61524,8 +61996,20 @@ function Board({ kandownDir, version }) {
       showStatus(`Blocked: ${taskId} \u2190 ${list}`, 3500);
       return false;
     }
+    const from = board2.columns.find((c2) => c2.tasks.some((t) => t.id === taskId))?.name ?? "";
+    const dodVerdict = resolveDodGate(
+      { id: taskId, status: from, progress: movingTask.progress, sessions: movingTask.frontmatter.sessions },
+      targetCol,
+      cfg
+    );
+    if (!dodVerdict.allowed) {
+      const outcome = moveTaskToColumnDetailed(kandownDir, taskId, targetCol);
+      loadBoardInto();
+      showStatus(outcome.message || `Moved ${taskId} \u2192 ${targetCol}`, 5e3);
+      return false;
+    }
     return true;
-  }, [rawBoard, kandownDir, showStatus]);
+  }, [rawBoard, kandownDir, showStatus, loadBoardInto]);
   const sendTaskToAgentHook = (0, import_react37.useCallback)(async (taskId) => {
     const status = await getDaemonStatus(kandownDir);
     if (!status.running || !status.metadata) {

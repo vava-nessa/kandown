@@ -9,6 +9,7 @@ created: 2026-07-25
 order: 6
 updated: 2026-09-05T09:16:18Z
 category: CLI
+rank: a8
 ---
 
 # Decide the fate of the `q` / `context` / `next` proposals

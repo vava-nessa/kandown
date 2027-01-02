@@ -4,6 +4,7 @@ title: Follow-up: opencode ACP rejects --resume and --model (acp 1.18.19)
 status: Done
 created: 2026-09-05
 updated: 2026-09-06T22:30:02Z
+rank: b06
 ---
 
 ## Context

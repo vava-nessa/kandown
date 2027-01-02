@@ -21,6 +21,7 @@ import { isArchived } from '../../lib/parser';
 import { serializeTaskFile } from '../../lib/serializer';
 import { parseTaskTitle } from '../../lib/task-title-category';
 import { stampUpdated } from '../../lib/task-meta';
+import { withDoneDate } from '../../lib/done-date';
 import type { TaskFrontmatter } from '../../lib/types';
 import {
   c, log, info, success, err,
@@ -141,12 +142,12 @@ export function cmdCreate(rawArgs: string[]) {
     process.exit(1);
   }
 
-  const fm: TaskFrontmatter = stampUpdated({
+  const fm: TaskFrontmatter = stampUpdated(withDoneDate<TaskFrontmatter>({
     id,
     title: storedTitle,
     status,
     created: new Date().toISOString().slice(0, 10),
-  });
+  }, undefined, config));
   if (category) fm.category = category;
   const priority = stringFlag(args.flags, 'priority')?.toUpperCase();
   const assignee = stringFlag(args.flags, 'assignee');
@@ -195,7 +196,7 @@ export async function cmdMove(rawArgs: string[]) {
   const host = await loadExtensionHost(kandownDir);
   let fromStatus: string | undefined;
   try { fromStatus = readTask(kandownDir, id).frontmatter.status as string | undefined; } catch { /* ignore */ }
-  const gate = await runExtensionMoveGates(host, kandownDir, id, fromStatus, status);
+  const gate = await runExtensionMoveGates(host, kandownDir, id, fromStatus, status, 'cli');
   if (!gate.allowed) {
     err(`Cannot move ${id} to ${status}: ${gate.reason ?? 'blocked by an extension'}`);
     process.exit(1);
@@ -242,7 +243,7 @@ export function cmdAssign(rawArgs: string[]) {
   } else {
     delete frontmatter.assignee;
   }
-  atomicWriteFileSync(task.path, serializeTaskFile(stampUpdated(frontmatter), task.body));
+  atomicWriteFileSync(task.path, serializeTaskFile(stampUpdated(withDoneDate(frontmatter, frontmatter.status, loadConfig(kandownDir))), task.body));
   success(assignee ? `Assigned ${id} → ${frontmatter.assignee ?? assignee}` : `Unassigned ${id}`);
 }
 

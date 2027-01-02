@@ -11,6 +11,7 @@ created: 2026-09-05
 order: 4
 updated: 2026-09-05T00:43:19Z
 category: AGENTIC
+rank: ar
 ---
 
 # Kandown Agent : chat latéral web

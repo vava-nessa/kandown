@@ -6,10 +6,12 @@
  * 📖 Keep cross-module contracts here so parser, serializer, store, React, and
  * Node entry points agree on the same task-file-backed domain model.
  *
- * @exports Priority, OwnerType, Subtask, TaskProgress, BoardTask, Column, ParsedBoard, TaskFrontmatter, ParsedTask, MoveTaskResult, SearchMatchSection, SearchMatch, TaskContent, Density, ViewMode, ThemeMode, SkinId, FontId, NotificationSoundId, Filters, ColumnRole, ColumnAgentMeta, WorkflowSelectionConfig, TaskTrackingCadence, WorkOutputDetailMode, TuiConfig, AgentsConfig, AutopilotConfig, KandownConfig, DEFAULT_COLUMNS, DEFAULT_WORK_OUTPUT, DEFAULT_COLUMN_META, DEFAULT_CONFIG, PermissionMode, PERMISSION_MODES, PermissionSupport, DetectedHarness, SessionIndexEntryPayload, AgentSessionPayload
+ * @exports Priority, OwnerType, Subtask, TaskProgress, BoardTask, Column, ParsedBoard, TaskFrontmatter, ParsedTask, MoveTaskResult, SearchMatchSection, SearchMatch, TaskContent, Density, ViewMode, ThemeMode, SkinId, FontId, NotificationSoundId, Filters, ColumnRole, ColumnAgentMeta, WorkflowSelectionConfig, TaskTrackingCadence, WorkOutputDetailMode, TuiConfig, AgentsConfig, AutopilotConfig, TaskFilenameMode, KandownConfig, DEFAULT_COLUMNS, DEFAULT_WORK_OUTPUT, DEFAULT_COLUMN_META, DEFAULT_CONFIG, PermissionMode, PERMISSION_MODES, PermissionSupport, DetectedHarness, SessionIndexEntryPayload, AgentSessionPayload
  * @see src/lib/parser.ts
  * @see src/lib/store.ts
  */
+
+import type { TextFilter } from './text-filter';
 
 export type Priority = 'P1' | 'P2' | 'P3' | 'P4' | '';
 
@@ -99,11 +101,40 @@ export interface AgentSessionPayload {
   usageTotals?: { tokens: number; costUsd: number };
 }
 
+/** 📖 t149: a comment on a task or on one of its DODs (src/lib/comments.ts). */
+export interface TaskComment {
+  /** "Human" or "KI". */
+  author: string;
+  /** ISO time it was written. */
+  at: string;
+  /** ISO time of the last edit. */
+  edited?: string;
+  text: string;
+}
+
 export interface Subtask {
   done: boolean;
   text: string;
   description?: string;
   report?: string;
+  /** 📖 t101: set for a question (section `## Questions`, line `- [ ] Q.3: text`):
+   * its number. Questions live in the same list as the subtasks, so saving
+   * and undo treat them alike; they are counted apart (t126), written to their
+   * own section and have no report. */
+  question?: number;
+  /** 📖 t111: the answer to a question (questions only), written below the
+   * description as `[ANSWER]` lines. */
+  answer?: string;
+  /** 📖 t149: chosen option of a question (`[CHOICE]` line): its letter or "other"; `answer` is the text of "other". */
+  choice?: string;
+  /** 📖 t149: 1 in Q.2.1, a follow-up of question 2. */
+  followUp?: number;
+  /** 📖 t162: ISO time a question was asked (`[ASKED]` line); questions written before t162 have none. */
+  asked?: string;
+  /** 📖 t149: who does and judges this item (`[ASSIGNEE]` line); without it the KI decides. */
+  assignee?: 'human' | 'ki';
+  /** 📖 t149: comments, oldest first (`[COMMENT ...]` lines). */
+  comments?: TaskComment[];
 }
 
 export interface TaskProgress {
@@ -141,11 +172,22 @@ export interface BoardTask {
    * Null when neither exists. Drives the category chip, the "All tasks"
    * category grouping and the TUI category rows. */
   category: string | null;
+  /** 📖 Second free property next to the category (frontmatter `element:`,
+   * stored as typed). Shown in the open task and the filter row only, not on
+   * cards. Null when absent. With several Elements (t96) this is the first. */
+  element: string | null;
+  /** 📖 t96: every Element of the task, in file order, no doubles (src/lib/elements.ts). */
+  elements: string[];
   tags: string[];
   assignee: string | null;
   priority: Priority | null;
+  /** 📖 Global rank (src/lib/rank.ts): position-based order ("Rank") across all columns. Null until ranked. */
+  rank: string | null;
   ownerType: OwnerType;
+  /** 📖 DODs (subtasks) only; null without any. */
   progress: TaskProgress | null;
+  /** 📖 t126: questions, counted apart from the DODs; null without any. */
+  questions: TaskProgress | null;
   /** 📖 Effective last-activity moment as epoch ms, resolved by
    * `taskTimestamp` from `updated` → `created` → null. Drives the TUI list
    * view's `Age` column and its age sort. Null when the task file carries
@@ -183,6 +225,13 @@ export interface TaskFrontmatter {
    * `[BRACKET]` in the title instead; readers fall back to that when this
    * field is absent. */
   category?: string;
+  /** 📖 Free property next to the category, as typed (see BoardTask.element);
+   * one value, or a list for several Elements (t96). */
+  element?: string | string[];
+  /** 📖 Attached files, one `attachments/<name>` per line (src/lib/attachments.ts). */
+  attachments?: string;
+  /** 📖 Web links, one `<address> <optional name>` per line. */
+  links?: string;
   status?: string;
   order?: number | string;
   priority?: string;
@@ -195,10 +244,24 @@ export interface TaskFrontmatter {
    * does not survive a `git clone`. Absent on tasks created before the field
    * existed; readers fall back to `created`. See src/lib/task-meta.ts. */
   updated?: string;
+  /** 📖 t135: moment the task was last moved into the Done (terminal) column; removed when it
+   * leaves. Sorts that column, newest on top. See src/lib/done-date.ts. */
+  done_at?: string;
   due?: string;
   ownerType?: OwnerType;
   tools?: string;
   report?: string;
+  /** 📖 t149: comments on the task itself, oldest first (src/lib/comments.ts). */
+  comments?: string;
+  /** 📖 t102/t107: KI sessions of this task, one JSON object per line (src/lib/sessions.ts). */
+  sessions?: string;
+  /** 📖 t121: own € limit for the KI script (sum of all sessions); empty = general limit from ki.json. */
+  eur_limit?: number | string;
+  /** 📖 t121 Q.5: model and effort the KI script uses for this ticket; empty = ki.json. */
+  model?: string;
+  effort?: string;
+  /** 📖 t143: when the KI script checked this ticket in the Backlog (duplicates, dependencies, size); set once, then never checked again. */
+  backlog_checked?: string;
   /** 📖 Other task ids this one is blocked by. Moving the task to the
    * terminal board column (last entry of `config.board.columns`, default
    * "Done") is rejected while any dependency is not yet in the terminal
@@ -223,9 +286,11 @@ export type MoveTaskResult =
   | { ok: true; from: string; to: string; failedIds: string[] }
   | {
       ok: false;
-      kind: 'dependency' | 'extension' | 'not-found' | 'invalid-target' | 'write';
+      kind: 'dependency' | 'dod' | 'extension' | 'not-found' | 'invalid-target' | 'write';
       reason: string;
       blockedBy?: string[];
+      /** t126: a ticket without DODs was put back into this column. */
+      returnedTo?: string;
     };
 
 export type SearchMatchSection = 'title' | 'subtasks' | 'context' | 'notes' | 'whatWasDone' | 'tags' | 'assignee' | 'priority';
@@ -340,6 +405,9 @@ export type ColumnRole = 'backlog' | 'ready' | 'active' | 'review' | 'terminal' 
 export interface ColumnAgentMeta {
   role: ColumnRole;
   instructions?: string;
+  /** 📖 t107 Q.13 A: the script `kandown ki` works tickets in this column; the
+   *  instructions above are its work order. */
+  aiWorks?: boolean;
 }
 
 export interface WorkflowSelectionConfig {
@@ -369,12 +437,21 @@ export interface Filters {
   ownerType: OwnerType | null;
   /** 📖 Active category filter, multi-select: an empty array filters nothing.
    * A task passes when its canonical category (see taskCategory) matches ANY
-   * selected entry, case-folded. While non-empty, the board and list views
-   * hide every other category and render stacks expanded and locked (see
-   * CardStack.lockedExpanded). */
+   * selected entry, case-folded. Set by the filter row (CategoryFilterRow). */
   category: string[];
+  /** 📖 Priority chips of the filter row (src/lib/category-filter.ts):
+   * 'P1'…'P4' and 'none' (no priority), several at once; empty = no filter.
+   * Independent of fields.priority (the old single `priority` filter). */
+  priorities: string[];
+  /** 📖 Element chips of the filter row; empty = no filter. */
+  elements: string[];
+  /** 📖 t136: text filter of the filter row (src/lib/text-filter.ts); no text = no filter. */
+  text: TextFilter;
   groupBy?: 'none' | 'assignee' | 'priority' | 'epic';
 }
+
+/** 📖 Color families of chips (src/lib/chip-style-config.ts CHIP_FAMILIES). */
+export type ChipFamilyName = 'blue' | 'green' | 'red' | 'orange' | 'violet' | 'teal' | 'yellow' | 'pink' | 'gray';
 
 export type ColumnColor =
   | 'red'
@@ -436,6 +513,9 @@ export interface AutopilotConfig {
   runCostCapUsd?: number;
 }
 
+/** 📖 Naming of task files, see `KandownConfig.board.taskFilenames`. */
+export type TaskFilenameMode = 'descriptive' | 'id';
+
 export interface KandownConfig {
   ui: {
     language: string;
@@ -460,6 +540,24 @@ export interface KandownConfig {
      * default: columns are neutral containers; users who miss the colored
      * columns turn the dot on in Settings. */
     columnAccents?: boolean;
+    /** 📖 Left side of an open task: 'all' = every task grouped (default),
+     * 'column' = only the open task's board column as draggable cards. */
+    taskSidebar?: 'all' | 'column';
+    /** 📖 Name of the checklist in the task window (t91): 'subtasks' (default)
+     * or 'dod' (Definition of Done). Display only: the file keeps `## Subtasks`. */
+    checklistLabel?: 'subtasks' | 'dod';
+    /** 📖 Enter in a new checklist row starts the next empty row (t91).
+     * Default true (as before); false: Enter only keeps the row. */
+    checklistEnterAddsRow?: boolean;
+    /** 📖 Text fields of the task window (description, report, subtask texts):
+     * 'extended' = BlockNote with its type and font menus (default),
+     * 'plain' = a plain text field showing the markdown as stored. */
+    textEditor?: 'extended' | 'plain';
+    /** 📖 How a Pure-text field shows Write and Preview: 'tabs' (Write | Preview,
+     * default), 'split' (write left, preview right when the field is at least
+     * 500px wide, else tabs), 'auto' (preview; a click into it writes, a click
+     * outside shows the preview again). */
+    textView?: 'tabs' | 'split' | 'auto';
   };
   agent: {
     /** 📖 Master switch for the agent chat surfaces (t337). True by default;
@@ -486,6 +584,9 @@ export interface KandownConfig {
      * daemon-side task loop. Always populated by normalization (maxParallel
      * defaults to 2); absent caps mean unlimited. See AutopilotConfig. */
     autopilot?: AutopilotConfig;
+    /** 📖 t102 Q.12 A: exchange rate for the € amount of a KI session
+     * (€ per US dollar, e.g. 0.92). Absent: no € amount is written, the € limit counts 1 $ as 1 € (t121). */
+    eurPerUsd?: number;
   };
   workflow: WorkflowSelectionConfig;
   board: {
@@ -493,6 +594,13 @@ export interface KandownConfig {
     defaultPriority: string;
     defaultOwnerType: 'human' | 'ai';
     columnColors?: Record<string, ColumnColor>;
+    /** 📖 Settings → Colors (src/lib/chip-styles.ts): color and symbol per
+     * Category (key in capitals) and color per Element (key in lower case).
+     * Missing entries use the automatic color (blue / green tones). */
+    categoryStyles?: Record<string, { color?: ColumnColor; icon?: string }>;
+    elementStyles?: Record<string, { color?: ColumnColor; icon?: string }>;
+    /** 📖 Color family per property (Settings → Colors); defaults blue / green / red. */
+    chipFamilies?: { category?: ChipFamilyName; element?: ChipFamilyName; priority?: ChipFamilyName };
     wipLimits?: Record<string, number>;
     columnMeta: Record<string, ColumnAgentMeta>;
     /** 📖 Default visual state for groups of tasks sharing the same `[bracket]`
@@ -501,6 +609,11 @@ export interface KandownConfig {
      * individual cards inline. Search forces `'expanded'` regardless of this
      * value so match highlights stay visible. */
     stackDefaultState: 'collapsed' | 'expanded';
+    /** 📖 How new task files are named (src/lib/task-filename.ts). `'descriptive'`
+     * (default): `t232_BUG_remove_dead_code.md`, renamed when the category
+     * changes. `'id'`: only `t232.md`, never renamed, so a category edit shows up
+     * in git as a content change instead of a rename. Existing names are kept. */
+    taskFilenames?: TaskFilenameMode;
   };
   tui: TuiConfig;
   fields: {
@@ -568,7 +681,7 @@ export const DEFAULT_COLUMN_META: Record<string, ColumnAgentMeta> = {
 };
 
 export const DEFAULT_CONFIG: KandownConfig = {
-  ui: { language: 'en', theme: 'auto', skin: 'base', font: 'inter', background: 'solid', onboardingCompleted: false, categoryChips: true, columnAccents: false },
+  ui: { language: 'en', theme: 'auto', skin: 'base', font: 'inter', background: 'solid', onboardingCompleted: false, categoryChips: true, columnAccents: false, taskSidebar: 'all', checklistLabel: 'subtasks', checklistEnterAddsRow: true, textEditor: 'extended', textView: 'tabs' },
   agent: { useAgents: true, suggestFollowUp: false, maxSuggestions: 3, permissionMode: 'yolo', workOutput: DEFAULT_WORK_OUTPUT, autopilot: { maxParallel: 2 } },
   workflow: { active: 'kandown-standard', skills: [], trackingCadence: 'balanced' },
   board: {
@@ -584,6 +697,7 @@ export const DEFAULT_CONFIG: KandownConfig = {
     },
     columnMeta: DEFAULT_COLUMN_META,
     stackDefaultState: 'collapsed',
+    taskFilenames: 'descriptive',
   },
   tui: {
     defaultView: 'list',

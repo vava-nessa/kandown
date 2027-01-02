@@ -6,6 +6,7 @@ category: THEMES
 created: 2026-08-15
 updated: 2026-08-21T08:44:32Z
 archived: true
+rank: ah
 ---
 
 # Hash-based category color chips

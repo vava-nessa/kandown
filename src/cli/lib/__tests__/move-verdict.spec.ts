@@ -36,7 +36,7 @@ function seed(tasks: Array<{ id: string; status: string; depends_on?: string[] }
     const deps = t.depends_on?.length ? `depends_on: [${t.depends_on.join(', ')}]\n` : '';
     writeFileSync(
       join(projectDir, 'tasks', `${t.id}.md`),
-      `---\nid: ${t.id}\ntitle: ${t.id}\nstatus: ${t.status}\n${deps}---\n\n# ${t.id}\n`,
+      `---\nid: ${t.id}\ntitle: ${t.id}\nstatus: ${t.status}\n${deps}---\n\n# ${t.id}\n\n## Subtasks\n\n- [x] Tested\n`,
     );
   }
 }

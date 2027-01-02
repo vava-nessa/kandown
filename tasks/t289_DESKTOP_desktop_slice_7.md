@@ -10,6 +10,7 @@ ownerType: agent
 depends_on: [t284]
 category: DESKTOP
 order: 19
+rank: ab
 ---
 
 # Desktop slice 7, CLI entry point, open mode and deep links

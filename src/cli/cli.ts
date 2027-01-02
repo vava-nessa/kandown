@@ -26,9 +26,11 @@ import {
 } from './commands/tasks';
 import { cmdReslug } from './commands/reslug';
 import { cmdUndo } from './commands/undo';
+import { cmdRank } from './commands/rank';
 import { cmdDaemon } from './commands/daemon';
 import { cmdRun } from './commands/run';
 import { cmdAgents } from './commands/agents';
+import { cmdKi } from './commands/ki';
 import { cmdExtension, dispatchContributedCommand } from './lib/extensions-cli';
 import { cmdPlugin } from './lib/plugin-cli';
 import { cmdTheme } from './lib/themes-cli';
@@ -108,6 +110,10 @@ async function main() {
       cmdUndo(rest);
       break;
 
+    case 'rank':
+      cmdRank(rest);
+      break;
+
     case 'assign':
       cmdAssign(rest);
       break;
@@ -122,6 +128,10 @@ async function main() {
 
     case 'agents':
       cmdAgents(rest);
+      break;
+
+    case 'ki':
+      await cmdKi(rest);
       break;
 
     case 'extension':

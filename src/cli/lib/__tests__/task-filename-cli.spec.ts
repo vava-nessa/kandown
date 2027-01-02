@@ -46,9 +46,9 @@ function setupMixedProject(): string {
   }, null, 2));
 
   writeFileSync(join(dir, 'tasks', 't1.md'),
-    '---\nid: t1\ntitle: Legacy bare filename\nstatus: Backlog\n---\n\n# Legacy\n');
+    '---\nid: t1\ntitle: Legacy bare filename\nstatus: Backlog\n---\n\n# Legacy\n\n## Subtasks\n\n- [x] Tested\n');
   writeFileSync(join(dir, 'tasks', 't2_add_dark_mode.md'),
-    '---\nid: t2\ntitle: Add dark mode\nstatus: Todo\ndepends_on: [t1]\n---\n\n# Dark mode\n');
+    '---\nid: t2\ntitle: Add dark mode\nstatus: Todo\ndepends_on: [t1]\n---\n\n# Dark mode\n\n## Subtasks\n\n- [x] Tested\n');
   return dir;
 }
 
@@ -202,5 +202,34 @@ describe('bracket category segment', () => {
     // 📖 `show` resolves the bare id even when the filename carries a category
     // and slug, because the resolver never parses the id.
     expect(run(dir, ['show', 't3']).stdout).toContain('Fix the invoice rendering');
+  });
+});
+
+describe('project setting board.taskFilenames: "id" (number only)', () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = setupMixedProject();
+    writeFileSync(join(dir, '.kandown', 'kandown.json'), JSON.stringify({
+      ui: {},
+      board: { columns: ['Backlog', 'Todo', 'In Progress', 'Review', 'Done'], taskFilenames: 'id' },
+    }, null, 2));
+  });
+  afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
+
+  it('creates new tasks as the bare <id>.md, also with a category bracket', () => {
+    expect(run(dir, ['create', '[UI] Fix the login button']).status).toBe(0);
+    expect(taskFiles(dir)).toContain('t3.md');
+    expect(taskFiles(dir).filter(name => name.startsWith('t3'))).toEqual(['t3.md']);
+  });
+
+  it('never renames on a category change, also not a descriptive legacy name', () => {
+    const old = readFileSync(join(dir, 'tasks', 't2_add_dark_mode.md'), 'utf8');
+    const parsed = parseTaskFile(old);
+    const content = serializeTaskFile(stampUpdated({ ...parsed.frontmatter, category: 'BILLING' }), parsed.body);
+    const { path, previousPath } = writeTaskContent(join(dir, '.kandown'), 't2', content);
+    expect(path).toMatch(/t2_add_dark_mode\.md$/);
+    expect(previousPath).toMatch(/t2_add_dark_mode\.md$/);
+    expect(taskFiles(dir)).toEqual(['t1.md', 't2_add_dark_mode.md']);
+    expect(parseTaskFile(readFileSync(path, 'utf8')).frontmatter.category).toBe('BILLING');
   });
 });

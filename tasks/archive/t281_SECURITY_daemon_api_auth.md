@@ -9,6 +9,7 @@ tags: [security, cli, daemon]
 ownerType: agent
 category: SECURITY
 archived: true
+rank: aT
 ---
 
 # Daemon API auth token (M5), generate, inject and enforce

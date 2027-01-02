@@ -61,6 +61,7 @@ import {
   serverListTasks,
   serverReadTaskFile,
   serverMoveTask,
+  cleanupAttachmentFiles,
   serverGetDaemonInfo,
   serverSendTaskToAgent,
   type ServerAgentHook,
@@ -68,13 +69,18 @@ import {
 } from './filesystem';
 import { buildColumnsFromTasks, extractSubtasks, injectSubtasks, parseTaskFile, searchTaskContent, extractArchivedTasks } from './parser';
 import { contentHash } from './task-content-hash';
-import { resolveTransition, resolveDependencyStatus } from './dependencies';
+import { rankInsertIndex } from './open-task-move';
+import { resolveTransition, resolveDependencyStatus, terminalStatus } from './dependencies';
+import { buildTaskTexts, DEFAULT_TEXT_FILTER, type TaskSearchText } from './text-filter';
+import { doneDateOnWrite, isDoneColumn, withDoneDate } from './done-date';
+import { resolveDodGate, returnedFrontmatter } from './dod-gate';
 import { applyProjectTheme } from './theme';
 import { fileWatcher } from './watcher';
 import { emitKandownNotification } from './notifications';
 import type { ConflictType } from './watcher';
 import {
   supportsFileSystemAccess,
+  setTaskFilenameMode,
 } from './filesystem';
 import { BrowserNotSupportedError, PermissionDeniedError, DiskFullError } from './errors';
 import { withRetry } from './retry';
@@ -86,6 +92,11 @@ import { createAgentPanelSlice, createInitialAgentPanelState } from './store/age
 import { createAgentEditsSlice, createInitialAgentEditsState } from './store/agentEditsSlice';
 import { createAutopilotSlice, createInitialAutopilotState } from './store/autopilotSlice';
 import { createAgentRunsSlice, createInitialAgentRunsState } from './store/agentRunsSlice';
+import { emptyHistory, recordChange, redoStep, undoStep, type DrawerHistory } from './drawer-history';
+import { applyCommentDrafts, clearCommentDrafts } from './comment-drafts';
+import { rankAfterAll } from './rank';
+import { blockMoveSteps, orderByRank, rangeInColumn } from './multi-select';
+import { cloneTitle, groupByColumn, planClones, rankTopBeforeId } from './card-context-actions';
 import type { AgentChatState, AgentChatStartInput, AgentEditsState, AutopilotState, AgentRunsState, RunnerId, AgentPanelState, AgentPanelTab } from './store/types';
 import type { AgentChatEvent } from './agent-chat-events';
 import type { AgentEditsBoardEvent, AgentAutopilotEvent } from './watcher';
@@ -181,6 +192,8 @@ interface State {
 
   // Content search cache (loaded lazily when >10 tasks, eagerly otherwise)
   taskContents: Map<string, TaskContent>;
+  /** 📖 t136: searchable text of every task for the text filter (src/lib/text-filter.ts), refilled on every board load. */
+  taskTexts: Map<string, TaskSearchText>;
   searchMatches: Map<string, SearchMatch[]>;
 
   // UI state
@@ -198,6 +211,8 @@ interface State {
   cheatsheetOpen: boolean;
   drawerTaskId: string | null;
   drawerData: { frontmatter: TaskFrontmatter; subtasks: Subtask[]; body: string } | null;
+  /** 📖 One Cmd+Z history for the open task window (src/lib/drawer-history.ts). */
+  drawerHistory: DrawerHistory<NonNullable<State['drawerData']>>;
   currentPage: 'board' | 'settings' | 'agent';
 
   // Project config
@@ -292,6 +307,23 @@ interface State {
    *  the "uncheck the stack" case. */
   deselectTasks: (ids: string[]) => void;
   clearTaskSelection: () => void;
+  /** Last clicked task: the start of a Shift+click range (src/lib/multi-select.ts). */
+  selectionAnchorId: string | null;
+  /** Cmd/Ctrl+click ('toggle') or Shift+click ('range', within `columnIds`, the
+   *  visible tasks of the clicked task's column). */
+  clickTaskSelection: (id: string, mode: 'toggle' | 'range', columnIds: string[]) => void;
+  /** Plain click: the selection goes away, the clicked task becomes the anchor. */
+  resetTaskSelection: (anchorId: string | null) => void;
+  /** Moves several tasks as one block (multi-drag): in rank order, in front of
+   *  `beforeId` (null = end of the column). `beforeId` undefined = no drop
+   *  position (list view): each task keeps its rank. */
+  moveTaskBlock: (ids: string[], toCol: string, beforeId?: string | null) => Promise<void>;
+  /** t91 context menu: moves the tasks to the top / bottom of their own
+   *  column, keeping their order (src/lib/card-context-actions.ts). */
+  rankTasksToEdge: (ids: string[], edge: 'top' | 'bottom') => Promise<void>;
+  /** t91 context menu: exact copy of each task (new id, title "clone - ..."),
+   *  placed directly below its original. */
+  cloneTasks: (ids: string[]) => Promise<void>;
   bulkMoveTasks: (targetColumn: string) => Promise<void>;
   bulkDeleteTasks: (taskIds?: string[]) => Promise<void>;
   bulkArchiveTasks: (taskIds: string[]) => Promise<void>;
@@ -304,17 +336,43 @@ interface State {
   openDrawer: (taskId: string, options?: { syncUrl?: boolean; replace?: boolean }) => Promise<void>;
   closeDrawer: (options?: { syncUrl?: boolean; replace?: boolean }) => void;
   updateDrawerData: (updater: (data: NonNullable<State['drawerData']>) => NonNullable<State['drawerData']>) => void;
+  /** Undo / redo one step of the open task window. False when there is nothing to undo or redo. */
+  undoDrawer: () => boolean;
+  redoDrawer: () => boolean;
   saveDrawer: () => Promise<void>;
   saveDrawerMetadata: () => Promise<void>;
+  /** 📖 t153: true when a comment is being written that leaving the task would save. */
+  hasCommentDrafts: () => boolean;
+  /** 📖 t153: saves comments being written in the open task. Every way out of a
+   *  task that does not go through saveDrawer calls it first. False when they
+   *  could not be saved: then the task stays open. */
+  saveCommentDrafts: () => Promise<boolean>;
+  /** 📖 t98: moves the open task to another column (board move with its rules,
+   *  the task keeps its rank). The move becomes a step of the open task's undo
+   *  history. True when the task is now in that column. Callers cancel their
+   *  pending autosave first. */
+  moveOpenTask: (toCol: string) => Promise<boolean>;
   /** 📖 Opens the existing conflict flow for a 409 write (round 4): parses the
    *  file text the server returned and fills conflictState (type 'full', so
    *  the modal shows) with the drawer's loaded snapshot as the local side. */
   raiseWriteConflict: (taskId: string, currentContent: string) => void;
   /** Marks the drawer as having unsaved edits (called from Drawer on each change). */
   markDrawerDirty: () => void;
+  /** 📖 The one card under the mouse and the one being dragged. Tracked here
+   * instead of CSS :hover, which Safari leaves stuck on cards after a drag
+   * (several cards stayed green). One value = at most one hovered card. */
+  hoverTaskId: string | null;
+  draggingTaskId: string | null;
+  setHoverTaskId: (id: string | null) => void;
+  setDraggingTaskId: (id: string | null) => void;
   /** Forcibly closes the drawer even when there are unsaved edits, after
    * stashing them into the recovery buffer keyed by task id. */
   forceCloseDrawer: () => void;
+  /** Attachments removed (×) in the open task: deleted on disk when the task
+   *  closes and no task uses them any more (src/lib/attachments.ts). */
+  pendingAttachmentCleanup: string[];
+  markAttachmentRemoved: (path: string) => void;
+  runAttachmentCleanup: () => Promise<void>;
 
   setViewMode: (mode: ViewMode) => void;
   setDensity: (density: Density) => void;
@@ -477,7 +535,7 @@ async function readAllTasks(
 async function persistColumnOrder(
   tasksDirHandle: FileSystemDirectoryHandle | null,
   columns: Column[],
-  _columnNames: string[],
+  config: KandownConfig,
 ): Promise<{ failedIds: string[] }> {
   const writes: Array<{ id: string; promise: Promise<void> }> = [];
 
@@ -486,12 +544,12 @@ async function persistColumnOrder(
     column.tasks.forEach((task, index) => {
       const promise = (async () => {
         const { frontmatter, body } = await fsReadTaskFile(tasksDirHandle, task.id);
-        await fsWriteTaskFile(tasksDirHandle, task.id, {
+        await fsWriteTaskFile(tasksDirHandle, task.id, withDoneDate({
           ...frontmatter,
           id: task.id,
           status,
           order: index,
-        }, body);
+        }, frontmatter.status, config), body);
       })();
       writes.push({ id: task.id, promise });
     });
@@ -544,11 +602,13 @@ function didTaskBodyChange(previous: NotificationTaskSnapshot, current: Notifica
     text: subtask.text,
     description: subtask.description ?? '',
     report: subtask.report ?? '',
+    comments: subtask.comments ?? [],
   }));
   const currentSubtaskText = current.subtasks.map(subtask => ({
     text: subtask.text,
     description: subtask.description ?? '',
     report: subtask.report ?? '',
+    comments: subtask.comments ?? [],
   }));
 
   return (
@@ -566,6 +626,31 @@ let serverPollInterval: ReturnType<typeof setInterval> | null = null;
 /** 📖 Prevents two destructive batch operations from racing each other when a
  * user double-clicks a terminal-column action or a bulk-action-bar control. */
 let bulkMutationInFlight = false;
+/** 📖 t153: the running autosave of the open task, and whether it is the one made on leaving. Two saves at
+ * once would both start from the same file, and the second would be refused as a conflict. */
+let drawerSave: Promise<void> | null = null;
+let leavingSave = false;
+
+function trackDrawerSave(write: () => Promise<void>): Promise<void> {
+  if (leavingSave && drawerSave) return drawerSave;
+  const run = write().finally(() => { if (drawerSave === run) drawerSave = null; });
+  drawerSave = run;
+  return run;
+}
+
+/** 📖 t153: comments being written become comments of the open task (not saved yet). Not while an agent edits
+ * the task: the fields are locked then, and the text stays where it is. */
+function commitCommentDrafts(): boolean {
+  const { drawerTaskId, drawerData, agentEdits, updateDrawerData, markDrawerDirty } = useStore.getState();
+  if (!drawerTaskId || !drawerData || agentEdits.edits[drawerTaskId]) return false;
+  const changed = applyCommentDrafts(drawerTaskId, drawerData) !== drawerData;
+  if (changed) {
+    updateDrawerData(data => applyCommentDrafts(drawerTaskId, data));
+    markDrawerDirty();
+  }
+  clearCommentDrafts(drawerTaskId);
+  return changed;
+}
 
 function uniqueTaskIds(taskIds: string[]): string[] {
   return [...new Set(taskIds.filter(id => typeof id === 'string' && id.trim().length > 0))];
@@ -584,6 +669,7 @@ export const useStore = create<State>((set, get, api) => ({
   showMetadata: true,
 
   taskContents: new Map(),
+  taskTexts: new Map(),
   searchMatches: new Map(),
 
   // 📖 Guarded: importing this module must not crash outside a browser
@@ -591,11 +677,12 @@ export const useStore = create<State>((set, get, api) => ({
   viewMode: ((typeof localStorage !== 'undefined' && localStorage.getItem('kandown:view')) as ViewMode) || 'board',
   density: ((typeof localStorage !== 'undefined' && localStorage.getItem('kandown:density')) as Density) || 'comfortable',
   sidebarExpanded: typeof localStorage !== 'undefined' && localStorage.getItem('kandown:sidebar') === 'expanded',
-  filters: { search: '', priority: null, tag: null, assignee: null, ownerType: null, category: [] },
+  filters: { search: '', priority: null, tag: null, assignee: null, ownerType: null, category: [], priorities: [], elements: [], text: DEFAULT_TEXT_FILTER },
   commandOpen: false,
   cheatsheetOpen: false,
   drawerTaskId: null,
   drawerData: null,
+  drawerHistory: emptyHistory(),
   currentPage: 'board',
   /** 📖 Agent-view-only rail collapse (t337), persisted like the rail's own
    * expanded state. Only consulted while currentPage is 'agent'. */
@@ -645,6 +732,78 @@ export const useStore = create<State>((set, get, api) => ({
   })),
 
   clearTaskSelection: () => set({ selectedTaskIds: [] }),
+
+  selectionAnchorId: null,
+  // 📖 Multi-select without checkboxes (src/lib/multi-select.ts).
+  clickTaskSelection: (id, mode, columnIds) => set(state => {
+    const range = mode === 'range' ? rangeInColumn(columnIds, state.selectionAnchorId, id) : null;
+    if (range) {
+      return { selectedTaskIds: Array.from(new Set([...state.selectedTaskIds, ...range])) };
+    }
+    const exists = state.selectedTaskIds.includes(id);
+    return {
+      selectedTaskIds: exists ? state.selectedTaskIds.filter(i => i !== id) : [...state.selectedTaskIds, id],
+      selectionAnchorId: id,
+    };
+  }),
+  resetTaskSelection: (anchorId) => set({ selectedTaskIds: [], selectionAnchorId: anchorId }),
+
+  // 📖 Multi-drag: single moves one after the other (blockMoveSteps), each
+  // through moveTask, so dependency checks, rank and saving work as for one
+  // task. Without a drop position each task keeps its rank.
+  moveTaskBlock: async (ids, toCol, beforeId) => {
+    if (beforeId === undefined) {
+      for (const id of orderByRank(ids, get().columns)) {
+        const fromCol = get().columns.find(column => column.tasks.some(task => task.id === id))?.name;
+        if (fromCol && fromCol !== toCol) await get().moveTask(id, fromCol, toCol);
+      }
+      return;
+    }
+    for (const id of orderByRank(ids, get().columns)) {
+      // 📖 Recomputed per task on the current board (after the previous move).
+      const [step] = blockMoveSteps(get().columns, [id], toCol, beforeId);
+      if (step) await get().moveTask(step.taskId, step.fromCol, step.toCol, step.toIndex);
+    }
+  },
+
+  rankTasksToEdge: async (ids, edge) => {
+    for (const group of groupByColumn(get().columns, ids)) {
+      if (edge === 'bottom') {
+        await get().moveTaskBlock(group.ids, group.column, null);
+        continue;
+      }
+      const column = get().columns.find(c => c.name === group.column);
+      const beforeId = column ? rankTopBeforeId(column, group.ids) : null;
+      if (beforeId) await get().moveTaskBlock(group.ids, group.column, beforeId);
+    }
+  },
+
+  cloneTasks: async (ids) => {
+    const { columns, archivedTasks, tasksDirHandle } = get();
+    if (!tasksDirHandle && !isServerMode()) return;
+    const plans = planClones(columns, archivedTasks ?? [], ids);
+    const created: string[] = [];
+    try {
+      for (const plan of plans) {
+        // 📖 Exact copy: frontmatter and body (subtasks, report, everything)
+        // as on disk; only id, title and rank change (t91 decision).
+        const { frontmatter, body } = await fsReadTaskFile(tasksDirHandle || null, plan.sourceId);
+        const fm: TaskFrontmatter = {
+          ...frontmatter,
+          id: plan.newId,
+          title: cloneTitle(String(frontmatter.title ?? '')),
+          status: plan.column,
+          rank: plan.rank,
+        };
+        await withRetry(() => fsWriteTaskFile(tasksDirHandle || null, plan.newId, fm, body), { maxAttempts: 3 });
+        created.push(plan.newId);
+      }
+      get().toast(created.length === 1 ? `Cloned as ${created[0].replace(/^t/, '')}` : `Cloned ${created.length} tasks`);
+    } catch (e) {
+      get().toast('Failed to clone: ' + (e as Error).message, 'error');
+    }
+    await get().reloadBoard();
+  },
 
   bulkMoveTasks: async (targetColumn: string) => {
     const { selectedTaskIds, columns, moveTask } = get();
@@ -709,6 +868,7 @@ export const useStore = create<State>((set, get, api) => ({
 
     bulkMutationInFlight = true;
     try {
+      if (drawerTaskId && ids.includes(drawerTaskId) && !(await get().saveCommentDrafts())) return;
       const settled = await Promise.allSettled(ids.map(async id => {
         // 📖 Strict reads prevent a failed read from turning into an empty
         // placeholder task that could overwrite real data during archiving.
@@ -769,7 +929,7 @@ export const useStore = create<State>((set, get, api) => ({
         if (!result.ok) {
           throw new Error(`Task ${id} could not be read (${result.reason})`);
         }
-        const fm = { ...result.task.frontmatter, id };
+        const fm = withDoneDate({ ...result.task.frontmatter, id }, result.task.frontmatter.status, get().config);
 
         if (patch.priority !== undefined) fm.priority = patch.priority;
         if (patch.assignee !== undefined) fm.assignee = patch.assignee;
@@ -959,7 +1119,7 @@ export const useStore = create<State>((set, get, api) => ({
         frontmatter: task.frontmatter,
         body: injectSubtasks(task.body, task.subtasks),
       }));
-      const columns = buildColumnsFromTasks(parsedTasks, config.board.columns);
+      const columns = buildColumnsFromTasks(parsedTasks, config.board.columns, terminalStatus(config));
       const archivedTasks = extractArchivedTasks(parsedTasks);
       const totalTasks = columns.reduce((acc, col) => acc + col.tasks.length, 0);
       const nextContents = new Map<string, TaskContent>();
@@ -981,6 +1141,7 @@ export const useStore = create<State>((set, get, api) => ({
         archivedTasks,
         boardTitle: 'Project Kanban',
         projectName,
+        taskTexts: buildTaskTexts(tasks),
         taskContents: nextContents,
         searchMatches: new Map(),
       });
@@ -1099,9 +1260,9 @@ export const useStore = create<State>((set, get, api) => ({
           frontmatter: task.frontmatter,
           body: injectSubtasks(task.body, task.subtasks),
         }));
-        const columns = buildColumnsFromTasks(parsedTasks, config.board.columns);
+        const columns = buildColumnsFromTasks(parsedTasks, config.board.columns, terminalStatus(config));
         const archivedTasks = extractArchivedTasks(parsedTasks);
-        set({ boardTitle: 'Project Kanban', columns, archivedTasks });
+        set({ boardTitle: 'Project Kanban', columns, archivedTasks, taskTexts: buildTaskTexts(tasks) });
 
         const totalTasks = columns.reduce((acc, col) => acc + col.tasks.length, 0);
         const nextContents = new Map<string, TaskContent>();
@@ -1122,9 +1283,9 @@ export const useStore = create<State>((set, get, api) => ({
           frontmatter: task.frontmatter,
           body: injectSubtasks(task.body, task.subtasks),
         }));
-        const columns = buildColumnsFromTasks(parsedTasks, config.board.columns);
+        const columns = buildColumnsFromTasks(parsedTasks, config.board.columns, terminalStatus(config));
         const archivedTasks = extractArchivedTasks(parsedTasks);
-        set({ boardTitle: 'Project Kanban', columns, archivedTasks });
+        set({ boardTitle: 'Project Kanban', columns, archivedTasks, taskTexts: buildTaskTexts(tasks) });
 
         const totalTasks = columns.reduce((acc, col) => acc + col.tasks.length, 0);
         const nextContents = new Map<string, TaskContent>();
@@ -1202,6 +1363,27 @@ export const useStore = create<State>((set, get, api) => ({
         get().toast(`Cannot move ${taskId} to ${toCol}: blocked by ${list}`, 'error');
         return;
       }
+      // 📖 t126: only tested tickets reach Done; without DODs the ticket goes back to Todo.
+      const dodVerdict = resolveDodGate(
+        { id: taskId, status: fromCol, progress: movingTask.progress, sessions: movingTask.frontmatter.sessions },
+        toCol,
+        config,
+      );
+      if (!dodVerdict.allowed) {
+        if (dodVerdict.kind === 'no-dods') {
+          const handle = get().tasksDirHandle;
+          try {
+            const { frontmatter, body } = await fsReadTaskFile(handle, taskId);
+            await fsWriteTaskFile(handle, taskId, returnedFrontmatter(frontmatter, taskId, dodVerdict), body);
+          } catch (e) {
+            get().toast('Failed to save: ' + (e as Error).message, 'error');
+            return;
+          }
+          await get().reloadBoard();
+        }
+        get().toast(dodVerdict.message, 'error', 8000);
+        return;
+      }
     }
 
     const newColumns = columns.map(c => ({ ...c, tasks: [...c.tasks] }));
@@ -1212,7 +1394,9 @@ export const useStore = create<State>((set, get, api) => ({
     // 📖 Clone the task object too. Mutating the shared object made a rollback
     // restore the old columns while keeping the optimistic checked value.
     const task = { ...removedTask, checked: /done|termin|closed|complet/i.test(toCol) };
-    if (toIndex !== undefined) newTo.tasks.splice(toIndex, 0, task);
+    // 📖 t135: Done is sorted by date: a finished task goes on top, wherever it was dropped.
+    if (fromCol !== toCol && isDoneColumn(toCol, config)) newTo.tasks.unshift(task);
+    else if (toIndex !== undefined) newTo.tasks.splice(toIndex, 0, task);
     else newTo.tasks.push(task);
 
     set({ columns: newColumns });
@@ -1222,6 +1406,7 @@ export const useStore = create<State>((set, get, api) => ({
         if (!result.ok) {
           get().toast(result.reason, 'error', 8000);
           set({ columns, taskContents, searchMatches });
+          if (result.returnedTo) await get().reloadBoard();
           return;
         }
         if (result.failedIds.length > 0) {
@@ -1230,7 +1415,11 @@ export const useStore = create<State>((set, get, api) => ({
             : `${result.failedIds.length} task orders could not be saved`;
           get().toast(msg, 'warning', 8000);
           await get().reloadBoard();
+          return;
         }
+        // 📖 The server gave the moved task a new rank (src/lib/rank.ts):
+        // reload so the browser holds it too (new tasks rank after it).
+        await get().reloadBoard();
         return;
       }
 
@@ -1240,7 +1429,7 @@ export const useStore = create<State>((set, get, api) => ({
         ? newColumns.filter(c => c.name === toCol)
         : newColumns.filter(c => c.name === fromCol || c.name === toCol);
       const { failedIds } = await withRetry(
-        () => persistColumnOrder(tasksDirHandle, affected, config.board.columns),
+        () => persistColumnOrder(tasksDirHandle, affected, config),
         { maxAttempts: 3 },
       );
 
@@ -1276,7 +1465,7 @@ export const useStore = create<State>((set, get, api) => ({
       const isServer = isServerMode();
       if (!tasksDirHandle && !isServer) return;
       const { failedIds } = await withRetry(
-        () => persistColumnOrder(tasksDirHandle ?? null, [col], config.board.columns),
+        () => persistColumnOrder(tasksDirHandle ?? null, [col], config),
         { maxAttempts: 3 },
       );
       if (failedIds.length > 0) {
@@ -1332,12 +1521,13 @@ export const useStore = create<State>((set, get, api) => ({
         // column rename (t116).
         const settled = await Promise.allSettled(targetColumn.tasks.map(async (task, index) => {
           const { frontmatter, body } = await fsReadTaskFile(tasksDirHandle, task.id);
-          await fsWriteTaskFile(tasksDirHandle, task.id, {
+          const wasDone = isDoneColumn(oldName, config);
+          await fsWriteTaskFile(tasksDirHandle, task.id, doneDateOnWrite({
             ...frontmatter,
             id: task.id,
             status: cleanName,
             order: index,
-          }, body);
+          }, wasDone, wasDone), body);
         }));
         const failed = settled.filter(r => r.status === 'rejected').length;
         if (failed > 0) {
@@ -1444,6 +1634,8 @@ export const useStore = create<State>((set, get, api) => ({
     const targetColName = colName || config.board.columns[0] || columns[0].name;
     const id = nextTaskId(columns, archivedTasks);
     const targetOrder = columns.find(c => c.name === targetColName)?.tasks.length ?? 0;
+    // 📖 New tasks go to the bottom of the global rank (src/lib/rank.ts).
+    const rank = rankAfterAll([...columns.flatMap(c => c.tasks), ...(archivedTasks ?? [])].map(t => t.rank));
     const parsed = quickAddInput ? parseQuickAddInput(quickAddInput) : null;
     // 📖 A leading `[CATEGORY]` bracket in the quick-add title is normalized
     // into the `category:` field and stripped from the prose, matching the
@@ -1453,9 +1645,12 @@ export const useStore = create<State>((set, get, api) => ({
     const cleanTitle = parsedTitle.cleanTitle || parsed?.title || '';
     const task: BoardTask = {
       id,
+      rank,
       title: cleanTitle,
       checked: false,
       category,
+      element: null,
+      elements: [],
       // 📖 Optimistic card for a task being created right now, so its age is
       // "just now" until the write lands and the real `updated:` is parsed back.
       updatedAt: Date.now(),
@@ -1465,6 +1660,7 @@ export const useStore = create<State>((set, get, api) => ({
       priority: (parsed?.priority as BoardTask['priority']) || (config.fields.priority ? (config.board.defaultPriority as BoardTask['priority']) : null),
       ownerType: config.fields.ownerType ? config.board.defaultOwnerType : '',
       progress: null,
+      questions: null,
       frontmatter: {},
     };
     const newColumns = columns.map(c =>
@@ -1477,6 +1673,7 @@ export const useStore = create<State>((set, get, api) => ({
       title: cleanTitle,
       status: targetColName,
       order: targetOrder,
+      rank,
       priority: parsed?.priority || (config.fields.priority ? config.board.defaultPriority : ''),
       category: category ?? '',
       tags: parsed?.tags || [],
@@ -1492,7 +1689,7 @@ export const useStore = create<State>((set, get, api) => ({
     set({ columns: newColumns, taskContents: newContents });
     try {
       const handle = tasksDirHandle || null;
-      await withRetry(() => fsWriteTaskFile(handle, id, fm, body), { maxAttempts: 3 });
+      await withRetry(() => fsWriteTaskFile(handle, id, withDoneDate(fm, undefined, config), body), { maxAttempts: 3 });
       get().toast(`Created ${id.replace(/^t/, '')}`);
 
       // Auto-open drawer for the newly created task
@@ -1546,6 +1743,7 @@ export const useStore = create<State>((set, get, api) => ({
     const { tasksDirHandle } = get();
     if (!tasksDirHandle && !isServerMode()) return;
     try {
+      if (get().drawerTaskId === taskId && !(await get().saveCommentDrafts())) return;
       const { frontmatter, body } = await fsReadTaskFile(tasksDirHandle || null, taskId);
       await fsArchiveTaskFile(tasksDirHandle || null, taskId, { ...frontmatter, archived: true }, body);
       if (get().drawerTaskId === taskId) get().closeDrawer();
@@ -1586,8 +1784,11 @@ export const useStore = create<State>((set, get, api) => ({
   setShowMetadata: (show) => set({ showMetadata: show }),
 
   openDrawer: async (taskId, options = {}) => {
-    const { tasksDirHandle, projectName } = get();
+    const { tasksDirHandle, projectName, drawerTaskId: previousId } = get();
     if (!tasksDirHandle && !isServerMode()) return;
+    if (previousId && previousId !== taskId && !(await get().saveCommentDrafts())) return;
+    // 📖 Switching to another task: the previous one was saved by the caller.
+    void get().runAttachmentCleanup();
     try {
       const { frontmatter, body } = await fsReadTaskFile(tasksDirHandle, taskId);
       const { subtasks, bodyWithoutSubtasks } = extractSubtasks(body);
@@ -1617,6 +1818,7 @@ export const useStore = create<State>((set, get, api) => ({
       set({
         drawerTaskId: taskId,
         drawerData: initialDrawerData,
+        drawerHistory: emptyHistory(),
         drawerBaseVersion: snapshot,
         loadedBaseHash,
         conflictState: null,
@@ -1640,6 +1842,7 @@ export const useStore = create<State>((set, get, api) => ({
     set({
       drawerTaskId: null,
       drawerData: null,
+      drawerHistory: emptyHistory(),
       drawerBaseVersion: null,
       loadedBaseHash: null,
       conflictState: null,
@@ -1647,16 +1850,41 @@ export const useStore = create<State>((set, get, api) => ({
       hasUnsavedDrawerEdits: false,
       lastSaveError: null,
     });
+    void get().runAttachmentCleanup();
+  },
+
+  pendingAttachmentCleanup: [],
+  markAttachmentRemoved: (path) => set(state => ({
+    pendingAttachmentCleanup: state.pendingAttachmentCleanup.includes(path)
+      ? state.pendingAttachmentCleanup
+      : [...state.pendingAttachmentCleanup, path],
+  })),
+  // 📖 The daemon deletes only files no task (active or archived) references,
+  // so an attachment brought back with Cmd+Z, or still used elsewhere, stays.
+  runAttachmentCleanup: async () => {
+    const paths = get().pendingAttachmentCleanup;
+    if (paths.length === 0 || !isServerMode()) return;
+    set({ pendingAttachmentCleanup: [] });
+    try {
+      await cleanupAttachmentFiles(paths);
+    } catch (e) {
+      get().toast('Could not delete removed attachments: ' + (e as Error).message, 'warning');
+    }
   },
 
   /** 📖 Marks the drawer as having unsaved edits. Called from the Drawer on
    * every keystroke so the close-guard UI knows whether to prompt before
    * discarding (t110). */
   markDrawerDirty: () => set({ hasUnsavedDrawerEdits: true }),
+  hoverTaskId: null,
+  draggingTaskId: null,
+  setHoverTaskId: (id) => { if (get().hoverTaskId !== id) set({ hoverTaskId: id }); },
+  setDraggingTaskId: (id) => set({ draggingTaskId: id, hoverTaskId: null }),
 
   /** 📖 Force-closes the drawer after stashing unsaved edits into the recovery
    * buffer so they can be restored when the same task is reopened (t110). */
   forceCloseDrawer: () => {
+    commitCommentDrafts();
     const { drawerTaskId, drawerData } = get();
     if (drawerTaskId && drawerData) {
       const recovery = new Map(get().drawerRecoveryData);
@@ -1671,9 +1899,28 @@ export const useStore = create<State>((set, get, api) => ({
   },
 
   updateDrawerData: (updater) => {
-    const { drawerData } = get();
+    const { drawerData, drawerHistory } = get();
     if (!drawerData) return;
-    set({ drawerData: updater(drawerData) });
+    const next = updater(drawerData);
+    set({ drawerData: next, drawerHistory: recordChange(drawerHistory, drawerData, next, Date.now()) });
+  },
+
+  undoDrawer: () => {
+    const { drawerData, drawerHistory } = get();
+    if (!drawerData) return false;
+    const step = undoStep(drawerHistory, drawerData);
+    if (!step) return false;
+    set({ drawerData: step.state, drawerHistory: step.history });
+    return true;
+  },
+
+  redoDrawer: () => {
+    const { drawerData, drawerHistory } = get();
+    if (!drawerData) return false;
+    const step = redoStep(drawerHistory, drawerData);
+    if (!step) return false;
+    set({ drawerData: step.state, drawerHistory: step.history });
+    return true;
   },
 
   /** 📖 Fills conflictState from a 409's currentContent and shows the
@@ -1700,12 +1947,40 @@ export const useStore = create<State>((set, get, api) => ({
     });
   },
 
+  hasCommentDrafts: () => {
+    const { drawerTaskId, drawerData, agentEdits } = get();
+    return !!drawerTaskId && !!drawerData && !agentEdits.edits[drawerTaskId] && applyCommentDrafts(drawerTaskId, drawerData) !== drawerData;
+  },
+
+  saveCommentDrafts: async () => {
+    const taskId = get().drawerTaskId;
+    if (!get().hasCommentDrafts()) {
+      commitCommentDrafts();
+      return true;
+    }
+    while (drawerSave) await drawerSave;
+    if (get().drawerTaskId !== taskId || !commitCommentDrafts()) return true;
+    const save = get().saveDrawerMetadata();
+    leavingSave = true;
+    try {
+      await save;
+    } finally {
+      leavingSave = false;
+    }
+    const { drawerTaskId, showConflictModal, lastSaveError } = get();
+    if (drawerTaskId !== taskId || (!showConflictModal && !lastSaveError)) return true;
+    // 📖 The task stays open; after the browser's Back the address has to name it again.
+    if (taskId && getTaskIdFromLocation(window.location) !== taskId) updateBrowserUrl(buildTaskUrl(taskId, get().projectName));
+    return false;
+  },
+
   saveDrawer: async () => {
+    commitCommentDrafts();
     const { drawerTaskId, drawerData, tasksDirHandle, taskContents, loadedBaseHash } = get();
     if (!drawerTaskId || !drawerData) return;
 
     const fullBody = injectSubtasks(drawerData.body, drawerData.subtasks);
-    const fm = { ...drawerData.frontmatter, id: drawerTaskId };
+    const fm = withDoneDate({ ...drawerData.frontmatter, id: drawerTaskId }, drawerData.frontmatter.status, get().config);
     try {
       // 📖 Round 4: the save carries the hash of the content the drawer
       // loaded. A 409 means the file changed on disk underneath the editor;
@@ -1735,6 +2010,7 @@ export const useStore = create<State>((set, get, api) => ({
       set({
         drawerTaskId: null,
         drawerData: null,
+        drawerHistory: emptyHistory(),
         loadedBaseHash: freshRaw !== null ? contentHash(freshRaw) : null,
         hasUnsavedDrawerEdits: false,
         lastSaveError: null,
@@ -1750,6 +2026,8 @@ export const useStore = create<State>((set, get, api) => ({
       });
       set({ taskContents: newContents });
       await get().reloadBoard();
+      // 📖 After the save: removed attachments no task uses are deleted now.
+      await get().runAttachmentCleanup();
     } catch (e) {
       const err = e as Error;
       const message = err instanceof DiskFullError
@@ -1762,12 +2040,52 @@ export const useStore = create<State>((set, get, api) => ({
     }
   },
 
-  saveDrawerMetadata: async () => {
+  moveOpenTask: async (toCol) => {
+    const { drawerTaskId, columns } = get();
+    if (!drawerTaskId) return false;
+    const from = columns.find(column => column.tasks.some(task => task.id === drawerTaskId));
+    const target = columns.find(column => column.name === toCol);
+    if (!from || !target || from.name === target.name) return false;
+    // 📖 Unsaved edits go to disk first, so the move and the next save agree
+    // on the file (the save is guarded by the hash of the loaded content).
+    if (get().hasUnsavedDrawerEdits) await get().saveDrawerMetadata();
+    const own = from.tasks.find(task => task.id === drawerTaskId);
+    await get().moveTask(drawerTaskId, from.name, target.name, rankInsertIndex(target.tasks, own?.rank));
+    if (get().drawerTaskId !== drawerTaskId) return false;
+    const { tasksDirHandle } = get();
+    let raw: string | null;
+    try {
+      raw = await fsReadTaskFileRaw(tasksDirHandle || null, drawerTaskId);
+    } catch {
+      return false;
+    }
+    if (raw === null) return false;
+    const moved = parseTaskFile(raw).frontmatter;
+    // 📖 Refused (dependency, DOD or plugin rule, with its own message): nothing changes here.
+    // A ticket without DODs went back to Todo with a new assignee (t126): the open task follows.
+    const returned = moved.status !== target.name;
+    if (returned && moved.status === from.name && (moved.assignee || '') === (get().drawerData?.frontmatter.assignee || '')) return false;
+    const changed = { status: moved.status, rank: moved.rank, updated: moved.updated, done_at: moved.done_at, ...(returned ? { assignee: moved.assignee } : {}) };
+    // 📖 One undo step: Cmd/Ctrl+Z restores the old column and rank, and the
+    // autosave that follows writes them back (src/lib/drawer-history.ts).
+    get().updateDrawerData(data => ({
+      ...data,
+      frontmatter: { ...data.frontmatter, ...changed },
+    }));
+    const base = get().drawerBaseVersion;
+    set({
+      loadedBaseHash: contentHash(raw),
+      ...(base ? { drawerBaseVersion: { ...base, frontmatter: { ...base.frontmatter, ...changed } } } : {}),
+    });
+    return !returned;
+  },
+
+  saveDrawerMetadata: () => trackDrawerSave(async () => {
     const { drawerTaskId, drawerData, tasksDirHandle, taskContents, loadedBaseHash } = get();
     if (!drawerTaskId || !drawerData) return;
     try {
       const fullBody = injectSubtasks(drawerData.body, drawerData.subtasks);
-      const fm = { ...drawerData.frontmatter, id: drawerTaskId };
+      const fm = withDoneDate({ ...drawerData.frontmatter, id: drawerTaskId }, drawerData.frontmatter.status, get().config);
       // 📖 Same guarded save as saveDrawer (round 4): an autosave that hits a
       // 409 opens the conflict modal instead of overwriting, and flags the
       // unsaved state so the drawer footer stays honest. Refused writes throw
@@ -1810,7 +2128,7 @@ export const useStore = create<State>((set, get, api) => ({
       // error banner in the drawer footer (t110).
       set({ hasUnsavedDrawerEdits: true, lastSaveError: message });
     }
-  },
+  }),
 
   setViewMode: (mode) => {
     localStorage.setItem('kandown:view', mode);
@@ -1848,7 +2166,7 @@ export const useStore = create<State>((set, get, api) => ({
     }
   },
   clearFilters: () =>
-    set({ filters: { search: '', priority: null, tag: null, assignee: null, ownerType: null, category: [] }, searchMatches: new Map() }),
+    set(state => ({ filters: { search: '', priority: null, tag: null, assignee: null, ownerType: null, category: [], priorities: [], elements: [], text: { ...state.filters.text, text: '' } }, searchMatches: new Map() })),
 
   setCommandOpen: (open) => set({ commandOpen: open }),
   setCheatsheetOpen: (open) => set({ cheatsheetOpen: open }),
@@ -1889,7 +2207,15 @@ export const useStore = create<State>((set, get, api) => ({
   // screen after the click. Navigating to the agent page keeps the drawer
   // open: the agent page's right panel renders the open task.
   setCurrentPage: (page) => {
-    if (page !== 'agent' && get().drawerTaskId) {
+    const openId = get().drawerTaskId;
+    if (page !== 'agent' && openId && get().hasCommentDrafts()) {
+      // 📖 t153: first the comment, then the page; not when another task was opened meanwhile.
+      void get().saveCommentDrafts().then(saved => {
+        if (saved && get().drawerTaskId === openId) get().setCurrentPage(page);
+      });
+      return;
+    }
+    if (page !== 'agent' && openId) {
       // 📖 Never silently destroy edits: when unsaved changes (or a failed
       // save) are pending, stash the draft into the recovery buffer first,
       // exactly like forceCloseDrawer, so reopening the task restores it
@@ -1970,6 +2296,7 @@ export const useStore = create<State>((set, get, api) => ({
       const freshRaw = await fsReadTaskFileRaw(tasksDirHandle, drawerTaskId);
       set({
         drawerData: { frontmatter, subtasks, body: bodyWithoutSubtasks },
+        drawerHistory: emptyHistory(),
         drawerBaseVersion: { frontmatter, subtasks, body: bodyWithoutSubtasks, savedAt: Date.now() },
         loadedBaseHash: freshRaw !== null ? contentHash(freshRaw) : null,
         conflictState: null,
@@ -1979,7 +2306,7 @@ export const useStore = create<State>((set, get, api) => ({
     } else if (resolution === 'overwrite') {
       if (drawerData && drawerTaskId && drawerBaseVersion) {
         const fullBody = injectSubtasks(drawerData.body, drawerData.subtasks);
-        const fm = { ...drawerData.frontmatter, id: drawerTaskId };
+        const fm = withDoneDate({ ...drawerData.frontmatter, id: drawerTaskId }, drawerData.frontmatter.status, get().config);
         try {
           // 📖 Deliberately NO baseHash here: overwrite is the user choosing
           // to force their version through, so the write must be
@@ -2245,6 +2572,16 @@ export const useStore = create<State>((set, get, api) => ({
   agentRuns: createInitialAgentRunsState(),
   ...createAgentRunsSlice(set, get, api),
 }));
+
+// 📖 New task files written directly by the browser (local folder mode) are
+// named by filesystem.ts, which cannot read the store: mirror the project's
+// `board.taskFilenames` setting into it now and on every config change.
+setTaskFilenameMode(useStore.getState().config?.board?.taskFilenames);
+useStore.subscribe((state, previous) => {
+  if (state.config?.board?.taskFilenames !== previous.config?.board?.taskFilenames) {
+    setTaskFilenameMode(state.config?.board?.taskFilenames);
+  }
+});
 
 // Hydrate recent projects on load. IndexedDB may be unavailable (private
 // browsing, browser blocking, quota) — in that case we degrade silently to an

@@ -10,6 +10,7 @@ ownerType: agent
 depends_on: [t285, t289]
 category: DESKTOP
 order: 18
+rank: aZ
 ---
 
 # Desktop slice 6, CI, macOS notarization and Linux packaging

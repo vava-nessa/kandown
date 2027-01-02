@@ -137,7 +137,7 @@ export function movesIntoArchived(targetStatus: string): boolean {
  *  an array, or junk — into a clean `string[]`. Returns an empty array
  *  on any non-conforming input. Self-references (deps that equal the
  *  task's own id) are filtered out at the same time. */
-function normalizeDeps(task: ParsedTask | TransitionTaskInput, taskId: string): string[] {
+export function normalizeDeps(task: ParsedTask | TransitionTaskInput, taskId: string): string[] {
   const raw = readDeps(task);
   const arr = Array.isArray(raw) ? raw : typeof raw === 'string' && raw.trim() ? [raw] : [];
   const out: string[] = [];

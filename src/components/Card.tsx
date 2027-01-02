@@ -32,8 +32,9 @@
  * 📖 The hover delete control requires two clicks: first arm, then confirm.
  * This keeps fast board scanning safe while avoiding a modal confirmation for
  * every card delete.
- * 📖 Live agent edits (t309): the card hosts the animated border beam and the
- * session's blob avatar while an agent edits the task, and the single
+ * 📖 AI session (t129): red glow with fireflies while one runs on the task,
+ * plain yellow while it is paused (TaskGlow).
+ * 📖 Live agent edits (t309): the card hosts the session's blob avatar while an agent edits the task, and the single
  * "stack host" card mounts the fixed permission approval stack (mount-point
  * agnostic, see isApprovalStackHost).
  * 📖 Autopilot (t311): the card shows the Working / Queued / Resumable chip
@@ -43,20 +44,22 @@
  * @functions
  *  → HighlightedText — highlights a matched keyword inside preview text
  *  → Card — single dense row used by the board columns
+ *    (right click opens CardContextMenu, t91)
  *
  * @exports Card
  * @see src/components/Column.tsx
  * @see src/components/Drawer.tsx
- * @see src/components/agent/CardBeam.tsx
+ * @see src/components/agent/TaskGlow.tsx
  */
 
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconMessage } from '@tabler/icons-react';
 import { Icon } from './Icons';
 import { AssigneeAvatar } from './agentIcons';
 import { CategoryChip } from './CategoryChip';
-import { CardBeam } from './agent/CardBeam';
+import { ElementChip } from './ElementChip';
+import { GLOW_HOST_CLASS, TaskGlow, useTaskGlow } from './agent/TaskGlow';
 import { FloatingAgentBlobatar } from './agent/Blobatar';
 import { ApprovalCardStack, isApprovalStackHost } from './agent/ApprovalCard';
 import { AutopilotStatusChip, CardStopButton } from './agent/CardStopButton';
@@ -65,8 +68,13 @@ import { autopilotTaskStatus } from '../lib/store/autopilotSlice';
 import { mostActiveRun } from '../lib/store/agentRunsSlice';
 import type { BoardTask, Density, SearchMatch } from '../lib/types';
 import { useStore } from '../lib/store';
+import { dragGroup } from '../lib/multi-select';
+import { createDragGhost } from '../lib/drag-ghost';
 import { useExtensionRuntime } from './ExtensionRuntimeProvider';
 import { formatDependencyChip } from '../lib/dependency-chip-format';
+import { CountBars, EurBar } from './TaskCounts';
+import { CardContextMenu } from './CardContextMenu';
+import { useMinimizedTasks } from '../lib/minimized-tasks';
 
 const priorityColors: Record<string, string> = {
   P1: '#e5484d',
@@ -197,9 +205,12 @@ interface CardProps {
    * (chip or legacy bracket tag) is already announced by the stack's centered
    * header, so repeating it on every card is noise. */
   inStack?: boolean;
+  /** 📖 Visible task ids of the card's column, top to bottom: the range of a
+   * Shift+click (src/lib/multi-select.ts). */
+  rangeIds?: string[];
 }
 
-export function Card({ task, searchMatches = [], density, onDragStart, onDragEnd, columnName, doneTags, inStack = false }: CardProps) {
+export function Card({ task, searchMatches = [], density, onDragStart, onDragEnd, columnName, doneTags, inStack = false, rangeIds }: CardProps) {
   const { t } = useTranslation();
   const openDrawer = useStore(s => s.openDrawer);
   const openSidebar = useStore(s => s.openSidebar);
@@ -220,12 +231,6 @@ export function Card({ task, searchMatches = [], density, onDragStart, onDragEnd
     s.agentRuns.runs.filter(run => run.taskId?.toLowerCase() === task.id.toLowerCase()),
   ) !== null);
 
-  const progressPct =
-    task.progress && task.progress.total > 0
-      ? Math.round((task.progress.done / task.progress.total) * 100)
-      : 0;
-  const isComplete = task.progress && task.progress.done === task.progress.total;
-
   // 📖 Drag tilt (vava's ask): the native drag ghost is a static snapshot,
   // so we build a rotated clone and hand it to `setDragImage`: the card
   // follows the cursor already tilted, while the original stays untouched.
@@ -235,19 +240,18 @@ export function Card({ task, searchMatches = [], density, onDragStart, onDragEnd
   const ghostRef = useRef<HTMLElement | null>(null);
   const handleDragStart = (e: React.DragEvent) => {
     onDragStart?.(e);
+    setDraggingTaskId(task.id);
     const card = e.currentTarget as HTMLElement;
-    const ghost = card.cloneNode(true) as HTMLElement;
-    ghost.style.width = `${card.offsetWidth}px`;
-    ghost.style.position = 'absolute';
-    ghost.style.top = '-10000px';
-    ghost.style.transform = 'rotate(3deg)';
-    ghost.style.pointerEvents = 'none';
-    document.body.appendChild(ghost);
+    // 📖 Light Kandown green copy; with several selected tasks two hinted
+    // cards peek out behind it (src/lib/drag-ghost.ts, multi-select.ts).
+    const count = dragGroup(task.id, useStore.getState().selectedTaskIds).length;
+    const ghost = createDragGhost(card, count);
     ghostRef.current = ghost;
     e.dataTransfer.setDragImage(ghost, card.offsetWidth / 2, card.offsetHeight / 2);
   };
   const handleDragEnd = (e: React.DragEvent) => {
     onDragEnd?.(e);
+    setDraggingTaskId(null);
     ghostRef.current?.remove();
     ghostRef.current = null;
     const card = e.currentTarget as HTMLElement;
@@ -270,6 +274,8 @@ export function Card({ task, searchMatches = [], density, onDragStart, onDragEnd
   const tagMatch = task.title.match(/^\[([^\]]+)\]\s*/);
   const bracketTag = tagMatch ? `[${tagMatch[1]}]` : '';
   const titleWithoutTag = tagMatch ? task.title.slice(tagMatch[0].length) : task.title;
+  // 📖 t96: several Elements; older task objects (tests, plugins) may only carry `element`.
+  const cardElements = task.elements ?? (task.element ? [task.element] : []);
 
   const showPreview = searchMatches.length > 0 && !isCompact;
   const hasMetaBadges = Boolean(
@@ -285,10 +291,29 @@ export function Card({ task, searchMatches = [], density, onDragStart, onDragEnd
   );
 
   const selectedTaskIds = useStore(s => s.selectedTaskIds);
-  const toggleTaskSelection = useStore(s => s.toggleTaskSelection);
+  const clickTaskSelection = useStore(s => s.clickTaskSelection);
+  const resetTaskSelection = useStore(s => s.resetTaskSelection);
   const categoryChips = useStore(s => s.config.ui.categoryChips !== false);
   const useAgents = useStore(s => s.config.agent.useAgents !== false);
   const isSelected = selectedTaskIds?.includes(task.id) ?? false;
+  // 📖 Open task, selected task and hover share one frame: Kandown green
+  // (the primary color, as the drop line while dragging).
+  const isOpenTask = useStore(s => s.drawerTaskId === task.id);
+  // 📖 t91: a green background marks the open task (light, 8 %) and the
+  // minimized ones (stronger, 20 %, as in MinimizedTaskBar; review 3); a
+  // selected card only gets the green frame.
+  const isMinimized = useMinimizedTasks(s => s.ids.includes(task.id));
+  const isHovered = useStore(s => s.hoverTaskId === task.id && s.draggingTaskId === null);
+  // 📖 Every task that moves along with the drag (the whole selection, when a selected task is dragged).
+  const isDragged = useStore(s =>
+    s.draggingTaskId !== null && dragGroup(s.draggingTaskId, s.selectedTaskIds).includes(task.id));
+  const setHoverTaskId = useStore(s => s.setHoverTaskId);
+  const setDraggingTaskId = useStore(s => s.setDraggingTaskId);
+  // 📖 A card that disappears under the pointer (task opened, board re-rendered)
+  // gets no mouseleave: drop its hover frame, or it stayed green after closing the task.
+  useEffect(() => () => {
+    if (useStore.getState().hoverTaskId === task.id) useStore.getState().setHoverTaskId(null);
+  }, [task.id]);
 
   // 📖 Single dependency chip needs the title of the blocking task; build a
   // id → title lookup from every column once per board change so each card
@@ -313,6 +338,8 @@ export function Card({ task, searchMatches = [], density, onDragStart, onDragEnd
   const editSession = useStore(s => s.agentEdits.edits[task.id]);
   const isStackHost = useStore(s => isApprovalStackHost(s.columns, task.id));
 
+  const glow = useTaskGlow(task);
+
   // 📖 Density drives vertical padding + title size, never truncation. Both
   // modes grow freely with the title length.
   const containerPadding = isCompact ? 'px-3 py-1.5' : 'px-3.5 py-2.5';
@@ -329,6 +356,8 @@ export function Card({ task, searchMatches = [], density, onDragStart, onDragEnd
   // titled ones) drew three different card outlines per column and doubled
   // with the stack envelope; the chip carries the category color now.
   const borderClass = 'border border-border';
+  // 📖 t91: right-click menu (rank top/bottom, clone, (un)select, new tab).
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
 
   return (
     // 📖 No `motion.div` here: drag uses native HTML5 events, and Tailwind
@@ -342,34 +371,57 @@ export function Card({ task, searchMatches = [], density, onDragStart, onDragEnd
     // border + resting shadow define the edge; hover tightens the border and
     // deepens the shadow. Cards are spaced by `cardMargin` (not a separator
     // border) so they float on the column tint.
+    // 📖 t91: the fragment holds the card and its right-click menu (a portal).
+    <>
     <div
       draggable
       {...dragHandlers}
       onClick={(e) => {
+        // 📖 Multi-select (src/lib/multi-select.ts): Cmd/Ctrl+click toggles,
+        // Shift+click adds the range from the last clicked task (same column),
+        // a plain click opens the task and clears the selection.
         if (e.metaKey || e.ctrlKey || e.shiftKey) {
           e.stopPropagation();
-          toggleTaskSelection(task.id);
+          clickTaskSelection(task.id, e.shiftKey ? 'range' : 'toggle', rangeIds ?? [task.id]);
+          // 📖 t91: the hover frame looks like the selection frame, so a
+          // Cmd+click that deselects the card under the pointer seemed to do
+          // nothing. Drop the hover frame until the pointer leaves the card.
+          setHoverTaskId(null);
         } else {
+          resetTaskSelection(task.id);
           openDrawer(task.id);
         }
       }}
+      // 📖 Shift+click would also select page text: keep the browser from doing that.
+      onMouseDown={(e) => { if (e.shiftKey) e.preventDefault(); }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setContextMenu({ x: e.clientX, y: e.clientY });
+      }}
+      onMouseEnter={() => setHoverTaskId(task.id)}
+      onMouseLeave={() => { if (useStore.getState().hoverTaskId === task.id) setHoverTaskId(null); }}
       data-task-id={task.id}
       data-col={columnName}
-      className={`group relative cursor-pointer rounded-lg bg-card ${borderClass} ${cardMargin}
+      className={`group relative ${glow ? GLOW_HOST_CLASS : ''} cursor-pointer rounded-lg bg-card ${borderClass} ${cardMargin}
         ${containerPadding}
         ${
-        isSelected
-          ? 'border-primary/50 bg-primary/[0.08] ring-1 ring-primary/25'
-          : 'hover:border-border-strong hover:shadow-[0_4px_12px_-6px_rgba(0,0,0,0.18)]'
+        isDragged
+          ? 'border-transparent bg-primary/[0.22]'
+          : `${isSelected || isOpenTask
+            ? 'border-primary ring-2 ring-primary'
+            : isHovered
+            ? 'border-primary ring-2 ring-primary shadow-[0_4px_12px_-6px_rgba(0,0,0,0.18)]'
+            : ''} ${isOpenTask ? 'bg-primary/[0.08]' : isMinimized ? 'bg-primary/[0.20]' : ''}`
       } ${task.checked ? 'opacity-70' : ''}`}
     >
-      {/* 📖 Live agent edit (t309): animated border beam while a session edits
-          this task (self-hiding), plus the session's deterministic blob as the
+      {/* 📖 AI session (t129): glow behind the text. Live agent edit (t309): the
+          session's deterministic blob as the
           floating companion: a bigger creature hovering over the card's
           bottom-right corner (the quietest corner: only the decorative id
           badge lives there), drifting on a slow loop, click-through. The
           "I am editing..." bubble rides along. */}
-      <CardBeam taskId={task.id} variant="card" />
+      <TaskGlow taskId={task.id} glow={glow} variant="card" />
       {editSession && (
         <FloatingAgentBlobatar
           sessionId={editSession.sessionId}
@@ -378,36 +430,11 @@ export function Card({ task, searchMatches = [], density, onDragStart, onDragEnd
           className="-bottom-3 -right-2 z-20"
         />
       )}
-      {/* Title row: checkbox (hover) | # | title. The title grows with its
+      {/* Title row: # | title. The title grows with its
           content — no line-clamp, no truncation. */}
       <div className="flex items-start gap-2">
-        {/* 📖 Linear-style selection checkbox. Mirrors ListRow: appears on
-            hover, stays visible for every card once any task is selected. It
-            floats absolutely over the card's left edge so it never shifts the
-            content, with a fade in/out on hover. */}
-        <button
-          type="button"
-          aria-label={isSelected ? t('bulk.deselect') : t('bulk.select')}
-          aria-pressed={isSelected}
-          onClick={(e) => {
-            e.stopPropagation();
-            toggleTaskSelection(task.id);
-          }}
-          onPointerDown={e => e.stopPropagation()}
-          className={`absolute -left-1.5 z-20 flex items-center justify-center h-[18px] w-[18px] rounded-[5px] border-[1.5px] bg-card shadow-sm transition-opacity duration-150 cursor-pointer ${
-            isCompact ? 'top-[7px]' : 'top-[11px]'
-          } ${
-            isSelected
-              ? 'bg-primary border-primary text-primary-foreground'
-              : `border border-border text-transparent hover:border-primary/60 hover:bg-primary/5 ${
-                  (selectedTaskIds?.length ?? 0) > 0 ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
-                }`
-          }`}
-        >
-          <Icon.Check size={12} strokeWidth={3} />
-        </button>
         {/* 📖 "Ask the agent" (t308): hover-revealed action in the top-right
-         * corner, mirroring the checkbox pattern. stopPropagation on click and
+         * corner. stopPropagation on click and
          * pointerdown keeps the card's open-drawer and drag handlers quiet.
          * Hidden when the useAgents flag is off (t337). */}
         {useAgents && (
@@ -441,15 +468,23 @@ export function Card({ task, searchMatches = [], density, onDragStart, onDragEnd
               task.checked ? 'line-through text-fg-muted' : 'text-fg'
             }`}
           >
-            {categoryChips && task.category && !inStack ? (
-              <CategoryChip category={task.category} className="mr-1.5 align-middle shrink-0" />
-            ) : bracketTag && !inStack ? (
+            {/* 📖 Category and Element sit small under the title (below). */}
+            {!task.category && bracketTag && !inStack ? (
               <span className="inline-flex items-center h-[16px] px-1.5 mr-1.5 align-baseline text-[10px] font-semibold tracking-wide text-fg-muted uppercase rounded bg-black/[0.04] dark:bg-white/10">
                 {bracketTag}
               </span>
             ) : null}
             {titleWithoutTag}
           </div>
+
+          {/* 📖 Category and Element small under the title, 3px below it (user wish). */}
+          {/* 📖 t96: every Element of the task side by side. */}
+          {!inStack && (task.category || cardElements.length > 0) && (
+            <div data-card-properties className="mt-[3px] flex flex-wrap items-center gap-[5px]">
+              {task.category && <CategoryChip category={task.category} size="sm" />}
+              {cardElements.map(element => <ElementChip key={element} element={element} size="sm" />)}
+            </div>
+          )}
 
           {hasMetaBadges && (
             <div className={`${metaGap} flex items-center gap-1.5 flex-wrap`}>
@@ -515,24 +550,19 @@ export function Card({ task, searchMatches = [], density, onDragStart, onDragEnd
         </div>
       )}
 
-      {!isCompact && task.progress && task.progress.total > 0 && (
-        <div className={`mt-2.5 flex items-center gap-2`}>
-          <div className="flex-1 h-[6px] bg-black/[0.06] dark:bg-white/[0.1] rounded-full overflow-hidden">
-            <div
-              className="h-full rounded-full transition-[width] duration-300 ease-out"
-              style={{
-                width: `${progressPct}%`,
-                backgroundColor: isComplete ? '#22c55e' : '#737078',
-              }}
-            />
-          </div>
-          <span className="font-mono text-[11px] text-fg-muted tabular-nums">
-            {task.progress.done}/{task.progress.total}
-          </span>
+      {!isCompact && (
+        // 📖 Bars pressed close to the content (user: too much space above and
+        // below): 4px above, the card's bottom padding shortened by 4px.
+        // DODs and questions have a bar each (t126).
+        <div data-card-progress className="mt-1 -mb-1">
+          <CountBars progress={task.progress} questions={task.questions} />
         </div>
       )}
 
       <MetadataBlock frontmatter={task.frontmatter} hidden={showMetadata} />
+
+      {/* 📖 t126, t151: cost bar with used € / limit, the last line of the card. */}
+      <EurBar taskId={task.id} frontmatter={task.frontmatter} view="card" className={`${isCompact ? 'mt-1' : 'mt-2.5 -mb-1'}`} />
 
       {/* 📖 Task id badge (vava review): a small dedicated box glued to the
           card's top-right corner. Digits only, quiet by design so the hover
@@ -551,5 +581,15 @@ export function Card({ task, searchMatches = [], density, onDragStart, onDragEnd
           from the board card because it must stay visible across all views. */}
       {isStackHost && <ApprovalCardStack />}
     </div>
+    {contextMenu && (
+      <CardContextMenu
+        taskId={task.id}
+        x={contextMenu.x}
+        y={contextMenu.y}
+        columnIds={rangeIds ?? [task.id]}
+        onClose={() => setContextMenu(null)}
+      />
+    )}
+    </>
   );
 }

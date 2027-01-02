@@ -7,6 +7,7 @@
  * data the UI renders.
  */
 
+import { withDoneDate } from '../done-date';
 import type { Column, BoardTask, KandownConfig, Subtask } from '../types';
 import {
   listTaskIds,
@@ -110,7 +111,7 @@ export async function readAllTasks(
 export async function persistColumnOrder(
   tasksDirHandle: FileSystemDirectoryHandle | null,
   columns: Column[],
-  _columnNames: string[],
+  config: KandownConfig,
 ): Promise<{ failedIds: string[] }> {
   const writes: Array<{ id: string; promise: Promise<void> }> = [];
 
@@ -119,12 +120,12 @@ export async function persistColumnOrder(
     column.tasks.forEach((task, index) => {
       const promise = (async () => {
         const { frontmatter, body } = await fsReadTaskFile(tasksDirHandle, task.id);
-        await fsWriteTaskFile(tasksDirHandle, task.id, {
+        await fsWriteTaskFile(tasksDirHandle, task.id, withDoneDate({
           ...frontmatter,
           id: task.id,
           status,
           order: index,
-        }, body);
+        }, frontmatter.status, config), body);
       })();
       writes.push({ id: task.id, promise });
     });
@@ -182,11 +183,13 @@ export function didTaskBodyChange(previous: NotificationTaskSnapshot, current: N
     text: subtask.text,
     description: subtask.description ?? '',
     report: subtask.report ?? '',
+    comments: subtask.comments ?? [],
   }));
   const currentSubtaskText = current.subtasks.map(subtask => ({
     text: subtask.text,
     description: subtask.description ?? '',
     report: subtask.report ?? '',
+    comments: subtask.comments ?? [],
   }));
 
   return (

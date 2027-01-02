@@ -9,6 +9,7 @@ created: 2026-07-25
 order: 13
 updated: 2026-09-05T09:16:18Z
 category: ARCHITECTURE
+rank: aG
 ---
 
 # Long-term architecture decisions

@@ -11,6 +11,7 @@ created: 2026-09-05
 order: 5
 updated: 2026-09-05T01:40:35Z
 category: AGENTIC
+rank: as
 ---
 
 # Kandown Agent : expérience d'édition live

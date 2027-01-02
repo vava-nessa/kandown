@@ -52,7 +52,7 @@ function setupProject(seed: SeedTask[]) {
     if (t.depends_on && t.depends_on.length > 0) fm.depends_on = t.depends_on;
     writeFileSync(
       join(dir, 'tasks', `${t.id}.md`),
-      `---\nid: ${t.id}\ntitle: ${t.id}\nstatus: ${t.status}\n${t.depends_on ? `depends_on: [${t.depends_on.join(', ')}]\n` : ''}---\n\n# ${t.id}\n`,
+      `---\nid: ${t.id}\ntitle: ${t.id}\nstatus: ${t.status}\n${t.depends_on ? `depends_on: [${t.depends_on.join(', ')}]\n` : ''}---\n\n# ${t.id}\n\n## Subtasks\n\n- [x] Tested\n`,
     );
   }
   return dir;

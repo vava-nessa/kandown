@@ -1,11 +1,12 @@
 ---
 id: t340
-title: 'Model picker bb-style : recherche, tabs providers, fix 401'
+title: Model picker bb-style : recherche, tabs providers, fix 401
 status: Review
 created: 2026-09-08
 updated: 2026-09-08T18:03:19Z
 priority: P1
 tags: [agent]
+rank: b0L
 ---
 
 # Model picker bb-style : recherche, tabs providers, fix 401

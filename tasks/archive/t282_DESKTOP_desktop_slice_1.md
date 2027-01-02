@@ -10,6 +10,7 @@ ownerType: agent
 depends_on: [t280, t288]
 category: DESKTOP
 archived: true
+rank: aU
 ---
 
 # Desktop slice 1, monorepo groundwork and Tauri 2.x scaffold

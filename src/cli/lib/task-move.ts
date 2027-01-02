@@ -1,6 +1,6 @@
 /**
  * @file Authoritative Node task move coordinator
- * @description Runs the shared dependency policy and enabled extension gates
+ * @description Runs the shared dependency policy, the DOD gate (t126) and enabled extension gates
  * before persisting a web move. The daemon and Vite development backend call
  * this module so browser moves have one Node-side mutation authority while the
  * CLI can keep its existing synchronous command path.
@@ -14,14 +14,18 @@
 
 import { readFileSync } from 'node:fs';
 import { atomicWriteFileSync } from './atomic-write';
-import { findTaskPath, listTaskIds, pushUndo, readBoard, readTask } from './board-reader';
+import { findTaskPath, listTaskIds, pushUndo, readBoard, readTask, writeReturnedTask } from './board-reader';
 import { loadConfig } from './config';
 import { runExtensionMoveGates } from './extensions-cli';
 import { DependencyGateError, resolveDependencyStatus, resolveTransition } from '../../lib/dependencies';
+import { resolveDodGate } from '../../lib/dod-gate';
+import { taskToBoardTask } from '../../lib/parser';
 import type { ExtensionHost } from '../../lib/extensions/host';
+import { isDoneColumn, withDoneDate } from '../../lib/done-date';
 import { serializeTaskFile } from '../../lib/serializer';
 import { stampUpdated } from '../../lib/task-meta';
 import type { MoveTaskResult } from '../../lib/types';
+import { rankForPosition } from '../../lib/rank';
 
 export type { MoveTaskResult } from '../../lib/types';
 
@@ -101,7 +105,24 @@ async function performTaskMove(
     };
   }
 
-  const extensionVerdict = await runExtensionMoveGates(host, kandownDir, taskId, from, target);
+  // 📖 t126: only tested tickets reach Done; without DODs the ticket goes back to Todo.
+  const dodVerdict = resolveDodGate({
+    id: taskId,
+    status: from,
+    progress: taskToBoardTask(parsed).progress,
+    sessions: parsed.frontmatter.sessions,
+  }, target, config);
+  if (!dodVerdict.allowed) {
+    if (dodVerdict.kind === 'open-dods') return { ok: false, kind: 'dod', reason: dodVerdict.message };
+    try {
+      writeReturnedTask(kandownDir, taskId, taskPath, dodVerdict);
+    } catch {
+      return { ok: false, kind: 'write', reason: `Failed to persist move for ${taskId}` };
+    }
+    return { ok: false, kind: 'dod', reason: dodVerdict.message, returnedTo: dodVerdict.returnTo };
+  }
+
+  const extensionVerdict = await runExtensionMoveGates(host, kandownDir, taskId, from, target, 'browser');
   if (!extensionVerdict.allowed) {
     return {
       ok: false,
@@ -119,52 +140,50 @@ async function performTaskMove(
     : Math.max(0, Math.min(Math.trunc(toIndex), targetIds.length));
   targetIds.splice(insertionIndex, 0, taskId);
 
-  const layouts = sourceColumn === targetColumn
-    ? [{ status: target, ids: targetIds }]
-    : [
-        // 📖 Persist the target first, and the moved task first within it. If
-        // that authoritative write fails, no neighbor order has changed.
-        { status: target, ids: targetIds },
-        { status: sourceColumn.name, ids: sourceIds },
-      ];
+  // 📖 Global rank (src/lib/rank.ts, Jira-style "Rank" by position): the
+  // moved task gets a rank between its new neighbours in the target column.
+  // Only its own file is written; the neighbours keep their ranks, so a move
+  // never renumbers the board (one changed file per move, git-friendly).
+  const rankOf = (id: string | undefined): unknown => {
+    if (!id) return null;
+    try { return readTask(kandownDir, id).frontmatter.rank; } catch { return null; }
+  };
+  // 📖 t135: the Done column is sorted by date, so a drop position there says
+  // nothing about importance: the task keeps its rank.
+  const ranked = !isDoneColumn(target, config);
+  const newRank = rankForPosition(
+    ranked ? rankOf(targetIds[insertionIndex - 1]) : null,
+    ranked ? rankOf(targetIds[insertionIndex + 1]) : null,
+    listTaskIds(kandownDir).map(rankOf),
+    rankOf(taskId),
+  );
 
   const failedIds: string[] = [];
-  for (const layout of layouts) {
-    const entries = layout.ids.map((id, order) => ({ id, order }));
-    entries.sort((left, right) => left.id === taskId ? -1 : right.id === taskId ? 1 : left.order - right.order);
-    for (const { id, order } of entries) {
-      const path = findTaskPath(kandownDir, id);
-      if (!path) {
-        failedIds.push(id);
-        continue;
-      }
-      try {
-        const current = readTask(kandownDir, id);
-        const nextContent = serializeTaskFile(stampUpdated({
-          ...current.frontmatter,
-          id,
-          status: layout.status,
-          order,
-        }), current.body);
-        // 📖 Journal the moved task so `kandown undo` sees web moves too
-        // (vite mirror and daemon both land here). Only the moved task gets
-        // a record: restoring neighbor order fields is beyond one undo step,
-        // exactly like the CLI's single-file move path.
-        const prevContent = readFileSync(path, 'utf8');
-        atomicWriteFileSync(path, nextContent);
-        if (id === taskId) {
-          pushUndo(kandownDir, {
-            type: 'move',
-            taskId,
-            path,
-            previousContent: prevContent,
-            newContent: nextContent,
-            timestamp: Date.now(),
-          });
-        }
-      } catch {
-        failedIds.push(id);
-      }
+  const path = findTaskPath(kandownDir, taskId);
+  if (!path) {
+    failedIds.push(taskId);
+  } else {
+    try {
+      const current = readTask(kandownDir, taskId);
+      const nextContent = serializeTaskFile(stampUpdated(withDoneDate({
+        ...current.frontmatter,
+        id: taskId,
+        status: target,
+        rank: newRank,
+      }, current.frontmatter.status, config)), current.body);
+      // 📖 Journal the move so `kandown undo` sees web moves too.
+      const prevContent = readFileSync(path, 'utf8');
+      atomicWriteFileSync(path, nextContent);
+      pushUndo(kandownDir, {
+        type: 'move',
+        taskId,
+        path,
+        previousContent: prevContent,
+        newContent: nextContent,
+        timestamp: Date.now(),
+      });
+    } catch {
+      failedIds.push(taskId);
     }
   }
 

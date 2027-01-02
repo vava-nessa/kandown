@@ -116,6 +116,29 @@ export const Icon = {
       <path d="M19 12H5M12 19l-7-7 7-7" />
     </svg>
   ),
+  // 📖 t91: "Minimize" next to Back; same stroke and line length as the
+  // ArrowLeft shaft, so both buttons read as one pair.
+  Minus: ({ size = 14, ...p }: IconProps) => (
+    <svg {...defaults} width={size} height={size} {...p}>
+      <path d="M5 12h14" />
+    </svg>
+  ),
+  // 📖 t110: Maximize / Restore and "Open in new tab" in the open task's top row.
+  Maximize: ({ size = 14, ...p }: IconProps) => (
+    <svg {...defaults} width={size} height={size} {...p}>
+      <path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3" />
+    </svg>
+  ),
+  Restore: ({ size = 14, ...p }: IconProps) => (
+    <svg {...defaults} width={size} height={size} {...p}>
+      <path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3" />
+    </svg>
+  ),
+  ExternalLink: ({ size = 14, ...p }: IconProps) => (
+    <svg {...defaults} width={size} height={size} {...p}>
+      <path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+    </svg>
+  ),
   Settings: ({ size = 14, ...p }: IconProps) => (
     <svg {...defaults} width={size} height={size} {...p}>
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />

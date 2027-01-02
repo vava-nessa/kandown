@@ -11,6 +11,7 @@ created: 2026-09-05
 order: 6
 updated: 2026-09-05T02:06:44Z
 category: AGENTIC
+rank: at
 ---
 
 # Kandown Agent : skills en boutons + grill-me

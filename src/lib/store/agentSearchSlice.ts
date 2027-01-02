@@ -5,6 +5,7 @@
  * resolving a drawer edit-conflict flagged by the file watcher.
  */
 
+import { withDoneDate } from '../done-date';
 import type { StateCreator } from 'zustand';
 import type { SearchMatch, TaskFrontmatter } from '../types';
 import {
@@ -106,7 +107,7 @@ export const createAgentSearchSlice: StateCreator<State, [], [], AgentSearchSlic
     } else if (resolution === 'overwrite') {
       if (drawerData && drawerTaskId && drawerBaseVersion) {
         const fullBody = injectSubtasks(drawerData.body, drawerData.subtasks);
-        const fm: TaskFrontmatter = { ...drawerData.frontmatter, id: drawerTaskId };
+        const fm: TaskFrontmatter = withDoneDate({ ...drawerData.frontmatter, id: drawerTaskId }, drawerData.frontmatter.status, get().config);
         try {
           await fsWriteTaskFile(tasksDirHandle, drawerTaskId, fm, fullBody);
           set({

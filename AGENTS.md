@@ -74,6 +74,25 @@ They are committed because they ship. Editing them appears to work, and the next
 
 `CODEMAP.md` flags each of these inline, at the moment you go looking for it.
 
+**Ticket branches carry no generated files (fork, t137).** On a branch named
+`t<number>` commit only real code: none of the files listed in
+`.githooks/generated-files` (`bin/*`, `CODEMAP.*`, `src/lib/version.ts`,
+`CHANGELOG.md`) and no new version number in `package.json` / `package-lock.json`.
+Building to test is fine, the pre-commit hook leaves the output out of the commit.
+`codemap:check` and `changelog:check` may therefore report drift on a ticket branch.
+
+Both are created on the main branch when a ticket is merged. The merge run does this
+in the ticket folder, after the pull request is merged:
+
+1. `git fetch`, then `git checkout --detach <remote>/<main branch>`
+2. `node scripts/generated-files.mjs release` (version + 1, build, indexes, staged)
+3. run all tests, commit (`0.59.81: t137`), `git push <remote> HEAD:<main branch>`,
+   never forced. Rejected because the main branch moved on: drop the commit, start at 1.
+4. `git checkout t<number>`
+
+An older ticket branch that still carries generated files, or conflicts in them:
+`node scripts/generated-files.mjs take <remote>/<main branch>` on the ticket branch.
+
 ### 2. Every source file carries a JSDoc header
 
 `@file`, `@description`, and `@functions` / `@exports` where they help. This is not
@@ -211,10 +230,11 @@ Then **always give vava the clickable URL** (`http://localhost:4321/`) so she ca
 | `pnpm changelog:check` | Fail if the changelog index is stale |
 
 Git hooks install themselves on `pnpm install` (`core.hooksPath` → `.githooks/`):
-pre-commit regenerates and stages the codemap **and the changelog index**,
+pre-commit regenerates and stages the codemap **and the changelog index** (on ticket
+branches it takes generated files out of the commit instead, see rule 1),
 post-commit refreshes the local graphify graph. Neither can fail a commit.
 
-**The codemap and `CHANGELOG.md` showing up in your commit is expected, do not
+**Outside ticket branches, the codemap and `CHANGELOG.md` showing up in your commit is expected, do not
 report it.** The pre-commit hook stages `CODEMAP.md` / `CODEMAP.json` /
 `CHANGELOG.md` itself, so they appear in commits that never touched them,
 sometimes describing source changes still sitting uncommitted in the working tree.

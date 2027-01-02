@@ -24,6 +24,7 @@ import {
   DEFAULT_WORK_OUTPUT,
   PERMISSION_MODES,
 } from './types';
+import { normalizeChipFamilies, normalizeChipStyles } from './chip-style-config';
 import type {
   AgentsConfig,
   AutopilotConfig,
@@ -158,9 +159,9 @@ function normalizeColumnMeta(
       ? typeof raw.instructions === 'string' ? raw.instructions.trim() : undefined
       : typeof fallback.instructions === 'string' ? fallback.instructions : undefined;
 
-    normalized[column] = instructions
-      ? { role, instructions }
-      : { role };
+    const meta: ColumnAgentMeta = instructions ? { role, instructions } : { role };
+    if (raw.aiWorks === true) meta.aiWorks = true;
+    normalized[column] = meta;
   }
 
   return normalized;
@@ -239,6 +240,15 @@ function normalizeAutopilot(value: unknown): AutopilotConfig {
   return autopilot;
 }
 
+/** 📖 t102 Q.12 A: € per US dollar from Settings. The text field may hold
+ * "0,92" or "0.92"; anything that is not a positive number means unset. */
+export function normalizeEurPerUsd(value: unknown): number | undefined {
+  const parsed = typeof value === 'number'
+    ? value
+    : typeof value === 'string' && value.trim() ? Number(value.trim().replace(',', '.')) : NaN;
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+}
+
 function normalizeCustomThemes(value: unknown): KandownTheme[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const themes = value.filter((entry): entry is KandownTheme => {
@@ -299,6 +309,11 @@ export function normalizeKandownConfig(raw: unknown): KandownConfig {
       ),
       categoryChips: booleanOr(ui.categoryChips, DEFAULT_CONFIG.ui.categoryChips),
       columnAccents: booleanOr(ui.columnAccents, false),
+      taskSidebar: ui.taskSidebar === 'column' ? 'column' : 'all',
+      checklistLabel: ui.checklistLabel === 'dod' ? 'dod' : 'subtasks',
+      checklistEnterAddsRow: booleanOr(ui.checklistEnterAddsRow, true),
+      textEditor: ui.textEditor === 'plain' ? 'plain' : 'extended',
+      textView: ui.textView === 'split' || ui.textView === 'auto' ? ui.textView : 'tabs',
       ...(customThemes ? { customThemes } : {}),
     },
     agent: {
@@ -345,6 +360,8 @@ export function normalizeKandownConfig(raw: unknown): KandownConfig {
         },
       },
       autopilot: normalizeAutopilot(agent.autopilot),
+      ...(normalizeEurPerUsd(agent.eurPerUsd) !== undefined
+        ? { eurPerUsd: normalizeEurPerUsd(agent.eurPerUsd) } : {}),
     },
     workflow: {
       active: stringOr(workflow.active, DEFAULT_CONFIG.workflow.active),
@@ -358,8 +375,16 @@ export function normalizeKandownConfig(raw: unknown): KandownConfig {
       defaultPriority: stringOr(board.defaultPriority, DEFAULT_CONFIG.board.defaultPriority),
       defaultOwnerType: board.defaultOwnerType === 'ai' ? 'ai' : 'human',
       columnColors: normalizeColumnColors(board.columnColors),
+      // 📖 Settings → Colors: only written when something is set.
+      ...(Object.keys(normalizeChipStyles(board.categoryStyles, true)).length > 0
+        ? { categoryStyles: normalizeChipStyles(board.categoryStyles, true) } : {}),
+      ...(Object.keys(normalizeChipStyles(board.elementStyles, false)).length > 0
+        ? { elementStyles: normalizeChipStyles(board.elementStyles, false) } : {}),
+      ...(Object.keys(normalizeChipFamilies(board.chipFamilies)).length > 0
+        ? { chipFamilies: normalizeChipFamilies(board.chipFamilies) } : {}),
       columnMeta: normalizeColumnMeta(columns, board.columnMeta),
       stackDefaultState: board.stackDefaultState === 'expanded' ? 'expanded' : 'collapsed',
+      taskFilenames: board.taskFilenames === 'id' ? 'id' : 'descriptive',
       ...(wipLimits ? { wipLimits } : {}),
     },
     tui: {

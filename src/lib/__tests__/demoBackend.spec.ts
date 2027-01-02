@@ -23,7 +23,7 @@ beforeEach(async () => {
 async function putTask(id: string, frontmatter: Partial<TaskFrontmatter>): Promise<void> {
   await demoApi(`/api/tasks/${id}`, {
     method: 'PUT',
-    body: serializeTaskFile({ id, title: id, status: 'In Progress', ...frontmatter }, `# ${id}\n`),
+    body: serializeTaskFile({ id, title: id, status: 'In Progress', ...frontmatter }, `# ${id}\n\n## Subtasks\n\n- [x] Tested\n`),
   });
 }
 

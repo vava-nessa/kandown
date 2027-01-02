@@ -6,6 +6,7 @@ category: ARCHITECTURE
 created: 2026-08-14
 updated: 2026-08-21T08:44:31Z
 archived: true
+rank: af
 ---
 
 # Move task category to frontmatter with filename mirror

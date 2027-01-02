@@ -27,16 +27,18 @@
  *  → moveTaskToColumnDetailed — same move, returning the gate verdict
  *  → assignTaskToAgent   — writes a canonical agent id into `assignee:`
  *
- * @exports getProjectRoot, getTasksDir, listTaskIds, listTaskFilenames, findTaskPath, newTaskFilePath, readBoard, readTask, moveTaskToColumn, moveTaskToColumnDetailed, MoveOutcome, MoveRefusal, assignTaskToAgent, undoLastAction, undoLastActionDetailed, UndoOutcome, UndoRefusal
+ * @exports getProjectRoot, getTasksDir, listTaskIds, listTaskFilenames, findTaskPath, newTaskFilePath, readBoard, readTask, moveTaskToColumn, moveTaskToColumnDetailed, writeReturnedTask, MoveOutcome, MoveRefusal, assignTaskToAgent, undoLastAction, undoLastActionDetailed, UndoOutcome, UndoRefusal
  * @see src/lib/parser.ts — pure string parsers reused here
  * @see src/lib/task-filename.ts — the shared id ↔ filename policy, including slugs
  */
 
 import { existsSync, readdirSync, readFileSync, mkdirSync, renameSync, unlinkSync } from 'node:fs';
 import { dirname, join, sep, basename } from 'node:path';
-import { resolveDependencyStatus, resolveTransition } from '../../lib/dependencies.js';
+import { resolveDependencyStatus, resolveTransition, terminalStatus } from '../../lib/dependencies.js';
+import { withDoneDate } from '../../lib/done-date.js';
+import { resolveDodGate, returnedFrontmatter } from '../../lib/dod-gate.js';
 import { atomicWriteFileSync } from './atomic-write.js';
-import { buildColumnsFromTasks, isArchived, parseTaskFile } from '../../lib/parser.js';
+import { buildColumnsFromTasks, isArchived, parseTaskFile, taskToBoardTask } from '../../lib/parser.js';
 import { serializeTaskFile } from '../../lib/serializer.js';
 import { stampUpdated } from '../../lib/task-meta.js';
 import {
@@ -50,6 +52,7 @@ import {
 import { parseTaskTitle } from '../../lib/task-title-category.js';
 import type { ParsedBoard, ParsedTask, TaskFrontmatter } from '../../lib/types.js';
 import { loadConfig } from './config.js';
+import { generateKeyBetween, isValidRank, rankAfterAll } from '../../lib/rank';
 
 /**
  * 📖 Returns the project root directory (one level above .kandown/).
@@ -143,7 +146,8 @@ export function newTaskFilePath(
   category?: string | null,
 ): string {
   const tasksDir = getTasksDir(kandownDir);
-  return join(tasksDir, buildTaskFilename(id, title, category, listTaskFilenames(tasksDir)));
+  const mode = loadConfig(kandownDir).board.taskFilenames;
+  return join(tasksDir, buildTaskFilename(id, title, category, listTaskFilenames(tasksDir), mode));
 }
 
 /**
@@ -178,17 +182,21 @@ export function writeTaskContent(
   const parsed = parseTaskFile(content);
   const fm = parsed.frontmatter;
   const parsedTitle = fm.title;
+  // 📖 Project setting `board.taskFilenames: 'id'`: a new file is `<id>.md` and
+  // an existing file is never renamed, whatever its current name.
+  const mode = loadConfig(kandownDir).board.taskFilenames;
   const expectedName = buildTaskFilename(
     id,
     parsedTitle,
     categorySegmentFromFrontmatter(fm),
     listTaskFilenames(previousDir),
+    mode,
   );
 
   let writeDir = previousDir;
   let writeName = previousName ?? expectedName;
 
-  if (previousName && previousName !== expectedName) {
+  if (mode !== 'id' && previousName && previousName !== expectedName) {
     // 📖 Only rename when the category segment actually changed. A
     // bracket-stripped slug rename is the user's job (`kandown reslug
     // --force`), not this helper's: silently renaming `t232_remove_dead_code.md`
@@ -292,7 +300,7 @@ export function readBoard(kandownDir: string): ParsedBoard {
   return {
     frontmatter: null,
     title: 'Project Kanban',
-    columns: buildColumnsFromTasks(tasks, config.board.columns),
+    columns: buildColumnsFromTasks(tasks, config.board.columns, terminalStatus(config)),
   };
 }
 
@@ -339,10 +347,13 @@ export function readTask(kandownDir: string, taskId: string, defaultStatus?: str
  *  - `not-found`    : no task file carries that id (typo, or already deleted).
  *  - `blocked`      : the shared dependency gate said no; `blockedBy` lists the
  *                     unresolved dependency ids.
+ *  - `open-dods`    : target is Done and DODs are open (src/lib/dod-gate.ts, t126).
+ *  - `no-dods`      : target is Done and there are no DODs; the ticket was put
+ *                     back into the ready column and given to the user.
  *  - `write-failed` : the task exists and the gate allowed it, but the read or
  *                     the atomic rewrite threw (locked file, full disk, EACCES).
  */
-export type MoveRefusal = 'not-found' | 'blocked' | 'write-failed';
+export type MoveRefusal = 'not-found' | 'blocked' | 'open-dods' | 'no-dods' | 'write-failed';
 
 /**
  * 📖 The verdict of one `moveTaskToColumn` attempt. `message` is a complete,
@@ -360,6 +371,20 @@ export interface MoveOutcome {
   blockedBy: string[];
   /** Ready-to-print sentence. Empty string when the move succeeded. */
   message: string;
+}
+
+/** t126: writes a ticket without DODs back into the ready column, with its assignee; `kandown undo` sees it. */
+export function writeReturnedTask(
+  kandownDir: string,
+  taskId: string,
+  path: string,
+  verdict: { returnTo: string; assignee: string },
+): void {
+  const previousContent = readFileSync(path, 'utf8');
+  const { frontmatter, body } = readTask(kandownDir, taskId);
+  const newContent = serializeTaskFile(stampUpdated(returnedFrontmatter(frontmatter, taskId, verdict)), body);
+  atomicWriteFileSync(path, newContent);
+  pushUndo(kandownDir, { type: 'move', taskId, path, previousContent, newContent, timestamp: Date.now() });
 }
 
 /**
@@ -404,12 +429,24 @@ export function moveTaskToColumnDetailed(
       };
     }
 
+    // 📖 t126: only tested tickets reach Done; without DODs the ticket goes back to Todo.
+    const dodVerdict = resolveDodGate({
+      id: taskId,
+      status: parsed.frontmatter.status || cfg.board.columns[0] || 'Backlog',
+      progress: taskToBoardTask(parsed).progress,
+      sessions: parsed.frontmatter.sessions,
+    }, targetColumn, cfg);
+    if (!dodVerdict.allowed) {
+      if (dodVerdict.kind === 'no-dods') writeReturnedTask(kandownDir, taskId, taskPath, dodVerdict);
+      return { ok: false, reason: dodVerdict.kind, blockedBy: [], message: dodVerdict.message };
+    }
+
     const prevContent = readFileSync(taskPath, 'utf8');
-    const newContent = serializeTaskFile(stampUpdated({
+    const newContent = serializeTaskFile(stampUpdated(withDoneDate({
       ...parsed.frontmatter,
       id: taskId,
       status: targetColumn,
-    }), parsed.body);
+    }, parsed.frontmatter.status, cfg)), parsed.body);
     atomicWriteFileSync(taskPath, newContent);
     pushUndo(kandownDir, {
       type: 'move',
@@ -643,12 +680,18 @@ export function createTaskInBoard(kandownDir: string, rawInput: string, status?:
   // 📖 A brand-new task is "updated" at creation time too, so the Age column
   // reads its real age from second one instead of falling back to the
   // day-precision `created` date.
-  const fm: TaskFrontmatter = stampUpdated({
+  // 📖 New tasks go to the bottom of the global rank (src/lib/rank.ts), across
+  // active and archived tasks, like Jira.
+  const rank = rankAfterAll(ids.map((id) => {
+    try { return readTask(kandownDir, id).frontmatter.rank; } catch { return null; }
+  }));
+  const fm: TaskFrontmatter = stampUpdated(withDoneDate<TaskFrontmatter>({
     id: newId,
+    rank,
     title: category ? cleanTitle : title,
     status: targetStatus,
     created: new Date().toISOString().slice(0, 10),
-  });
+  }, undefined, loadConfig(kandownDir)));
   if (category) fm.category = category;
   if (priority) fm.priority = priority;
   if (assignee) fm.assignee = assignee;
@@ -739,4 +782,30 @@ export function getTemplateContent(kandownDir: string, name: string): string | n
   } catch {
     return null;
   }
+}
+
+/**
+ * 📖 One-time switch to the global rank (src/lib/rank.ts): every task without
+ * a valid rank gets one, in ticket-number order (t0 most important), after
+ * the tasks that already have a rank. Tasks with a rank are left untouched.
+ * Active and archived tasks. Returns the ids that were written.
+ */
+export function assignMissingRanks(kandownDir: string): string[] {
+  const tasks = listTaskIds(kandownDir).flatMap((id) => {
+    try { return [{ id, task: readTask(kandownDir, id) }]; } catch { return []; }
+  });
+  const unranked = tasks
+    .filter(({ task }) => !isValidRank(task.frontmatter.rank))
+    .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+  let last: string | null = rankAfterAll(tasks.map(({ task }) => task.frontmatter.rank));
+  const written: string[] = [];
+  for (const [index, { id, task }] of unranked.entries()) {
+    const path = findTaskPath(kandownDir, id);
+    if (!path) continue;
+    const rank: string = index === 0 ? last : generateKeyBetween(last, null);
+    last = rank;
+    atomicWriteFileSync(path, serializeTaskFile({ ...task.frontmatter, id, rank }, task.body));
+    written.push(id);
+  }
+  return written;
 }

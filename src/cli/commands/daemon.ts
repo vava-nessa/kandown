@@ -15,6 +15,7 @@ import { atomicWriteFileSync } from '../lib/atomic-write';
 import { getCurrentVersion } from '../lib/updater';
 import { generateToken } from '../lib/daemon-auth';
 import { c, log, info, success, err, parseArgs, ensureKandownDir, stripFirstPositional } from '../lib/cli-shared';
+import { assignMissingRanks } from '../lib/board-reader';
 
 export async function cmdDaemon(rest: string[]): Promise<void> {
   const parsedDaemonArgs = parseArgs(rest);
@@ -29,6 +30,10 @@ export async function cmdDaemon(rest: string[]): Promise<void> {
     // module BEFORE the listener binds, then start listening. Doing it in this
     // order closes a microsecond race where a request could arrive before the
     // token is in place and therefore be accepted without auth.
+    // 📖 Global rank (src/lib/rank.ts): tasks without a rank get one on start,
+    // in ticket-number order (the one-time switch, also `kandown rank init`).
+    // Without it, drops between unranked tasks landed in the wrong place.
+    try { assignMissingRanks(kandownDir); } catch { /* never block the daemon start */ }
     const token = generateToken();
     setActiveToken(token);
     const { port } = await listenOnAvailablePort(kandownDir, Number.isInteger(preferredPort) ? preferredPort : null);

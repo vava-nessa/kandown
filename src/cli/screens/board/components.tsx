@@ -309,6 +309,7 @@ export function StatusBar({ message, task, daemonStatus }: {
         <Text color="gray">
           {'  '}◆ <Text color="yellow" bold>{task.id}</Text>
           {task.progress ? `  checklist ${task.progress.done}/${task.progress.total}` : ''}
+          {task.questions ? `  questions ${task.questions.done}/${task.questions.total}` : ''}
           {'  '}{task.checked ? '✓ done' : '○ open'}
         </Text>
       ) : (

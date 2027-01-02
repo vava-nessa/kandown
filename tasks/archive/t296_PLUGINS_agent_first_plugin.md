@@ -130,6 +130,7 @@ report: |
     third-party plugin runs it with the user's privileges, exactly like `enable`,
     and this is documented rather than sandboxed.
 archived: true
+rank: ai
 ---
 
 ## Context

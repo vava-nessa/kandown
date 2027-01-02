@@ -158,6 +158,31 @@ function localWorkspace(config: KandownConfig, columns: { name: string; tasks: B
   };
 }
 
+/**
+ * The instruction field of a column. Every keystroke is saved, as before; the
+ * saved text is trimmed (config.ts), so the field keeps what was typed while it
+ * has the focus. Otherwise a space or line break at the end vanished at once
+ * and no second word could be started (t107 DOD 1, 18.12.2026).
+ */
+function ColumnInstructionField({ value, onSave }: { value: string; onSave: (text: string) => void }) {
+  const [draft, setDraft] = useState(value);
+  const [editing, setEditing] = useState(false);
+  useEffect(() => {
+    if (!editing) setDraft(value);
+  }, [value, editing]);
+  return (
+    <textarea
+      value={draft}
+      onFocus={() => setEditing(true)}
+      onBlur={() => { setEditing(false); setDraft(value); }}
+      onChange={event => { setDraft(event.target.value); onSave(event.target.value); }}
+      placeholder="Optional agent instruction"
+      rows={2}
+      className="mt-2 w-full rounded border border-border bg-bg-2 px-2 py-1.5 text-xs text-fg"
+    />
+  );
+}
+
 export function WorkOutputConfigurator({
   config,
   columns,
@@ -486,7 +511,7 @@ export function WorkOutputConfigurator({
               <h3 className="text-sm font-semibold text-fg">Column semantics</h3>
               <div className="mt-3 space-y-3">{config.board.columns.map(name => {
                 const meta = config.board.columnMeta[name] ?? { role: 'custom' as const };
-                return <div key={name} className="rounded-md border border-border bg-bg p-3"><strong className="text-xs text-fg">{name}</strong><select value={meta.role} onChange={event => onColumnMetaChange({ ...config.board.columnMeta, [name]: { ...meta, role: event.target.value as ColumnRole } })} className="mt-2 w-full rounded border border-border bg-bg-2 px-2 py-1.5 text-xs text-fg">{ROLES.map(role => <option key={role}>{role}</option>)}</select><textarea value={meta.instructions ?? ''} onChange={event => onColumnMetaChange({ ...config.board.columnMeta, [name]: { ...meta, instructions: event.target.value } })} placeholder="Optional agent instruction" rows={2} className="mt-2 w-full rounded border border-border bg-bg-2 px-2 py-1.5 text-xs text-fg" /></div>;
+                return <div key={name} className="rounded-md border border-border bg-bg p-3"><strong className="text-xs text-fg">{name}</strong><select value={meta.role} onChange={event => onColumnMetaChange({ ...config.board.columnMeta, [name]: { ...meta, role: event.target.value as ColumnRole } })} className="mt-2 w-full rounded border border-border bg-bg-2 px-2 py-1.5 text-xs text-fg">{ROLES.map(role => <option key={role}>{role}</option>)}</select><ColumnInstructionField value={meta.instructions ?? ''} onSave={text => onColumnMetaChange({ ...config.board.columnMeta, [name]: { ...meta, instructions: text } })} /><label data-column-ai-works={name} className="mt-2 flex items-center gap-2 text-xs text-fg"><input type="checkbox" checked={meta.aiWorks === true} onChange={event => { const { aiWorks: _old, ...rest } = meta; onColumnMetaChange({ ...config.board.columnMeta, [name]: event.target.checked ? { ...rest, aiWorks: true } : rest }); }} />AI works in this column (script)</label></div>;
               })}</div>
             </section>
 

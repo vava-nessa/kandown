@@ -81,7 +81,7 @@ export function parseArgs(args: string[]) {
 export const COMMANDS = new Set([
   'init', 'update', 'upgrade', 'doctor', 'work', 'list', 'ls', 'show', 'move',
   'help', 'daemon', 'board', 'settings', 'tasks', 'create', 'new', 'assign',
-  'commit', 'projects', 'export', 'import', 'mcp', 'version', 'run', 'agents', 'reslug',
+  'commit', 'projects', 'export', 'import', 'mcp', 'version', 'run', 'agents', 'ki', 'reslug',
   'undo', 'extension', 'extensions', 'plugin', 'plugins', 'theme', 'themes', 'workflow', 'workflows',
 ]);
 
@@ -203,6 +203,10 @@ ${c.bold}COMMANDS:${c.reset}
   undo [--list]       Undo the last board change (or list the journal)
   run [id]            Cascade: run ready tasks via assigned agents (DAG chain)
   agents              List detected AI agents + catalog (.kandown/agents.json)
+  ki --modus <m>      Script of t107: Claude works the tickets of the checked columns (m: vorsichtig|auto|alles)
+                      only one per project; --ersetzen ends the running one first
+                      restarts itself when a newer version is installed (runs end first)
+                      settings (runs at once per source, VM): .kandown/ki.json
   extension           Manage extensions (list/enable/disable/install/create)
   plugin              Author plugins (create/build/check/dev/brief/publish)
   workflow            Manage workflows, templates, store installs and updates

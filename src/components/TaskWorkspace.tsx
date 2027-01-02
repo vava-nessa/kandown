@@ -39,7 +39,7 @@
  * @see src/lib/store.ts
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { IconMessage } from '@tabler/icons-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
@@ -47,6 +47,9 @@ import { Icon } from './Icons';
 import { KbdButton } from './KbdButton';
 import { ListRow } from './ListRow';
 import { SubtaskEditor } from './SubtaskEditor';
+import { TaskComments } from './TaskComments';
+import { ChecklistCounts } from './TaskCounts';
+import { countChecklist } from '../lib/parser';
 import { BlockNoteMarkdownEditor } from './ui/BlockNoteMarkdownEditor';
 import { DependenciesHeaderMenu } from './DependenciesHeaderMenu';
 import { TaskExtensionSurface } from './TaskExtensionSurface';
@@ -57,10 +60,34 @@ import { DiffOverlay } from './agent/DiffOverlay';
 import { parseTaskTitle } from '../lib/task-title-category';
 import { categoryColor, categoryIcon } from '../lib/category-color';
 import { CategoryChip } from './CategoryChip';
+import { PropertyPicker } from './PropertyPicker';
+import { ElementsPicker } from './ElementsPicker';
+import { ColumnPicker } from './ColumnPicker';
+import { elementsValue, taskElements } from '../lib/elements';
+import { AttachmentsSection } from './AttachmentsSection';
+import { KiRunSettings } from './KiRunSettings';
+import { freshSessions, SessionsSection } from './SessionsSection';
+import { parseSessions } from '../lib/sessions';
+import { useTaskAttachments } from './useTaskAttachments';
 import { useStore } from '../lib/store';
+import { dragGroup } from '../lib/multi-select';
+import { boardCategories, boardElements, passesChipFilters } from '../lib/category-filter';
+import { passesTextFilter } from '../lib/text-filter';
 import { buildTaskUrl } from '../lib/task-url';
 import type { BoardTask, Subtask } from '../lib/types';
 import { terminalStatus } from '../lib/dependencies';
+import { escapeClosesFromEditor } from '../lib/editor-escape';
+import { TaskTitleEditor } from './TaskTitleEditor';
+import { useMinimizedTasks } from '../lib/minimized-tasks';
+import { useTaskMaximized, withMaximizedParam } from '../lib/task-maximized';
+
+/** 📖 t110: buttons of the top row (Back, Minimize, Maximize/Restore, Open in
+ *  new tab) about 25 % smaller than the default button: 33 px instead of
+ *  44 px high, less padding around the text, 16 px icons. */
+const TOP_ROW_BUTTON = 'h-[33px] gap-1 rounded-[8px] px-3 text-[13px]';
+const TOP_ROW_ICON = 16;
+import { useRubberBand } from './useRubberBand';
+import { Column } from './Column';
 
 /** 📖 Grouping mode of the "All tasks" sidebar navigator. `status` is the
  * historical behavior (one section per board column); `category` groups by
@@ -186,6 +213,7 @@ function TaskSection({
                     statusLabel={categoryMode ? columnName : undefined}
                     isActive={task.id === activeTaskId}
                     onSelect={onSelectTask}
+                    rangeIds={tasks.map(entry => entry.task.id)}
                     inline
                   />
                 ))}
@@ -204,11 +232,14 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
   const drawerData = useStore(s => s.drawerData);
   const columns = useStore(s => s.columns);
   const config = useStore(s => s.config);
+  const sessions = freshSessions(columns, drawerTaskId, drawerData?.frontmatter.sessions);
   const projectName = useStore(s => s.projectName);
   const toast = useStore(s => s.toast);
   const openDrawer = useStore(s => s.openDrawer);
   const closeDrawer = useStore(s => s.closeDrawer);
   const saveDrawer = useStore(s => s.saveDrawer);
+  const hasCommentDrafts = useStore(s => s.hasCommentDrafts);
+  const saveCommentDrafts = useStore(s => s.saveCommentDrafts);
   const saveDrawerMetadata = useStore(s => s.saveDrawerMetadata);
   const deleteTask = useStore(s => s.deleteTask);
   const archiveTask = useStore(s => s.archiveTask);
@@ -221,13 +252,14 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
   const markDrawerDirty = useStore(s => s.markDrawerDirty);
   const forceCloseDrawer = useStore(s => s.forceCloseDrawer);
   const updateDrawerData = useStore(s => s.updateDrawerData);
+  const undoDrawer = useStore(s => s.undoDrawer);
+  const redoDrawer = useStore(s => s.redoDrawer);
 
   // 📖 Live agent edit (t309): when a session is editing the open task, the
   // editor locks to read-only and shows the live diff + the session blob.
   const editLockSession = useStore(s => (s.drawerTaskId ? s.agentEdits.edits[s.drawerTaskId] : undefined));
   const editLocked = editLockSession !== undefined;
 
-  const titleInputRef = useRef<HTMLTextAreaElement>(null);
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isSavingRef = useRef(false);
   const sidebarListRef = useRef<HTMLDivElement>(null);
@@ -260,6 +292,55 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
     ? columns.find(c => c.tasks.some(task => task.id === drawerTaskId))?.name
     : null;
 
+  // 📖 Left side setting (ui.taskSidebar): 'column' shows only the open task's
+  // board column as draggable cards, so the rank (global,
+  // src/lib/rank.ts) can be changed while the task is open.
+  const sidebarMode = config.ui.taskSidebar === 'column' ? 'column' : 'all';
+  // 📖 t110: maximized, the left side (column strip or task list) is hidden.
+  const maximized = useTaskMaximized(s => s.maximized);
+  const toggleMaximized = useTaskMaximized(s => s.toggle);
+  const showSide = variant === 'page' && !maximized;
+  // 📖 t110: closing the open task (the view goes away) ends the maximized
+  // mode, so the next opened task starts in the normal size. Switching tasks
+  // keeps the view mounted and the mode.
+  useEffect(() => () => {
+    if (variant === 'page') useTaskMaximized.getState().setMaximized(false);
+  }, [variant]);
+  const density = useStore(s => s.density);
+  const searchMatches = useStore(s => s.searchMatches);
+  const moveTask = useStore(s => s.moveTask);
+  const moveOpenTask = useStore(s => s.moveOpenTask);
+  const moveTaskBlock = useStore(s => s.moveTaskBlock);
+  const [sideDrag, setSideDrag] = useState<{ id: string; from: string } | null>(null);
+  const sidebarColumnIndex = columns.findIndex(c => c.name === currentCol);
+  // 📖 t91: the column strip shows the open task's column; it is moved there
+  // (without animation) whenever that column changes or the strip appears.
+  const sidebarStripRef = useRef<HTMLElement>(null);
+  const sidebarStripRowRef = useRef<HTMLDivElement>(null);
+  // 📖 The strip exists only in this case; the effects re-run when it appears.
+  const stripShown = showSide && sidebarMode === 'column' && Boolean(drawerData) && isDesktop;
+  useLayoutEffect(() => {
+    const strip = sidebarStripRef.current;
+    if (!strip || sidebarColumnIndex < 0) return;
+    strip.scrollLeft = sidebarColumnIndex * strip.clientWidth;
+  }, [sidebarColumnIndex, sidebarMode, stripShown]);
+  useRubberBand(sidebarStripRef, sidebarStripRowRef, stripShown);
+  // 📖 The filter row (CategoryFilterRow) stays visible with an open task, and
+  // the left side follows it (category, element and priority chips, text).
+  const chipCategories = useStore(s => s.filters.category);
+  const chipPriorities = useStore(s => s.filters.priorities);
+  const chipElements = useStore(s => s.filters.elements);
+  const textFilter = useStore(s => s.filters.text);
+  const taskTexts = useStore(s => s.taskTexts);
+  const sideColumns = useMemo(
+    () => columns.map(column => ({
+      ...column,
+      tasks: column.tasks.filter(task => passesChipFilters(task, chipCategories, chipPriorities, chipElements)
+        && passesTextFilter(task, textFilter, taskTexts)),
+    })),
+    [columns, chipCategories, chipPriorities, chipElements, textFilter, taskTexts],
+  );
+
   // 📖 Board column order as a lookup map. The store keeps `columns` in visual
   // board order, so the array index is the status rank used by the category
   // mode sort (tasks grouped by status, then priority inside the same status).
@@ -273,7 +354,7 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
   // field first, legacy leading `[BRACKET]` title tag as fallback.
   const categoryGroups = useMemo<CategoryGroup[]>(() => {
     const groups = new Map<string, CategoryGroup>();
-    for (const col of columns) {
+    for (const col of sideColumns) {
       for (const task of col.tasks) {
         const raw = task.category ?? parseTaskTitle(task.title).category;
         const key = raw ? raw.trim().toUpperCase() : '';
@@ -300,7 +381,7 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
       return (a.label ?? '').localeCompare(b.label ?? '', undefined, { sensitivity: 'base' });
     });
     return list;
-  }, [columns, columnIndex]);
+  }, [sideColumns, columnIndex]);
 
   // 📖 Normalized category of the task currently open in the editor, `''` for
   // uncategorized, `null` when no task is open. Drives the auto-reveal.
@@ -397,6 +478,11 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
   }, [flushAutoSave, saveDrawer]);
 
   const handleProtectedClose = useCallback(async () => {
+    // 📖 t153: a comment being written is saved on leaving, without a question.
+    if (hasCommentDrafts()) {
+      await handleClose();
+      return;
+    }
     if (hasUnsavedDrawerEdits || lastSaveError) {
       const msg = lastSaveError
         ? `${lastSaveError}\n\nDiscard your unsaved edits? They will be kept as a draft you can restore.`
@@ -406,7 +492,21 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
       return;
     }
     await handleClose();
-  }, [forceCloseDrawer, handleClose, hasUnsavedDrawerEdits, lastSaveError]);
+  }, [forceCloseDrawer, handleClose, hasCommentDrafts, hasUnsavedDrawerEdits, lastSaveError]);
+
+  const handleMinimize = useCallback(async () => {
+    const id = drawerTaskId;
+    if (!id) return;
+    // 📖 t91: not a Back, so a task in the bar keeps its place there.
+    useMinimizedTasks.getState().setKeepOnClose(id);
+    await handleProtectedClose();
+    const bar = useMinimizedTasks.getState();
+    if (useStore.getState().drawerTaskId === id) {
+      bar.setKeepOnClose(null);
+      return;
+    }
+    if (!bar.ids.includes(id)) bar.minimize(id);
+  }, [drawerTaskId, handleProtectedClose]);
 
   const safeCloseDrawer = useCallback(async () => {
     await flushAutoSave();
@@ -446,16 +546,35 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
     }
   }, [drawerTaskId, projectName, toast]);
 
+  // 📖 t110: the same task URL as "Copy URL", opened in a new browser tab,
+  // where the task starts maximized (`maximized=1`, see task-maximized.ts).
+  const handleOpenInNewTab = useCallback(() => {
+    if (!drawerTaskId) return;
+    const url = new URL(buildTaskUrl(drawerTaskId, projectName), window.location.origin).toString();
+    window.open(withMaximizedParam(url), '_blank', 'noopener,noreferrer');
+  }, [drawerTaskId, projectName]);
+
   const handleSelectTask = useCallback(async (taskId: string) => {
     if (taskId === drawerTaskId) return;
     await flushAutoSave();
-    if (hasUnsavedDrawerEdits || lastSaveError) {
+    // 📖 t153: saved with everything else that was open, so nothing is left to ask about.
+    const commentsSaved = hasCommentDrafts();
+    if (!(await saveCommentDrafts())) return;
+    if (!commentsSaved && (hasUnsavedDrawerEdits || lastSaveError)) {
       const shouldDiscard = confirm('Switch tasks and discard current unsaved edits? They will be kept as a draft you can restore.');
       if (!shouldDiscard) return;
+      // 📖 t91: the close in between is not a Back: a task in the bar stays there.
+      if (drawerTaskId) useMinimizedTasks.getState().setKeepOnClose(drawerTaskId);
       forceCloseDrawer();
     }
     await openDrawer(taskId, { replace: true });
-  }, [drawerTaskId, flushAutoSave, forceCloseDrawer, hasUnsavedDrawerEdits, lastSaveError, openDrawer]);
+  }, [drawerTaskId, flushAutoSave, forceCloseDrawer, hasCommentDrafts, hasUnsavedDrawerEdits, lastSaveError, openDrawer, saveCommentDrafts]);
+
+  // 📖 t91: a click in the bar of minimized tasks switches like the left column.
+  useEffect(() => {
+    useMinimizedTasks.getState().setSwitchTo(handleSelectTask);
+    return () => useMinimizedTasks.getState().setSwitchTo(null);
+  }, [handleSelectTask]);
 
   const toggleSection = useCallback((name: string) => {
     setCollapsedSections(current => {
@@ -475,24 +594,16 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
     });
   }, []);
 
-  useEffect(() => {
-    if (isOpen) {
-      setTimeout(() => titleInputRef.current?.focus(), 160);
-    }
-  }, [isOpen, drawerTaskId]);
+  // 📖 Focus on open moved into TaskTitleEditor: only an untitled (new) task
+  // opens with the cursor in the title; titles are renamed via the pencil.
 
-  useEffect(() => {
-    if (titleInputRef.current) {
-      titleInputRef.current.style.height = 'auto';
-      titleInputRef.current.style.height = `${titleInputRef.current.scrollHeight}px`;
-    }
-  }, [drawerData?.frontmatter.title]);
 
   useEffect(() => {
     if (!isOpen) return;
     const handler = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !e.defaultPrevented) {
-        void handleProtectedClose();
+        // 📖 Esc acts like the OK button: save and close.
+        void handleClose();
       }
       if ((e.metaKey || e.ctrlKey) && e.key === 's') {
         e.preventDefault();
@@ -507,6 +618,37 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
     return () => window.removeEventListener('keydown', handler);
   }, [handleClose, handleDelete, handleProtectedClose, isOpen]);
 
+  // 📖 One Cmd+Z history for the whole task window (src/lib/drawer-history.ts):
+  // title, description, subtasks and their checkboxes, category, report.
+  // Capture phase, so it runs before the description editor and the inputs,
+  // whose own undo only covered their own text. Shift+Cmd+Z redoes.
+  useEffect(() => {
+    if (!isOpen) return;
+    const handler = (e: KeyboardEvent) => {
+      // 📖 One Esc closes from the description editor too (like OK), unless a
+      // BlockNote menu is open: then BlockNote closes that menu first.
+      if (e.key === 'Escape' && escapeClosesFromEditor(e.target, document)) {
+        e.preventDefault();
+        e.stopPropagation();
+        void handleClose();
+        return;
+      }
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== 'z') return;
+      // 📖 While a subtask is being renamed, Cmd+Z first undoes the typing in that field.
+      if ((e.target as HTMLElement | null)?.closest?.('[data-kd-native-undo]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (editLocked) return;
+      const changed = e.shiftKey ? redoDrawer() : undoDrawer();
+      if (changed) {
+        markDrawerDirty();
+        triggerAutoSave();
+      }
+    };
+    window.addEventListener('keydown', handler, true);
+    return () => window.removeEventListener('keydown', handler, true);
+  }, [isOpen, editLocked, undoDrawer, redoDrawer, markDrawerDirty, triggerAutoSave, handleClose]);
+
   const handleSubtasksChange = useCallback((subtasks: Subtask[]) => {
     // 📖 Live agent edit (t309): read-only lock while a session edits the task.
     if (editLocked) return;
@@ -514,6 +656,9 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
     markDrawerDirty();
     triggerAutoSave();
   }, [editLocked, markDrawerDirty, triggerAutoSave, updateDrawerData]);
+
+  // 📖 Attachments: drop files/links anywhere on the open task (useTaskAttachments).
+  const { containerProps: attachmentDrop, sectionProps: attachmentSection, questionFiles } = useTaskAttachments(editLocked, triggerAutoSave);
 
   if (!drawerData || !isDesktop) return null;
 
@@ -586,7 +731,57 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
        * borders, no blur, no shadow: one visible boundary per region. The
        * navigator only exists in the page variant; the panel variant shows
        * the open task alone. */}
-      {variant === 'page' && (
+      {/* 📖 t91: all board columns side by side in a horizontal strip, one
+          column wide. A horizontal trackpad swipe (Shift+wheel with a mouse)
+          shows the next / previous column; CSS scroll snap lets the strip
+          settle smoothly on a whole column when the scrolling stops. The strip
+          jumps to the open task's column whenever that column changes. At the
+          first and last column a further swipe pulls the columns a little and
+          they spring back, then settle on a whole column (useRubberBand; the
+          browser's own bounce is off). */}
+      {showSide && sidebarMode === 'column' && (
+      <aside
+        ref={sidebarStripRef}
+        data-sidebar-column-strip
+        className="h-full w-[336px] flex-none snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-none"
+      >
+        {/* 📖 One inner row: the rubber band moves only this element. */}
+        <div ref={sidebarStripRowRef} data-sidebar-column-row className="flex h-full w-max will-change-transform">
+        {columns.map((column, index) => (
+          <div
+            key={column.name}
+            data-sidebar-column={column.name}
+            className="flex h-full w-[336px] flex-none snap-start snap-always flex-col overflow-hidden"
+          >
+            <Column
+              column={column}
+              filteredTasks={sideColumns[index]?.tasks ?? column.tasks}
+              searchMatches={searchMatches}
+              density={density}
+              draggedTaskId={sideDrag?.id ?? null}
+              draggedFromCol={sideDrag?.from ?? null}
+              draggedColIndex={null}
+              onCardDragStart={(id, from) => setSideDrag({ id, from })}
+              onCardDragEnd={() => setSideDrag(null)}
+              onDrop={(toCol, toIndex, beforeId) => {
+                if (sideDrag) {
+                  // 📖 A selected task drags the whole selection (src/lib/multi-select.ts).
+                  const group = dragGroup(sideDrag.id, useStore.getState().selectedTaskIds);
+                  if (group.length > 1) void moveTaskBlock(group, toCol, beforeId ?? null);
+                  else void moveTask(sideDrag.id, sideDrag.from, toCol, toIndex);
+                }
+                setSideDrag(null);
+              }}
+              onColumnDragStart={() => {}}
+              onColumnDragEnd={() => {}}
+              columnIndex={index}
+            />
+          </div>
+        ))}
+        </div>
+      </aside>
+      )}
+      {showSide && sidebarMode === 'all' && (
       <aside className="flex h-full w-1/4 min-w-[260px] max-w-[360px] flex-col overflow-hidden">
         <div className="space-y-2 px-2 py-3">
           <div className="flex items-center justify-between gap-2">
@@ -617,7 +812,7 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
         </div>
         <div ref={sidebarListRef} className="flex-1 space-y-3 overflow-y-auto p-3">
           {groupMode === 'status' ? (
-            columns.map(column => (
+            sideColumns.map(column => (
               <TaskSection
                 key={column.name}
                 title={column.name}
@@ -651,11 +846,81 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
       </aside>
       )}
 
-      <main className="flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-card shadow-[0_1px_4px_rgba(0,0,0,0.06)]">
+      {/* 📖 Open task framed in Kandown green, like its card on the left.
+          t91 (variant B): the whole task area carries the light green of the
+          open card; text fields (.kd-text-field) stay on the card color
+          (globals.css, [data-task-tinted]). */}
+      <main {...attachmentDrop} data-task-tinted className="flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-primary/[0.08] shadow-[0_1px_4px_rgba(0,0,0,0.06)] ring-2 ring-primary">
         {/* 📖 `relative`: the chat presence floating blob (AgentPresenceBadge)
             anchors to this header, hovering over the panel just below it. */}
-        <div className="relative flex items-center justify-between gap-3 border-b border-border px-5 py-3 flex-wrap">
-          <div className="flex min-w-0 items-center gap-2.5 flex-wrap">
+        <div className="relative flex flex-col items-start gap-2 border-b border-border px-5 py-3">
+          {/* 📖 Back lives in the task itself (top left, own row); the meta
+              line (id, category, column, subtasks, links) sits below it. */}
+          {/* 📖 t91: Minimize next to Back closes the task (same unsaved-edit
+              guard as Back) and puts it into the bar at the bottom
+              (MinimizedTaskBar); only when the task really closed. */}
+          {/* 📖 t110: Maximize (column on the left and filter row disappear,
+              the minimized bar stays) turns into Restore while maximized;
+              "Open in new tab" opens the task URL in a new browser tab. All
+              top-row buttons about 25 % smaller (TOP_ROW_BUTTON). */}
+          <div data-task-top-row className="flex items-center gap-1.5">
+            <KbdButton
+              variant="secondary"
+              icon="ArrowLeft"
+              label={t('common.back')}
+              title={t('taskWorkspace.backToCards', 'Back to cards')}
+              onClick={handleProtectedClose}
+              className={TOP_ROW_BUTTON}
+              iconSize={TOP_ROW_ICON}
+            />
+            <KbdButton
+              variant="secondary"
+              icon="Minus"
+              label={t('taskWorkspace.minimize')}
+              title={t('taskWorkspace.minimizeTitle')}
+              onClick={handleMinimize}
+              className={TOP_ROW_BUTTON}
+              iconSize={TOP_ROW_ICON}
+            />
+            {variant === 'page' && (
+              <KbdButton
+                variant="secondary"
+                icon={maximized ? 'Restore' : 'Maximize'}
+                label={maximized ? t('taskWorkspace.restore', 'Restore') : t('taskWorkspace.maximize', 'Maximize')}
+                title={maximized
+                  ? t('taskWorkspace.restoreTitle', 'Restore: normal size, column and filters visible again')
+                  : t('taskWorkspace.maximizeTitle', 'Maximize: show the task as large as possible')}
+                onClick={toggleMaximized}
+                className={TOP_ROW_BUTTON}
+                iconSize={TOP_ROW_ICON}
+              />
+            )}
+            <KbdButton
+              variant="secondary"
+              icon="ExternalLink"
+              label={t('taskWorkspace.openInNewTab', 'Open in new tab')}
+              title={t('taskWorkspace.openInNewTabTitle', 'Open this task in a new browser tab')}
+              onClick={handleOpenInNewTab}
+              className={TOP_ROW_BUTTON}
+              iconSize={TOP_ROW_ICON}
+            />
+          </div>
+          {/* 📖 t91: title between Back and the meta line; it stays in the
+              fixed header, so it never scrolls away. */}
+          <div data-task-header-title className="self-stretch min-w-0">
+            <TaskTitleEditor
+              value={parsedTitle.cleanTitle}
+              taskKey={drawerTaskId}
+              readOnly={editLocked}
+              placeholder={t('drawer.taskTitle')}
+              sizeClass="text-[24px]"
+              focusDelayMs={160}
+              onCommit={handleCleanTitleChange}
+            />
+          </div>
+          {/* 📖 t91: the meta line (id, category, column, ...) stays in the
+              fixed header too, under the title; only the content below scrolls. */}
+          <div data-task-meta-line className="relative flex self-stretch min-w-0 items-center gap-2.5 flex-wrap">
             <span className="font-mono text-[12.5px] text-fg-muted tabular-nums">
               {drawerTaskId?.toUpperCase()}
             </span>
@@ -672,38 +937,38 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
               </span>
             )}
 
-            {/* Category Tag on header line */}
-            {isEditingCategory ? (
-              <input
-                type="text"
-                autoFocus
-                defaultValue={displayCategory}
-                placeholder="CATEGORY"
-                onBlur={e => handleCategorySubmit(e.target.value)}
-                onKeyDown={e => {
-                  if (e.key === 'Enter') handleCategorySubmit(e.currentTarget.value);
-                  if (e.key === 'Escape') setIsEditingCategory(false);
-                }}
-                className="font-mono text-[12px] uppercase px-1.5 py-0.5 bg-accent/15 rounded text-accent-foreground font-semibold outline-none w-28"
-              />
-            ) : displayCategory ? (
-              <CategoryChip category={displayCategory} onClick={editLocked ? undefined : () => setIsEditingCategory(true)} />
-            ) : (
-              <button
-                type="button"
-                onClick={() => setIsEditingCategory(true)}
-                disabled={editLocked}
-                className="text-[11.5px] text-fg-faint hover:text-fg-muted border border-dashed border-border px-1.5 py-0.5 rounded transition-colors disabled:pointer-events-none disabled:opacity-50"
-                title="Add category tag"
-              >
-                + Category
-              </button>
-            )}
+            {/* 📖 Category and Element: list of the board's values with a search
+                field on top, Enter takes a new value (PropertyPicker). */}
+            <PropertyPicker
+              label="Category"
+              name="category"
+              value={displayCategory}
+              options={boardCategories(columns)}
+              normalize={value => value.trim().toUpperCase()}
+              onChange={handleCategorySubmit}
+              renderValue={(value, open) => <CategoryChip category={value} onClick={editLocked ? undefined : open} />}
+              disabled={editLocked}
+            />
+            {/* 📖 t96: several Elements, chips side by side plus "+ Element". */}
+            <ElementsPicker
+              values={taskElements(drawerData.frontmatter.element)}
+              options={boardElements(columns)}
+              onChange={next => updateField('element', elementsValue(next))}
+              disabled={editLocked}
+            />
 
-            {currentCol && <span className="text-[12.5px] text-fg-dim">· {currentCol}</span>}
+            {/* 📖 t98: click on the column name lists all columns to move the task. */}
+            {currentCol && (
+              <ColumnPicker
+                current={currentCol}
+                columns={columns.map(column => column.name)}
+                disabled={editLocked}
+                onMove={column => { void flushAutoSave().then(() => moveOpenTask(column)); }}
+              />
+            )}
             {drawerData.subtasks.length > 0 && (
               <span className="text-[12px] text-fg-muted tabular-nums">
-                {drawerData.subtasks.filter(subtask => subtask.done).length}/{drawerData.subtasks.length} {t('drawer.doneSubtasks')}
+                <ChecklistCounts {...countChecklist(drawerData.subtasks)} />
               </span>
             )}
             <button
@@ -725,36 +990,10 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
               }}
             />
           </div>
-          {/* 📖 Icon-only back button (page and panel variants alike): the
-              left arrow alone carries the action, the label lives in the
-              translated tooltip. Bordered to stay consistent with the
-              Delete/Archive buttons in the footer below. Same guarded close
-              as before: unsaved edits are confirmed, then the editor returns
-              to the cards. */}
-          <KbdButton
-            variant="icon"
-            icon="ArrowLeft"
-            title={t('taskWorkspace.backToCards', 'Back to cards')}
-            onClick={handleProtectedClose}
-            className="h-11 w-11 border-border-strong text-fg hover:border-border-focus"
-          />
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 py-5">
           <div className="flex flex-col gap-5">
-            {/* Naked Title Input */}
-            <textarea
-              ref={titleInputRef}
-              value={parsedTitle.cleanTitle}
-              onChange={e => handleCleanTitleChange(e.target.value)}
-              readOnly={editLocked}
-              placeholder={t('drawer.taskTitle')}
-              rows={1}
-              className="w-full bg-transparent border-none outline-none text-fg text-[24px] font-semibold tracking-tight leading-tight resize-none placeholder:text-fg-faint read-only:opacity-90"
-            />
-
-            <div className="h-px bg-border -mx-5" />
-
             {/* 📖 Live agent edit (t309): live diff of the agent's writes,
                 refresh-free. Self-hiding while the task has no diff yet. */}
             {drawerTaskId && <DiffOverlay taskId={drawerTaskId} />}
@@ -779,6 +1018,18 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
 
             <div className="h-px bg-border -mx-5" />
 
+            {/* 📖 t101: questions between description and DOD, same list as the subtasks. */}
+            <div data-task-section="questions" className="scroll-mt-3">
+              <SubtaskEditor
+                kind="questions"
+                questionFiles={questionFiles}
+                subtasks={drawerData.subtasks}
+                onSubtasksChange={handleSubtasksChange}
+              />
+            </div>
+
+            <div className="h-px bg-border -mx-5" />
+
             {/* 📖 data-task-section: the chat [show:] directive anchor target. */}
             <div data-task-section="subtasks" className="scroll-mt-3">
               <SubtaskEditor
@@ -789,16 +1040,39 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
 
             <div className="h-px bg-border -mx-5" />
 
+            {/* 📖 Attachments and links (files and links are dropped anywhere on the task). */}
+            <AttachmentsSection {...attachmentSection} />
+
+            <div className="h-px bg-border -mx-5" />
+
+            {/* 📖 t121: € limit, model and effort of this ticket for the KI script. */}
+            <KiRunSettings
+              frontmatter={drawerData.frontmatter}
+              eurPerUsd={config.agent.eurPerUsd}
+              disabled={editLocked}
+              onChange={updateField}
+            />
+            <div className="h-px bg-border -mx-5" />
+
+            {/* 📖 t102/t107: KI sessions of the task, only when there are any. */}
+            {parseSessions(sessions).length > 0 && (
+              <>
+                <SessionsSection
+                  taskId={drawerData.frontmatter.id}
+                  value={sessions}
+                  limit={drawerData.frontmatter.eur_limit}
+                  eurPerUsd={config.agent.eurPerUsd}
+                />
+                <div className="h-px bg-border -mx-5" />
+              </>
+            )}
+
             <div data-task-section="report" className="scroll-mt-3">
-              <div className="text-[12px] font-semibold uppercase tracking-wider text-fg-muted mb-2">
-                {t('drawer.report')}
-              </div>
-              <BlockNoteMarkdownEditor
-                value={drawerData.frontmatter.report as string || ''}
+              <TaskComments
+                key={drawerData.frontmatter.id}
+                frontmatter={drawerData.frontmatter}
                 readOnly={editLocked}
-                onChange={value => updateField('report', value)}
-                placeholder={t('drawer.reportPlaceholder')}
-                minHeight="200px"
+                onChange={updateField}
               />
             </div>
 
@@ -863,17 +1137,12 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
                 ● unsaved
               </span>
             )}
-            <KbdButton
-              variant="secondary"
-              label={t('drawer.cancel')}
-              shortcut="Esc"
-              onClick={handleProtectedClose}
-            />
+            {/* 📖 One button: Kandown autosaves every edit, so Cancel and Save & Close did the same. */}
             <KbdButton
               variant="primary"
-              label={t('drawer.saveClose')}
-              shortcut="⌘S"
-              onClick={saveDrawer}
+              label={t('drawer.ok', 'OK')}
+              shortcut="Esc · ⌘S"
+              onClick={handleClose}
             />
           </div>
         </div>

@@ -4,6 +4,7 @@ title: Color category group block on expanded stacks
 status: Done
 created: 2026-09-04
 updated: 2026-09-04T10:36:59Z
+rank: ap
 ---
 
 # Color category group block on expanded stacks

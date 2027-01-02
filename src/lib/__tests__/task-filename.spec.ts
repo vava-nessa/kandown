@@ -317,3 +317,14 @@ describe('resolveTaskFilename', () => {
     expect(parsed?.category).toBeNull();
   });
 });
+
+describe('buildTaskFilename with mode "id"', () => {
+  it('returns the bare id whatever the title and category', () => {
+    expect(buildTaskFilename('t93', '[UI] Fix the login button', 'BUG', [], 'id')).toBe('t93.md');
+    expect(buildTaskFilename('t93', 'Fix the login button', null, ['t93_fix_login_button.md'], 'id')).toBe('t93.md');
+  });
+
+  it('keeps the descriptive default when no mode is given', () => {
+    expect(buildTaskFilename('t93', 'Fix the login button', 'BUG')).toBe('t93_BUG_fix_login_button.md');
+  });
+});

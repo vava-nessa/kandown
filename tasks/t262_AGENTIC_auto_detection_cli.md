@@ -10,6 +10,7 @@ created: 2026-07-26
 order: 1
 updated: 2026-09-05T09:16:18Z
 category: AGENTIC
+rank: aN
 ---
 
 # Auto-détection des CLI Agents & Cascade Pipelines

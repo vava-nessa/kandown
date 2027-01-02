@@ -13,6 +13,7 @@
  * the inline implementation there as well. See the fan-out table in AGENTS.md.
  */
 
+import { withDoneDate } from '../done-date';
 import type { StateCreator } from 'zustand';
 import {
   readTaskFile as fsReadTaskFile,
@@ -165,7 +166,7 @@ export const createDrawerSlice: StateCreator<State, [], [], DrawerSlice> = (set,
     if (!drawerTaskId || !drawerData) return;
 
     const fullBody = injectSubtasks(drawerData.body, drawerData.subtasks);
-    const fm = { ...drawerData.frontmatter, id: drawerTaskId };
+    const fm = withDoneDate({ ...drawerData.frontmatter, id: drawerTaskId }, drawerData.frontmatter.status, get().config);
     try {
       // 📖 Round 4: the save carries the hash of the content the drawer
       // loaded. A 409 means the file changed on disk underneath the editor;
@@ -227,7 +228,7 @@ export const createDrawerSlice: StateCreator<State, [], [], DrawerSlice> = (set,
     if (!drawerTaskId || !drawerData) return;
     try {
       const fullBody = injectSubtasks(drawerData.body, drawerData.subtasks);
-      const fm = { ...drawerData.frontmatter, id: drawerTaskId };
+      const fm = withDoneDate({ ...drawerData.frontmatter, id: drawerTaskId }, drawerData.frontmatter.status, get().config);
       // 📖 Same guarded save as saveDrawer (round 4): an autosave that hits a
       // 409 opens the conflict modal instead of overwriting, and flags the
       // unsaved state so the drawer footer stays honest. Refused writes throw

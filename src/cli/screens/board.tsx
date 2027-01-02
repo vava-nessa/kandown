@@ -68,6 +68,7 @@ import {
   readBoard,
   readTask,
   moveTaskToColumn,
+  moveTaskToColumnDetailed,
   createTaskInBoard,
   deleteTaskInBoard,
   archiveTaskInBoard,
@@ -83,6 +84,7 @@ import { detectInstalledAgents, resolveAgentEntry, isAgentInstalled, warmupDetec
 import { launchAgent, isInTmux } from '../lib/launcher.js';
 import type { ParsedBoard, BoardTask, ParsedTask } from '../../lib/types.js';
 import { terminalStatus } from '../../lib/dependencies.js';
+import { resolveDodGate } from '../../lib/dod-gate.js';
 import { isArchived } from '../../lib/parser.js';
 import { AgentPicker } from './agent-picker.js';
 import { useMouseMode, parseMouseInput, isMouseInput } from '../hooks/use-mouse.js';
@@ -560,8 +562,19 @@ export function Board({ kandownDir, version }: BoardProps) {
       showStatus(`Blocked: ${taskId} ← ${list}`, 3500);
       return false;
     }
+    // 📖 t126: open DODs keep the ticket, without DODs it goes back to Todo;
+    // the shared move writes that and says it.
+    const from = board.columns.find(c => c.tasks.some(t => t.id === taskId))?.name ?? '';
+    const dodVerdict = resolveDodGate(
+      { id: taskId, status: from, progress: movingTask.progress, sessions: movingTask.frontmatter.sessions }, targetCol, cfg);
+    if (!dodVerdict.allowed) {
+      const outcome = moveTaskToColumnDetailed(kandownDir, taskId, targetCol);
+      loadBoardInto();
+      showStatus(outcome.message || `Moved ${taskId} → ${targetCol}`, 5000);
+      return false;
+    }
     return true;
-  }, [rawBoard, kandownDir, showStatus]);
+  }, [rawBoard, kandownDir, showStatus, loadBoardInto]);
 
   // 📖 Forwards a task to the agent hook configured on the CLI daemon. The
   // hook is strictly opt-in via KANDOWN_AGENT_HOOK_URL on the daemon process.

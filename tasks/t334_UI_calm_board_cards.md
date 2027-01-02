@@ -1,12 +1,13 @@
 ---
 id: t334
-title: "[UI] Calm board: no nested borders, optional column accents"
+title: [UI] Calm board: no nested borders, optional column accents
 status: Review
 priority: P1
 tags: [ui, redesign, board]
 created: 2026-09-08
 updated: 2026-09-08T00:30:00Z
 order: 3
+rank: b0G
 ---
 
 # [UI] Calm board: no nested borders, optional column accents

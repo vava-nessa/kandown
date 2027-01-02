@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.58.0";
+    KANDOWN_VERSION = "0.59.107";
   }
 });
 
@@ -73,7 +73,7 @@ function getCurrentVersion() {
 function semverGt(a, b) {
   const parse = (v) => {
     const [core, ...pre] = String(v).replace(/^v/, "").split("-");
-    return { nums: core.split(".").map((n) => Number(n) || 0), pre: pre.length > 0 };
+    return { nums: core.split(".").map((n2) => Number(n2) || 0), pre: pre.length > 0 };
   };
   const pa = parse(a);
   const pb = parse(b);
@@ -229,7 +229,7 @@ async function checkForUpdate(argv = process.argv) {
     }
   } catch {
   }
-  const latest = await new Promise((resolve12) => {
+  const latest = await new Promise((resolve18) => {
     const child2 = spawn("npm", ["view", "kandown", "version"], {
       timeout: 6e3,
       stdio: ["pipe", "pipe", "pipe"],
@@ -242,11 +242,11 @@ async function checkForUpdate(argv = process.argv) {
     });
     child2.stderr.on("data", () => {
     });
-    child2.on("error", () => resolve12(null));
+    child2.on("error", () => resolve18(null));
     child2.on("close", (code) => {
-      if (code !== 0) return resolve12(null);
+      if (code !== 0) return resolve18(null);
       const v = stdout.trim().replace(/^"|"$/g, "");
-      resolve12(v || null);
+      resolve18(v || null);
     });
   });
   if (!latest) return;
@@ -336,7 +336,7 @@ var init_types = __esm({
       }
     };
     DEFAULT_CONFIG = {
-      ui: { language: "en", theme: "auto", skin: "base", font: "inter", background: "solid", onboardingCompleted: false, categoryChips: true, columnAccents: false },
+      ui: { language: "en", theme: "auto", skin: "base", font: "inter", background: "solid", onboardingCompleted: false, categoryChips: true, columnAccents: false, taskSidebar: "all", checklistLabel: "subtasks", checklistEnterAddsRow: true, textEditor: "extended", textView: "tabs" },
       agent: { useAgents: true, suggestFollowUp: false, maxSuggestions: 3, permissionMode: "yolo", workOutput: DEFAULT_WORK_OUTPUT, autopilot: { maxParallel: 2 } },
       workflow: { active: "kandown-standard", skills: [], trackingCadence: "balanced" },
       board: {
@@ -351,7 +351,8 @@ var init_types = __esm({
           done: "green"
         },
         columnMeta: DEFAULT_COLUMN_META,
-        stackDefaultState: "collapsed"
+        stackDefaultState: "collapsed",
+        taskFilenames: "descriptive"
       },
       tui: {
         defaultView: "list",
@@ -389,6 +390,83 @@ var init_types = __esm({
         restricted: true
       }
     };
+  }
+});
+
+// src/lib/chip-style-config.ts
+function normalizeChipStyles(value, allowIcon) {
+  const out = {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return out;
+  for (const [key, raw] of Object.entries(value)) {
+    if (!raw || typeof raw !== "object") continue;
+    const entry = raw;
+    const style = {};
+    if (typeof entry.color === "string" && CHIP_COLOR_NAMES.includes(entry.color)) {
+      style.color = entry.color;
+    }
+    if (allowIcon && typeof entry.icon === "string" && (entry.icon === "none" || CHIP_ICON_NAMES.includes(entry.icon))) {
+      style.icon = entry.icon;
+    }
+    if (style.color || style.icon) out[key] = style;
+  }
+  return out;
+}
+function normalizeChipFamilies(value) {
+  const out = {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return out;
+  for (const key of ["category", "element", "priority"]) {
+    const family = value[key];
+    if (typeof family === "string" && CHIP_FAMILIES.includes(family)) out[key] = family;
+  }
+  return out;
+}
+var CHIP_ICON_NAMES, CHIP_COLOR_NAMES, CHIP_FAMILIES;
+var init_chip_style_config = __esm({
+  "src/lib/chip-style-config.ts"() {
+    "use strict";
+    CHIP_ICON_NAMES = [
+      "box",
+      "code",
+      "palette",
+      "rocket",
+      "settings",
+      "bug",
+      "terminal",
+      "shield",
+      "chart",
+      "database",
+      "globe",
+      "file",
+      "tool",
+      "sparkles",
+      "stack",
+      "tag",
+      "components"
+    ];
+    CHIP_COLOR_NAMES = [
+      "red",
+      "orange",
+      "amber",
+      "yellow",
+      "lime",
+      "green",
+      "emerald",
+      "teal",
+      "cyan",
+      "sky",
+      "blue",
+      "indigo",
+      "violet",
+      "purple",
+      "fuchsia",
+      "pink",
+      "rose",
+      "slate",
+      "gray",
+      "zinc",
+      "black"
+    ];
+    CHIP_FAMILIES = ["blue", "green", "red", "orange", "violet", "teal", "yellow", "pink", "gray"];
   }
 });
 
@@ -437,7 +515,9 @@ function normalizeColumnMeta(columns, value) {
     const fallback = safeObject(lookupCaseInsensitive(defaultMeta, column));
     const role = isOneOf(raw.role, COLUMN_ROLES) ? raw.role : isOneOf(fallback.role, COLUMN_ROLES) ? fallback.role : "custom";
     const instructions = hasRawMeta ? typeof raw.instructions === "string" ? raw.instructions.trim() : void 0 : typeof fallback.instructions === "string" ? fallback.instructions : void 0;
-    normalized[column] = instructions ? { role, instructions } : { role };
+    const meta2 = instructions ? { role, instructions } : { role };
+    if (raw.aiWorks === true) meta2.aiWorks = true;
+    normalized[column] = meta2;
   }
   return normalized;
 }
@@ -498,6 +578,10 @@ function normalizeAutopilot(value) {
   if (runCostCapUsd !== void 0) autopilot.runCostCapUsd = runCostCapUsd;
   return autopilot;
 }
+function normalizeEurPerUsd(value) {
+  const parsed = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value.trim().replace(",", ".")) : NaN;
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : void 0;
+}
 function normalizeCustomThemes(value) {
   if (!Array.isArray(value)) return void 0;
   const themes = value.filter((entry) => {
@@ -542,6 +626,11 @@ function normalizeKandownConfig(raw) {
       ),
       categoryChips: booleanOr(ui.categoryChips, DEFAULT_CONFIG.ui.categoryChips),
       columnAccents: booleanOr(ui.columnAccents, false),
+      taskSidebar: ui.taskSidebar === "column" ? "column" : "all",
+      checklistLabel: ui.checklistLabel === "dod" ? "dod" : "subtasks",
+      checklistEnterAddsRow: booleanOr(ui.checklistEnterAddsRow, true),
+      textEditor: ui.textEditor === "plain" ? "plain" : "extended",
+      textView: ui.textView === "split" || ui.textView === "auto" ? ui.textView : "tabs",
       ...customThemes ? { customThemes } : {}
     },
     agent: {
@@ -585,7 +674,8 @@ function normalizeKandownConfig(raw) {
           )
         }
       },
-      autopilot: normalizeAutopilot(agent.autopilot)
+      autopilot: normalizeAutopilot(agent.autopilot),
+      ...normalizeEurPerUsd(agent.eurPerUsd) !== void 0 ? { eurPerUsd: normalizeEurPerUsd(agent.eurPerUsd) } : {}
     },
     workflow: {
       active: stringOr(workflow.active, DEFAULT_CONFIG.workflow.active),
@@ -597,8 +687,13 @@ function normalizeKandownConfig(raw) {
       defaultPriority: stringOr(board.defaultPriority, DEFAULT_CONFIG.board.defaultPriority),
       defaultOwnerType: board.defaultOwnerType === "ai" ? "ai" : "human",
       columnColors: normalizeColumnColors(board.columnColors),
+      // 📖 Settings → Colors: only written when something is set.
+      ...Object.keys(normalizeChipStyles(board.categoryStyles, true)).length > 0 ? { categoryStyles: normalizeChipStyles(board.categoryStyles, true) } : {},
+      ...Object.keys(normalizeChipStyles(board.elementStyles, false)).length > 0 ? { elementStyles: normalizeChipStyles(board.elementStyles, false) } : {},
+      ...Object.keys(normalizeChipFamilies(board.chipFamilies)).length > 0 ? { chipFamilies: normalizeChipFamilies(board.chipFamilies) } : {},
       columnMeta: normalizeColumnMeta(columns, board.columnMeta),
       stackDefaultState: board.stackDefaultState === "expanded" ? "expanded" : "collapsed",
+      taskFilenames: board.taskFilenames === "id" ? "id" : "descriptive",
       ...wipLimits ? { wipLimits } : {}
     },
     tui: {
@@ -669,6 +764,7 @@ var init_config = __esm({
   "src/lib/config.ts"() {
     "use strict";
     init_types();
+    init_chip_style_config();
     COLUMN_ROLES = [
       "backlog",
       "ready",
@@ -842,27 +938,6 @@ var init_dependencies = __esm({
   }
 });
 
-// src/cli/lib/atomic-write.ts
-import { renameSync, unlinkSync as unlinkSync3, writeFileSync as writeFileSync2 } from "fs";
-function atomicWriteFileSync(path, content) {
-  const tmp = `${path}.${process.pid}.tmp`;
-  try {
-    writeFileSync2(tmp, content, "utf8");
-    renameSync(tmp, path);
-  } catch (e) {
-    try {
-      unlinkSync3(tmp);
-    } catch {
-    }
-    throw e;
-  }
-}
-var init_atomic_write = __esm({
-  "src/cli/lib/atomic-write.ts"() {
-    "use strict";
-  }
-});
-
 // src/lib/task-meta.ts
 function nowStamp() {
   return (/* @__PURE__ */ new Date()).toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -892,6 +967,314 @@ var init_task_meta = __esm({
   }
 });
 
+// src/lib/done-date.ts
+function isDoneColumn(status, config) {
+  return typeof status === "string" && status.trim().toLowerCase() === terminalStatus(config).toLowerCase();
+}
+function doneDateOnWrite(frontmatter, wasDone, isDone) {
+  const next = { ...frontmatter };
+  if (!isDone) delete next.done_at;
+  else if (!wasDone) next.done_at = (/* @__PURE__ */ new Date()).toISOString();
+  else if (!next.done_at) next.done_at = next.updated || next.created || (/* @__PURE__ */ new Date()).toISOString();
+  return next;
+}
+function withDoneDate(frontmatter, from, config) {
+  return doneDateOnWrite(frontmatter, isDoneColumn(from, config), isDoneColumn(frontmatter.status, config));
+}
+function doneTime(frontmatter) {
+  const parsed = typeof frontmatter.done_at === "string" ? Date.parse(frontmatter.done_at.trim()) : NaN;
+  return Number.isFinite(parsed) ? parsed : taskTimestamp(frontmatter) ?? 0;
+}
+var init_done_date = __esm({
+  "src/lib/done-date.ts"() {
+    "use strict";
+    init_dependencies();
+    init_task_meta();
+  }
+});
+
+// src/lib/pricing.ts
+function priceFor(model) {
+  if (!model) return null;
+  let best = null;
+  let bestLength = 0;
+  for (const [prefix, price] of PRICES) {
+    if ((model === prefix || model.startsWith(`${prefix}-`) || model.startsWith(`${prefix}[`)) && prefix.length > bestLength) {
+      best = price;
+      bestLength = prefix.length;
+    }
+  }
+  return best;
+}
+function priceOrHighest(model) {
+  return priceFor(model) ?? PRICES.reduce((best, [, p]) => p.output > best.output || p.output === best.output && p.cacheRead > best.cacheRead ? p : best, PRICES[0][1]);
+}
+function messageCostUsd(usage, model) {
+  const base = priceFor(model);
+  return base ? costAt(usage, base) : null;
+}
+function costAt(usage, base) {
+  const prompt = usage.input + usage.cacheWrite5m + usage.cacheWrite1h + usage.cacheRead;
+  const p = base.above100k && prompt > 1e5 ? base.above100k : base;
+  return (usage.input * p.input + usage.cacheWrite5m * p.input * 1.25 + usage.cacheWrite1h * p.input * 2 + usage.cacheRead * p.cacheRead + usage.output * p.output) / 1e6;
+}
+var PRICES;
+var init_pricing = __esm({
+  "src/lib/pricing.ts"() {
+    "use strict";
+    PRICES = [
+      ["claude-fable-5-2", { input: 8, output: 40, cacheRead: 0.2 }],
+      ["claude-mythos-5-2", { input: 8, output: 40, cacheRead: 0.2 }],
+      ["claude-fable-5-1", { input: 10, output: 50, cacheRead: 0.25 }],
+      ["claude-mythos-5-1", { input: 10, output: 50, cacheRead: 0.25 }],
+      ["claude-fable-5", { input: 10, output: 50, cacheRead: 1 }],
+      ["claude-mythos-5", { input: 10, output: 50, cacheRead: 1 }],
+      ["claude-opus-5-6", { input: 4, output: 20, cacheRead: 0.2 }],
+      ["claude-opus-5-5", { input: 4, output: 20, cacheRead: 0.2 }],
+      ["claude-opus-5", { input: 5, output: 25, cacheRead: 0.5 }],
+      ["claude-opus-4-8", { input: 5, output: 25, cacheRead: 0.5 }],
+      ["claude-opus-4-7", { input: 5, output: 25, cacheRead: 0.5 }],
+      ["claude-opus-4-6", { input: 5, output: 25, cacheRead: 0.5 }],
+      ["claude-opus-4-5", { input: 5, output: 25, cacheRead: 0.5 }],
+      ["claude-sonnet-5-6", { input: 2, output: 10, cacheRead: 0.1 }],
+      ["claude-sonnet-5-5", { input: 2, output: 10, cacheRead: 0.1 }],
+      ["claude-sonnet-5", { input: 2, output: 10, cacheRead: 0.2 }],
+      ["claude-sonnet-4-6", { input: 3, output: 15, cacheRead: 0.3 }],
+      ["claude-sonnet-4-5", { input: 3, output: 15, cacheRead: 0.3 }],
+      ["claude-haiku-4-5", { input: 1, output: 5, cacheRead: 0.1 }],
+      ["claude-haiku-5-5", {
+        input: 0.1,
+        output: 0.5,
+        cacheRead: 0.01,
+        above100k: { input: 0.5, output: 2.5, cacheRead: 0.05 }
+      }]
+    ];
+  }
+});
+
+// src/lib/ki-limit.ts
+function parseEffort(value) {
+  const text = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return EFFORT_LEVELS.includes(text) ? text : void 0;
+}
+function parseEurLimit(value) {
+  const n2 = typeof value === "number" ? value : typeof value === "string" && /^\d+([.,]\d+)?\s*€?$/.test(value.trim()) ? Number(value.replace("\u20AC", "").trim().replace(",", ".")) : NaN;
+  return Number.isFinite(n2) && n2 > 0 ? n2 : void 0;
+}
+function tokensUsd(t, model) {
+  const usage = { input: t.input, cacheWrite5m: 0, cacheWrite1h: t.cacheWrite, cacheRead: t.cacheRead, output: t.output };
+  return costAt(usage, priceOrHighest(model));
+}
+function sessionUsd(record) {
+  return record.usd ?? tokensUsd(record, record.model);
+}
+function sessionEur(record, eurPerUsd) {
+  const written = record.knownUsd === void 0 ? record.eur : void 0;
+  return written ?? sessionUsd(record) * (eurPerUsd ?? FALLBACK_EUR_PER_USD);
+}
+function runShare(whole, earlier, eurPerUsd) {
+  const rest = (total, of, digits) => Math.max(0, Number((total - earlier.reduce((sum, r) => sum + of(r), 0)).toFixed(digits)));
+  const share = {
+    ...whole,
+    input: rest(whole.input, (r) => r.input, 0),
+    cacheWrite: rest(whole.cacheWrite, (r) => r.cacheWrite, 0),
+    cacheRead: rest(whole.cacheRead, (r) => r.cacheRead, 0),
+    output: rest(whole.output, (r) => r.output, 0)
+  };
+  if (whole.usd !== void 0) share.usd = rest(whole.usd, sessionUsd, 4);
+  if (whole.knownUsd !== void 0) {
+    share.knownUsd = rest(whole.knownUsd, (r) => r.knownUsd ?? sessionUsd(r), 4);
+    if (share.usd !== void 0 && share.usd - share.knownUsd < 2e-4) delete share.knownUsd;
+  }
+  if (whole.eur !== void 0) {
+    share.eur = rest(whole.eur, (r) => whole.knownUsd === void 0 ? sessionEur(r, eurPerUsd) : shownEur([r], eurPerUsd).eur, 2);
+  }
+  return share;
+}
+function usedEur(sessions2, eurPerUsd) {
+  return sessions2.reduce((sum, s) => sum + sessionEur(s, eurPerUsd), 0);
+}
+function shownEur(sessions2, eurPerUsd) {
+  const eur = sessions2.reduce((sum, s) => sum + (s.knownUsd === void 0 ? sessionEur(s, eurPerUsd) : s.eur ?? s.knownUsd * (eurPerUsd ?? FALLBACK_EUR_PER_USD)), 0);
+  const mark = sessions2.some((s) => s.knownUsd !== void 0) ? "\u2265" : sessions2.some((s) => s.eur === void 0) ? "\u2248" : "";
+  return { eur, mark };
+}
+var DEFAULT_EUR_LIMIT, FALLBACK_EUR_PER_USD, EFFORT_LEVELS, LIMIT_NOTE;
+var init_ki_limit = __esm({
+  "src/lib/ki-limit.ts"() {
+    "use strict";
+    init_pricing();
+    DEFAULT_EUR_LIMIT = 2;
+    FALLBACK_EUR_PER_USD = 1;
+    EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"];
+    LIMIT_NOTE = "own-token-limit-for-this-ticket-exceeded";
+  }
+});
+
+// src/lib/sessions.ts
+function num(value) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
+}
+function str(value) {
+  return typeof value === "string" && value.trim() ? value : void 0;
+}
+function toRecord(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const o = raw;
+  const id = str(o.id);
+  if (!id) return null;
+  const record = {
+    id,
+    last: str(o.last) ?? "",
+    input: num(o.input),
+    cacheWrite: num(o.cacheWrite),
+    cacheRead: num(o.cacheRead),
+    output: num(o.output)
+  };
+  const run2 = str(o.run);
+  if (run2) record.run = run2;
+  if (typeof o.kb === "number" && Number.isFinite(o.kb)) record.kb = o.kb;
+  const model = str(o.model);
+  if (model) record.model = model;
+  const effort = str(o.effort);
+  if (effort) record.effort = effort;
+  const source = str(o.source);
+  if (source) record.source = source;
+  if (typeof o.usd === "number" && Number.isFinite(o.usd)) record.usd = o.usd;
+  if (typeof o.knownUsd === "number" && Number.isFinite(o.knownUsd)) record.knownUsd = o.knownUsd;
+  if (typeof o.eur === "number" && Number.isFinite(o.eur)) record.eur = o.eur;
+  const note = str(o.note);
+  if (note) record.note = note;
+  return record;
+}
+function parseSessions(value) {
+  if (typeof value !== "string" || !value.trim()) return [];
+  const out = [];
+  for (const line of value.split("\n")) {
+    const text = line.trim();
+    if (!text) continue;
+    try {
+      const record = toRecord(JSON.parse(text));
+      if (record) out.push(record);
+    } catch {
+    }
+  }
+  return out;
+}
+function serializeSessions(records) {
+  return records.map((r) => JSON.stringify(r)).join("\n");
+}
+function isSameRun(a, b) {
+  return a.id === b.id && a.run === b.run;
+}
+function upsertSession(value, record) {
+  const list = parseSessions(value);
+  const at = list.findIndex((r) => isSameRun(r, record));
+  if (at >= 0) list[at] = record;
+  else list.push(record);
+  return serializeSessions(list);
+}
+var SESSION_RUNNING_NOTE, SESSION_PAUSED_PREFIX, SESSION_OFFLINE_NOTE;
+var init_sessions = __esm({
+  "src/lib/sessions.ts"() {
+    "use strict";
+    SESSION_RUNNING_NOTE = "l\xE4uft";
+    SESSION_PAUSED_PREFIX = "pausiert";
+    SESSION_OFFLINE_NOTE = `${SESSION_PAUSED_PREFIX}: keine Verbindung`;
+  }
+});
+
+// src/lib/dod-gate.ts
+function returnAssignee(sessions2) {
+  const list = parseSessions(sessions2);
+  return list[list.length - 1]?.note === LIMIT_NOTE ? "Money" : "Human";
+}
+function resolveDodGate(task, target, config) {
+  if (isArchivedStatus(target) || !isTerminalStatus(target, config) || isTerminalStatus(task.status, config)) {
+    return { allowed: true };
+  }
+  if (task.progress && task.progress.total > 0) {
+    const { done, total } = task.progress;
+    if (done >= total) return { allowed: true };
+    return {
+      allowed: false,
+      kind: "open-dods",
+      message: `Cannot move ${task.id} to ${target}: ${total - done} of ${total} DODs open. It stays in ${task.status}.`
+    };
+  }
+  const returnTo = resolveColumnNameByRole(config, "ready") ?? config.board.columns[0] ?? task.status;
+  const assignee = returnAssignee(task.sessions);
+  return {
+    allowed: false,
+    kind: "no-dods",
+    returnTo,
+    assignee,
+    message: `Cannot move ${task.id} to ${target}: it has no DODs. It is now in ${returnTo}, assignee ${assignee}.`
+  };
+}
+function returnedFrontmatter(frontmatter, id, verdict) {
+  return { ...frontmatter, id, status: verdict.returnTo, assignee: verdict.assignee };
+}
+var init_dod_gate = __esm({
+  "src/lib/dod-gate.ts"() {
+    "use strict";
+    init_config();
+    init_dependencies();
+    init_ki_limit();
+    init_sessions();
+  }
+});
+
+// src/cli/lib/atomic-write.ts
+import { renameSync, unlinkSync as unlinkSync3, writeFileSync as writeFileSync2 } from "fs";
+function atomicWriteFileSync(path, content) {
+  const tmp = `${path}.${process.pid}.tmp`;
+  try {
+    writeFileSync2(tmp, content, "utf8");
+    renameSync(tmp, path);
+  } catch (e) {
+    try {
+      unlinkSync3(tmp);
+    } catch {
+    }
+    throw e;
+  }
+}
+var init_atomic_write = __esm({
+  "src/cli/lib/atomic-write.ts"() {
+    "use strict";
+  }
+});
+
+// src/lib/elements.ts
+function taskElements(value) {
+  const raw = typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
+  const out = [];
+  for (const entry of raw) {
+    if (typeof entry !== "string") continue;
+    const label = entry.trim();
+    if (label && !hasElement(out, label)) out.push(label);
+  }
+  return out;
+}
+function elementsValue(list) {
+  const clean2 = taskElements(list);
+  if (clean2.length === 0) return void 0;
+  if (clean2.length === 1) return clean2[0];
+  return clean2;
+}
+function hasElement(list, value) {
+  const key = keyOf(value);
+  return list.some((entry) => keyOf(entry) === key);
+}
+var keyOf;
+var init_elements = __esm({
+  "src/lib/elements.ts"() {
+    "use strict";
+    keyOf = (value) => value.trim().toLowerCase();
+  }
+});
+
 // src/lib/task-title-category.ts
 function taskCategory(frontmatter) {
   if (typeof frontmatter.category === "string" && frontmatter.category.trim()) {
@@ -917,15 +1300,264 @@ var init_task_title_category = __esm({
   }
 });
 
+// src/lib/rank.ts
+function midpoint(a, b) {
+  if (b !== null && a >= b) throw new Error(`${a} >= ${b}`);
+  if (a.slice(-1) === ZERO || b && b.slice(-1) === ZERO) throw new Error("trailing zero");
+  if (b) {
+    let n2 = 0;
+    while ((a[n2] || ZERO) === b[n2]) n2++;
+    if (n2 > 0) return b.slice(0, n2) + midpoint(a.slice(n2), b.slice(n2));
+  }
+  const digitA = a ? RANK_DIGITS.indexOf(a[0]) : 0;
+  const digitB = b !== null ? RANK_DIGITS.indexOf(b[0]) : RANK_DIGITS.length;
+  if (digitB - digitA > 1) return RANK_DIGITS[Math.round(0.5 * (digitA + digitB))];
+  if (b && b.length > 1) return b.slice(0, 1);
+  return RANK_DIGITS[digitA] + midpoint(a.slice(1), null);
+}
+function integerLength(head) {
+  if (head >= "a" && head <= "z") return head.charCodeAt(0) - "a".charCodeAt(0) + 2;
+  if (head >= "A" && head <= "Z") return "Z".charCodeAt(0) - head.charCodeAt(0) + 2;
+  throw new Error(`invalid rank head: ${head}`);
+}
+function integerPart(key) {
+  const length = integerLength(key[0]);
+  if (length > key.length) throw new Error(`invalid rank: ${key}`);
+  return key.slice(0, length);
+}
+function validate(key) {
+  if (key === SMALLEST_INTEGER) throw new Error(`invalid rank: ${key}`);
+  const integer = integerPart(key);
+  for (const ch of key) if (!RANK_DIGITS.includes(ch)) throw new Error(`invalid rank: ${key}`);
+  if (key.slice(integer.length).slice(-1) === ZERO) throw new Error(`invalid rank: ${key}`);
+}
+function incrementInteger(x) {
+  const [head, ...digits] = x.split("");
+  let carry = true;
+  for (let i = digits.length - 1; carry && i >= 0; i--) {
+    const d = RANK_DIGITS.indexOf(digits[i]) + 1;
+    if (d === RANK_DIGITS.length) digits[i] = ZERO;
+    else {
+      digits[i] = RANK_DIGITS[d];
+      carry = false;
+    }
+  }
+  if (carry) {
+    if (head === "Z") return "a" + ZERO;
+    if (head === "z") return null;
+    const h = String.fromCharCode(head.charCodeAt(0) + 1);
+    if (h > "a") digits.push(ZERO);
+    else digits.pop();
+    return h + digits.join("");
+  }
+  return head + digits.join("");
+}
+function decrementInteger(x) {
+  const [head, ...digits] = x.split("");
+  let borrow = true;
+  for (let i = digits.length - 1; borrow && i >= 0; i--) {
+    const d = RANK_DIGITS.indexOf(digits[i]) - 1;
+    if (d === -1) digits[i] = RANK_DIGITS.slice(-1);
+    else {
+      digits[i] = RANK_DIGITS[d];
+      borrow = false;
+    }
+  }
+  if (borrow) {
+    if (head === "a") return "Z" + RANK_DIGITS.slice(-1);
+    if (head === "A") return null;
+    const h = String.fromCharCode(head.charCodeAt(0) - 1);
+    if (h < "Z") digits.push(RANK_DIGITS.slice(-1));
+    else digits.pop();
+    return h + digits.join("");
+  }
+  return head + digits.join("");
+}
+function generateKeyBetween(a, b) {
+  if (a !== null) validate(a);
+  if (b !== null) validate(b);
+  if (a !== null && b !== null && a >= b) throw new Error(`${a} >= ${b}`);
+  if (a === null) {
+    if (b === null) return "a" + ZERO;
+    const ib2 = integerPart(b);
+    const fb2 = b.slice(ib2.length);
+    if (ib2 === SMALLEST_INTEGER) return ib2 + midpoint("", fb2);
+    if (ib2 < b) return ib2;
+    const decremented = decrementInteger(ib2);
+    if (decremented === null) throw new Error("cannot rank before this");
+    return decremented;
+  }
+  if (b === null) {
+    const ia2 = integerPart(a);
+    const fa2 = a.slice(ia2.length);
+    const incremented2 = incrementInteger(ia2);
+    return incremented2 === null ? ia2 + midpoint(fa2, null) : incremented2;
+  }
+  const ia = integerPart(a);
+  const fa = a.slice(ia.length);
+  const ib = integerPart(b);
+  const fb = b.slice(ib.length);
+  if (ia === ib) return ia + midpoint(fa, fb);
+  const incremented = incrementInteger(ia);
+  if (incremented === null) throw new Error("cannot rank after this");
+  if (incremented < b) return incremented;
+  return ia + midpoint(fa, null);
+}
+function isValidRank(value) {
+  if (typeof value !== "string" || value === "") return false;
+  try {
+    validate(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function compareRanks(a, b) {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+function rankAfterAll(ranks) {
+  let highest = null;
+  for (const rank of ranks) {
+    if (isValidRank(rank) && (highest === null || rank > highest)) highest = rank;
+  }
+  return generateKeyBetween(highest, null);
+}
+function rankForPosition(before, after, allRanks = [], current) {
+  const a = isValidRank(before) ? before : null;
+  const b = isValidRank(after) ? after : null;
+  if (isValidRank(current) && (a === null || a < current) && (b === null || current < b)) return current;
+  if (a !== null && b !== null) {
+    if (a < b) return generateKeyBetween(a, b);
+    return generateKeyBetween(a, null);
+  }
+  if (a !== null) return generateKeyBetween(a, null);
+  if (b !== null) return generateKeyBetween(null, b);
+  return rankAfterAll(allRanks);
+}
+var RANK_DIGITS, ZERO, SMALLEST_INTEGER;
+var init_rank = __esm({
+  "src/lib/rank.ts"() {
+    "use strict";
+    RANK_DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+    ZERO = RANK_DIGITS[0];
+    SMALLEST_INTEGER = "A" + ZERO.repeat(26);
+  }
+});
+
+// src/lib/comments.ts
+function commentLines(comment) {
+  const [first = "", ...rest] = comment.text.replace(/\r\n?/g, "\n").split("\n");
+  const edited = comment.edited ? ` edited=${comment.edited}` : "";
+  return [`[COMMENT ${comment.author} ${comment.at}${edited}] ${first}`, ...rest.map((line) => `[COMMENT] ${line}`)];
+}
+function readCommentLine(line, comments) {
+  const match = line.match(COMMENT_LINE);
+  if (!match) return false;
+  const [, author, at, edited, text = ""] = match;
+  if (author && at) {
+    comments.push({ author, at, ...edited ? { edited } : {}, text });
+    return true;
+  }
+  const last = comments[comments.length - 1];
+  if (!last) return false;
+  last.text += `
+${text}`;
+  return true;
+}
+function parseComments(value) {
+  const comments = [];
+  if (typeof value !== "string") return comments;
+  for (const line of value.split("\n")) readCommentLine(line, comments);
+  return comments;
+}
+function serializeComments(comments) {
+  return comments.flatMap(commentLines).join("\n");
+}
+function newComment(author, text, date = /* @__PURE__ */ new Date()) {
+  return { author, at: timestamp(date), text: text.replace(/\r\n?/g, "\n").trim() };
+}
+var COMMENT_KI, COMMENT_LINE, timestamp;
+var init_comments = __esm({
+  "src/lib/comments.ts"() {
+    "use strict";
+    COMMENT_KI = "KI";
+    COMMENT_LINE = /^\s*\[COMMENT(?: ([^\]\s]+) ([^\]\s]+?)(?: edited=([^\]\s]+))?)?\]\s?(.*)$/;
+    timestamp = (date = /* @__PURE__ */ new Date()) => date.toISOString().replace(/\.\d{3}Z$/, "Z");
+  }
+});
+
+// src/lib/questions.ts
+function parseQuestion(description, known = []) {
+  const intro = [];
+  const notes = [];
+  const options = [];
+  const attachments = [];
+  for (const line of (description ?? "").split("\n")) {
+    const attached = line.match(/^Attachment: (.+)$/);
+    if (attached) {
+      const value = attached[1].trim();
+      attachments.push(...known.includes(value) ? [value] : value.split(", ").map((name) => name.trim()).filter(Boolean));
+      continue;
+    }
+    const option = line.match(/^([A-Z]): (.*)$/);
+    if (option && option[1] === String.fromCharCode(65 + options.length) && notes.length === 0) {
+      options.push({ letter: option[1], text: option[2] });
+      continue;
+    }
+    if (notes.length > 0 || /^KI: /.test(line)) notes.push(line);
+    else if (options.length > 0) options[options.length - 1].text += `
+${line}`;
+    else intro.push(line);
+  }
+  for (const option of options) option.text = option.text.trim();
+  return { intro: intro.join("\n").trim(), options, attachments: [...new Set(attachments)], notes: notes.join("\n").trim() };
+}
+function questionLabel(item) {
+  return item.followUp ? `${item.question}.${item.followUp}` : String(item.question);
+}
+function chosenOption(item) {
+  return item.choice ?? (item.done && item.answer?.trim() ? OTHER : void 0);
+}
+function choose(item, choice) {
+  const { choice: _before, ...rest } = item;
+  return choice ? { ...rest, choice, done: true } : { ...rest, done: false };
+}
+function answerText(item) {
+  const choice = chosenOption(item);
+  if (!choice || choice === OTHER) return item.answer?.trim() ? item.answer : choice ? "Other (no text)" : void 0;
+  const option = parseQuestion(item.description).options.find((entry) => entry.letter === choice);
+  return option ? `${choice}: ${option.text}` : choice;
+}
+function insertQuestion(items, question, parent) {
+  const numbers = items.map((item) => item.question).filter((n2) => typeof n2 === "number");
+  if (parent === void 0) {
+    const added2 = { ...question, question: Math.max(0, ...numbers) + 1, asked: timestamp() };
+    return { items: [...items, added2], added: added2 };
+  }
+  const family = items.map((item, index) => item.question === parent ? index : -1).filter((index) => index >= 0);
+  const followUp = Math.max(0, ...family.map((index) => items[index].followUp ?? 0)) + 1;
+  const at = family[family.length - 1] + 1;
+  const added = { ...question, question: parent, followUp, asked: timestamp() };
+  return { items: [...items.slice(0, at), added, ...items.slice(at)], added };
+}
+var OTHER;
+var init_questions = __esm({
+  "src/lib/questions.ts"() {
+    "use strict";
+    init_comments();
+    OTHER = "other";
+  }
+});
+
 // src/lib/parser.ts
 function parseSimpleYaml(yaml) {
   if (!yaml || typeof yaml !== "string") return {};
   return readMapping(yaml.split("\n"), 0, 0).value;
 }
 function leadingSpaces(line) {
-  let n = 0;
-  while (line[n] === " ") n++;
-  return n;
+  let n2 = 0;
+  while (line[n2] === " ") n2++;
+  return n2;
 }
 function nextContentIndent(lines, from) {
   for (let i = from; i < lines.length; i++) {
@@ -941,14 +1573,14 @@ function unquoteScalar(raw) {
 function parseInlineArray(raw) {
   return raw.slice(1, -1).split(",").map((s) => s && typeof s === "string" ? s.trim().replace(/^["']|["']$/g, "") : "").filter(Boolean);
 }
-function readBlockScalar(lines, start) {
-  let probe2 = start;
+function readBlockScalar(lines, start2) {
+  let probe2 = start2;
   while (probe2 < lines.length && (lines[probe2] ?? "").trim() === "") probe2++;
-  if (probe2 >= lines.length) return { value: "", next: start };
+  if (probe2 >= lines.length) return { value: "", next: start2 };
   const indent = leadingSpaces(lines[probe2] ?? "");
-  if (indent <= 0) return { value: "", next: start };
+  if (indent <= 0) return { value: "", next: start2 };
   const block = [];
-  let i = start;
+  let i = start2;
   while (i < lines.length) {
     const line = lines[i] ?? "";
     if (line.trim() === "") {
@@ -963,9 +1595,9 @@ function readBlockScalar(lines, start) {
   while (block.length > 0 && block[block.length - 1] === "") block.pop();
   return { value: block.join("\n"), next: i };
 }
-function readMapping(lines, start, indent) {
+function readMapping(lines, start2, indent) {
   const obj = {};
-  let i = start;
+  let i = start2;
   while (i < lines.length) {
     const line = lines[i] ?? "";
     if (line.trim() === "") {
@@ -1054,24 +1686,33 @@ function taskOrder(task) {
   }
   return Number.MAX_SAFE_INTEGER;
 }
+function countChecklist(items) {
+  const count = (list) => list.length > 0 ? { done: list.filter((item) => item.done).length, total: list.length } : null;
+  return {
+    progress: count(items.filter((item) => typeof item.question !== "number")),
+    questions: count(items.filter((item) => typeof item.question === "number"))
+  };
+}
 function taskToBoardTask(task, defaultStatus = "Backlog") {
   const { frontmatter, body } = task;
   const { subtasks } = extractSubtasks(body);
-  const done = subtasks.filter((s) => s.done).length;
-  const total = subtasks.length;
   const status = normalizeStatus(frontmatter.status, defaultStatus);
   const tags = Array.isArray(frontmatter.tags) ? frontmatter.tags.filter((tag) => typeof tag === "string" && tag.trim().length > 0) : [];
-  const { id: _id, title: _title, status: _status, order: _order, created: _created, updated: _updated, archived: _archived, report: _report, category: _category, ...metadata } = frontmatter;
+  const { id: _id, title: _title, status: _status, order: _order, rank: _rank, created: _created, updated: _updated, done_at: _doneAt, backlog_checked: _backlogChecked, archived: _archived, report: _report, comments: _comments, category: _category, element: _element, attachments: _attachments, links: _links, ...metadata } = frontmatter;
   return {
     id: frontmatter.id || "",
     title: frontmatter.title || frontmatter.id || "Untitled task",
     checked: /done|termin|closed|complet/i.test(status),
     category: taskCategory(frontmatter),
+    // 📖 t96: `element:` is one value or a list; `element` keeps the first for older readers.
+    element: taskElements(frontmatter.element)[0] ?? null,
+    elements: taskElements(frontmatter.element),
     tags,
     assignee: typeof frontmatter.assignee === "string" && frontmatter.assignee ? frontmatter.assignee : null,
     priority: normalizePriority(frontmatter.priority),
+    rank: isValidRank(frontmatter.rank) ? frontmatter.rank : null,
     ownerType: normalizeOwnerType(frontmatter.ownerType),
-    progress: total > 0 ? { done, total } : null,
+    ...countChecklist(subtasks),
     // 📖 Effective last-activity epoch ms — `updated` when present, `created`
     // otherwise, null on a task carrying neither. Resolved once here so every
     // consumer (Age column, age sort) agrees on the same fallback chain.
@@ -1080,7 +1721,7 @@ function taskToBoardTask(task, defaultStatus = "Backlog") {
     frontmatter: metadata
   };
 }
-function buildColumnsFromTasks(tasks, configuredColumns = DEFAULT_COLUMNS) {
+function buildColumnsFromTasks(tasks, configuredColumns = DEFAULT_COLUMNS, doneColumn) {
   const columnNames = configuredColumns.length > 0 ? configuredColumns : DEFAULT_COLUMNS;
   const defaultStatus = columnNames[0] ?? DEFAULT_COLUMNS[0];
   const columnsByName = /* @__PURE__ */ new Map();
@@ -1088,11 +1729,22 @@ function buildColumnsFromTasks(tasks, configuredColumns = DEFAULT_COLUMNS) {
   for (const column of configured) columnsByName.set(column.name.toLowerCase(), column);
   const unknownColumns = [];
   const sortedTasks = [...tasks].filter((task) => Boolean(task.frontmatter.id)).filter((task) => !isArchived(task)).sort((a, b) => {
+    const rankA = isValidRank(a.frontmatter.rank) ? a.frontmatter.rank : null;
+    const rankB = isValidRank(b.frontmatter.rank) ? b.frontmatter.rank : null;
+    if (rankA && rankB && rankA !== rankB) return compareRanks(rankA, rankB);
+    if (rankA && !rankB) return -1;
+    if (!rankA && rankB) return 1;
     const byOrder = taskOrder(a) - taskOrder(b);
     if (byOrder !== 0) return byOrder;
     return a.frontmatter.id.localeCompare(b.frontmatter.id, void 0, { numeric: true });
   });
-  for (const task of sortedTasks) {
+  const doneKey = doneColumn?.toLowerCase();
+  const isDone = (task) => normalizeStatus(task.frontmatter.status, defaultStatus).toLowerCase() === doneKey;
+  const orderedTasks = doneKey === void 0 ? sortedTasks : [
+    ...sortedTasks.filter((task) => !isDone(task)),
+    ...sortedTasks.filter(isDone).sort((a, b) => doneTime(b.frontmatter) - doneTime(a.frontmatter))
+  ];
+  for (const task of orderedTasks) {
     const status = normalizeStatus(task.frontmatter.status, defaultStatus);
     let column = columnsByName.get(status.toLowerCase());
     if (!column) {
@@ -1107,27 +1759,66 @@ function buildColumnsFromTasks(tasks, configuredColumns = DEFAULT_COLUMNS) {
 function isArchived(task) {
   return String(task.frontmatter.archived) === "true";
 }
+function nextQuestionNumber(items) {
+  return items.reduce((max, item) => typeof item.question === "number" && item.question > max ? item.question : max, 0) + 1;
+}
 function extractSubtasks(body) {
   const subtasks = [];
   if (!body || typeof body !== "string") return { subtasks, bodyWithoutSubtasks: body ?? "" };
   const lines = body.split("\n");
   const kept = [];
   let inSubtaskSection = false;
+  let inQuestionSection = false;
+  let inCodeFence = false;
+  let joining = false;
+  const keep = (line) => {
+    if (joining) {
+      if (line.trim() === "") return;
+      if (kept.length > 0) kept.push("");
+      joining = false;
+    }
+    kept.push(line);
+  };
+  const keepHeading = (line) => {
+    if (inCodeFence || !OWN_HEADING.test(line)) {
+      keep(line);
+      return;
+    }
+    while (kept.length > 0 && kept[kept.length - 1].trim() === "") kept.pop();
+    joining = true;
+  };
   for (const line of lines) {
-    if (/^#{1,6}\s+(subtasks?|sous[- ]t[âa]ches?|crit[èe]res?)/i.test(line)) {
+    if (/^\s*(```|~~~)/.test(line)) inCodeFence = !inCodeFence;
+    if (SUBTASK_HEADING.test(line)) {
       inSubtaskSection = true;
-      kept.push(line);
+      inQuestionSection = false;
+      keepHeading(line);
       continue;
     }
-    if (/^#{1,6}\s+/.test(line) && inSubtaskSection) {
+    if (QUESTION_HEADING.test(line)) {
+      inQuestionSection = true;
       inSubtaskSection = false;
-      kept.push(line);
+      keepHeading(line);
+      continue;
+    }
+    if (/^#{1,6}\s+/.test(line) && (inSubtaskSection || inQuestionSection)) {
+      inSubtaskSection = false;
+      inQuestionSection = false;
+      keep(line);
       continue;
     }
     const m = line.match(/^\s*-\s+\[([ xX])\]\s*(.*)$/);
     if (m && inSubtaskSection) {
       const text = m[2]?.trim() ?? "";
       subtasks.push({ done: (m[1]?.toLowerCase() ?? "") === "x", text });
+      continue;
+    }
+    if (m && inQuestionSection) {
+      const raw = m[2]?.trim() ?? "";
+      const numbered = raw.match(/^Q\.(\d+)(?:\.(\d+))?:?\s*(.*)$/i);
+      const question = numbered ? Number(numbered[1]) : nextQuestionNumber(subtasks);
+      const followUp = numbered?.[2] ? { followUp: Number(numbered[2]) } : {};
+      subtasks.push({ done: (m[1]?.toLowerCase() ?? "") === "x", text: numbered ? (numbered[3] ?? "").trim() : raw, question, ...followUp });
       continue;
     }
     const descMatch = line.match(/^\s*\[DESC\]\s?(.*)$/);
@@ -1137,6 +1828,30 @@ function extractSubtasks(body) {
       subtask.description = subtask.description === void 0 ? nextLine : `${subtask.description}
 ${nextLine}`;
       continue;
+    }
+    const answerMatch = line.match(/^\s*\[ANSWER\]\s?(.*)$/);
+    if (answerMatch && subtasks.length > 0) {
+      const subtask = subtasks[subtasks.length - 1];
+      const nextLine = answerMatch[1] ?? "";
+      subtask.answer = subtask.answer === void 0 ? nextLine : `${subtask.answer}
+${nextLine}`;
+      continue;
+    }
+    const ownItem = inSubtaskSection || inQuestionSection ? subtasks[subtasks.length - 1] : void 0;
+    const fieldMatch = ownItem && line.match(/^\s*\[(CHOICE|ASSIGNEE|ASKED)\]\s*(\S+)\s*$/);
+    if (fieldMatch) {
+      const value = fieldMatch[2];
+      if (fieldMatch[1] === "CHOICE") ownItem.choice = value;
+      else if (fieldMatch[1] === "ASKED") ownItem.asked = value;
+      else if (value === "human" || value === "ki") ownItem.assignee = value;
+      continue;
+    }
+    if (ownItem) {
+      const comments = ownItem.comments ?? [];
+      if (readCommentLine(line, comments)) {
+        ownItem.comments = comments;
+        continue;
+      }
     }
     const reportMatch = line.match(/^\s*\[REPORT\]\s?(.*)$/);
     if (reportMatch && subtasks.length > 0) {
@@ -1162,16 +1877,112 @@ ${nextLine}` : nextLine;
 ${nextLine}` : nextLine;
       continue;
     }
-    kept.push(line);
+    keep(line);
   }
   return { subtasks, bodyWithoutSubtasks: kept.join("\n") };
 }
+function injectSubtasks(body, subtasks) {
+  const safeBody = typeof body === "string" ? body : "";
+  const safeSubtasks = Array.isArray(subtasks) ? subtasks : [];
+  const detailLines = (marker, value) => {
+    if (typeof value !== "string" || value.length === 0) return [];
+    return value.replace(/\r\n?/g, "\n").split("\n").map((line) => `  [${marker}] ${line}`);
+  };
+  const isQuestion2 = (item) => typeof item.question === "number";
+  const fieldLine = (marker, value) => value ? [`  [${marker}] ${value}`] : [];
+  const comments = (item) => (item.comments ?? []).flatMap(commentLines).map((line) => `  ${line}`);
+  const subtaskLines = safeSubtasks.filter((item) => !isQuestion2(item)).flatMap((subtask) => [
+    `- [${subtask.done ? "x" : " "}] ${(subtask.text ?? "").replace(/\r?\n/g, " ")}`,
+    ...fieldLine("ASSIGNEE", subtask.assignee),
+    ...detailLines("DESC", subtask.description),
+    ...detailLines("REPORT", subtask.report),
+    ...comments(subtask)
+  ]);
+  const questions = safeSubtasks.filter(isQuestion2);
+  const questionLines = questions.flatMap((question) => [
+    `- [${question.done ? "x" : " "}] Q.${questionLabel(question)}: ${(question.text ?? "").replace(/\r?\n/g, " ")}`,
+    ...fieldLine("ASKED", question.asked),
+    ...fieldLine("ASSIGNEE", question.assignee),
+    ...detailLines("DESC", question.description),
+    ...fieldLine("CHOICE", question.choice),
+    ...detailLines("ANSWER", question.answer),
+    ...detailLines("REPORT", question.report),
+    ...comments(question)
+  ]);
+  const hasQuestionSection = safeBody.split("\n").some((line) => QUESTION_HEADING.test(line));
+  const withQuestions = questions.length > 0 || hasQuestionSection ? injectSection(safeBody, QUESTION_HEADING, "## Questions", questionLines, SUBTASK_HEADING) : safeBody;
+  return injectSection(withQuestions, SUBTASK_HEADING, "## Subtasks", subtaskLines);
+}
+function injectSection(safeBody, heading, title2, itemLines, insertBefore) {
+  const lines = safeBody.split("\n");
+  let subtaskHeaderIdx = -1;
+  for (let i = 0; i < lines.length; i++) {
+    if (heading.test(lines[i] ?? "")) {
+      subtaskHeaderIdx = i;
+      break;
+    }
+  }
+  const subtaskLines = itemLines;
+  if (subtaskHeaderIdx === -1) {
+    if (subtaskLines.length === 0) return safeBody;
+    const beforeIdx = insertBefore ? lines.findIndex((line) => insertBefore.test(line)) : -1;
+    if (beforeIdx !== -1) {
+      const head = lines.slice(0, beforeIdx).join("\n").trimEnd();
+      const tail = lines.slice(beforeIdx).join("\n");
+      return `${head ? `${head}
+
+` : ""}${title2}
+
+${subtaskLines.join("\n")}
+
+${tail}`;
+    }
+    const prefix = safeBody.trim() ? safeBody.replace(/(\r?\n[ \t]*)+$/, "") : "";
+    return `${prefix ? `${prefix}
+
+` : ""}${title2}
+
+${subtaskLines.join("\n")}`;
+  }
+  let sectionEndIdx = subtaskHeaderIdx + 1;
+  while (sectionEndIdx < lines.length && !/^#{1,6}\s+/.test(lines[sectionEndIdx] ?? "")) {
+    sectionEndIdx++;
+  }
+  const preservedSectionLines = lines.slice(subtaskHeaderIdx + 1, sectionEndIdx).filter((line) => !/^\s*-\s+\[([ xX])\]\s*/.test(line) && !/^\s*\[(DESC|REPORT|ANSWER|CHOICE|ASSIGNEE|ASKED|COMMENT(?: [^\]]*)?)\]\s?/i.test(line) && !/^\s+(description|report):\s*/i.test(line));
+  while (preservedSectionLines[0]?.trim() === "") preservedSectionLines.shift();
+  while (preservedSectionLines[preservedSectionLines.length - 1]?.trim() === "") preservedSectionLines.pop();
+  const suffixLines = lines.slice(sectionEndIdx);
+  while (suffixLines[0]?.trim() === "") suffixLines.shift();
+  if (subtaskLines.length === 0 && preservedSectionLines.length === 0) {
+    const prefix = lines.slice(0, subtaskHeaderIdx).join("\n").trimEnd();
+    const suffix2 = suffixLines.join("\n");
+    return `${prefix}${prefix && suffix2 ? "\n\n" : ""}${suffix2}`;
+  }
+  const before = lines.slice(0, subtaskHeaderIdx + 1).join("\n");
+  const sectionParts = subtaskLines.length > 0 ? [subtaskLines.join("\n"), ...preservedSectionLines.length > 0 ? [preservedSectionLines.join("\n")] : []] : [preservedSectionLines.join("\n")];
+  const section2 = sectionParts.filter(Boolean).join("\n\n");
+  const suffix = suffixLines.join("\n");
+  return `${before}
+
+${section2}${suffix ? `
+
+${suffix}` : ""}`;
+}
+var SUBTASK_HEADING, QUESTION_HEADING, OWN_HEADING;
 var init_parser = __esm({
   "src/lib/parser.ts"() {
     "use strict";
+    init_elements();
     init_types();
     init_task_meta();
     init_task_title_category();
+    init_rank();
+    init_done_date();
+    init_comments();
+    init_questions();
+    SUBTASK_HEADING = /^#{1,6}\s+(subtasks?|sous[- ]t[âa]ches?|crit[èe]res?)/i;
+    QUESTION_HEADING = /^#{1,6}\s+questions?\s*$/i;
+    OWN_HEADING = /^## (Subtasks|Questions)\s*$/;
   }
 });
 
@@ -1198,7 +2009,8 @@ function serializeValue(key, value, lines, indent) {
     return;
   }
   if (typeof value === "string") {
-    if (value.includes("\n")) {
+    const list = indent === 0 && (key === "attachments" || key === "links" || key === "sessions" || key === "comments") && !value.endsWith("\n");
+    if (list || value.includes("\n")) {
       lines.push(`${pad}${key}: |`);
       const childPad = " ".repeat(indent + 2);
       for (const l of value.split("\n")) lines.push(l === "" ? "" : `${childPad}${l}`);
@@ -1264,10 +2076,11 @@ function slugifyTitle(title2, maxWords = SLUG_MAX_WORDS) {
   }
   return slug.replace(/^_+|_+$/g, "");
 }
-function buildTaskFilename(id, title2, category, takenFilenames = []) {
+function buildTaskFilename(id, title2, category, takenFilenames = [], mode = "descriptive") {
   const safeId = String(id ?? "").trim();
   if (!safeId) throw new Error("buildTaskFilename requires a task id");
   if (/[\\/]|^\.+$/.test(safeId)) throw new Error(`Unsafe task id for a filename: ${safeId}`);
+  if (mode === "id") return `${safeId}.md`;
   const sluggable = ID_LIKE.test(safeId);
   const categorySegment = sluggable ? normalizeCategorySegment(category ?? null) ?? categorySegmentFromTitle(title2 ?? "") : null;
   const slug = sluggable ? slugifyTitle(title2 ?? "") : "";
@@ -1281,8 +2094,8 @@ function buildTaskFilename(id, title2, category, takenFilenames = []) {
   const taken = new Set(takenFilenames.map((f) => f.toLowerCase()));
   if (!taken.has(candidate.toLowerCase())) return candidate;
   const stem = candidate.slice(0, -3);
-  for (let n = 2; n < 1e3; n += 1) {
-    const next = `${stem}${SLUG_SEPARATOR}${n}.md`;
+  for (let n2 = 2; n2 < 1e3; n2 += 1) {
+    const next = `${stem}${SLUG_SEPARATOR}${n2}.md`;
     if (!taken.has(next.toLowerCase())) return next;
   }
   throw new Error(`Could not find a free filename for task ${safeId}`);
@@ -1541,7 +2354,8 @@ function findTaskPath(kandownDir, taskId) {
 }
 function newTaskFilePath(kandownDir, id, title2, category) {
   const tasksDir = getTasksDir(kandownDir);
-  return join4(tasksDir, buildTaskFilename(id, title2, category, listTaskFilenames(tasksDir)));
+  const mode = loadConfig(kandownDir).board.taskFilenames;
+  return join4(tasksDir, buildTaskFilename(id, title2, category, listTaskFilenames(tasksDir), mode));
 }
 function writeTaskContent(kandownDir, id, content, options = {}) {
   const useGit = options.useGit !== false;
@@ -1552,15 +2366,17 @@ function writeTaskContent(kandownDir, id, content, options = {}) {
   const parsed = parseTaskFile(content);
   const fm = parsed.frontmatter;
   const parsedTitle = fm.title;
+  const mode = loadConfig(kandownDir).board.taskFilenames;
   const expectedName = buildTaskFilename(
     id,
     parsedTitle,
     categorySegmentFromFrontmatter(fm),
-    listTaskFilenames(previousDir)
+    listTaskFilenames(previousDir),
+    mode
   );
   let writeDir = previousDir;
   let writeName = previousName ?? expectedName;
-  if (previousName && previousName !== expectedName) {
+  if (mode !== "id" && previousName && previousName !== expectedName) {
     const previousParsed = parseTaskFilename(previousName);
     const nextCategory = categorySegmentFromFrontmatter(fm);
     const previousCategory = previousParsed?.category ?? null;
@@ -1625,7 +2441,7 @@ function readBoard(kandownDir) {
   return {
     frontmatter: null,
     title: "Project Kanban",
-    columns: buildColumnsFromTasks(tasks, config.board.columns)
+    columns: buildColumnsFromTasks(tasks, config.board.columns, terminalStatus(config))
   };
 }
 function readTask(kandownDir, taskId, defaultStatus) {
@@ -1654,6 +2470,13 @@ function readTask(kandownDir, taskId, defaultStatus) {
     }
   };
 }
+function writeReturnedTask(kandownDir, taskId, path, verdict) {
+  const previousContent = readFileSync4(path, "utf8");
+  const { frontmatter, body } = readTask(kandownDir, taskId);
+  const newContent = serializeTaskFile(stampUpdated(returnedFrontmatter(frontmatter, taskId, verdict)), body);
+  atomicWriteFileSync(path, newContent);
+  pushUndo(kandownDir, { type: "move", taskId, path, previousContent, newContent, timestamp: Date.now() });
+}
 function moveTaskToColumnDetailed(kandownDir, taskId, targetColumn) {
   const taskPath = findTaskPath(kandownDir, taskId);
   if (!taskPath) {
@@ -1680,12 +2503,22 @@ function moveTaskToColumnDetailed(kandownDir, taskId, targetColumn) {
         message: `Cannot move ${taskId} to ${targetColumn}: blocked by ${verdict.blockedBy.join(", ")}`
       };
     }
+    const dodVerdict = resolveDodGate({
+      id: taskId,
+      status: parsed.frontmatter.status || cfg.board.columns[0] || "Backlog",
+      progress: taskToBoardTask(parsed).progress,
+      sessions: parsed.frontmatter.sessions
+    }, targetColumn, cfg);
+    if (!dodVerdict.allowed) {
+      if (dodVerdict.kind === "no-dods") writeReturnedTask(kandownDir, taskId, taskPath, dodVerdict);
+      return { ok: false, reason: dodVerdict.kind, blockedBy: [], message: dodVerdict.message };
+    }
     const prevContent = readFileSync4(taskPath, "utf8");
-    const newContent = serializeTaskFile(stampUpdated({
+    const newContent = serializeTaskFile(stampUpdated(withDoneDate({
       ...parsed.frontmatter,
       id: taskId,
       status: targetColumn
-    }), parsed.body);
+    }, parsed.frontmatter.status, cfg)), parsed.body);
     atomicWriteFileSync(taskPath, newContent);
     pushUndo(kandownDir, {
       type: "move",
@@ -1796,8 +2629,8 @@ function createTaskInBoard(kandownDir, rawInput, status) {
   for (const id of ids) {
     const m = id.match(/^t(\d+)$/i);
     if (m) {
-      const n = parseInt(m[1], 10);
-      if (Number.isFinite(n) && n > maxN) maxN = n;
+      const n2 = parseInt(m[1], 10);
+      if (Number.isFinite(n2) && n2 > maxN) maxN = n2;
     }
   }
   const newId = `t${maxN + 1}`;
@@ -1831,12 +2664,20 @@ function createTaskInBoard(kandownDir, rawInput, status) {
   });
   const title2 = text.replace(/\s+/g, " ").trim() || rawInput;
   const { category, cleanTitle } = parseTaskTitle(title2);
-  const fm = stampUpdated({
+  const rank = rankAfterAll(ids.map((id) => {
+    try {
+      return readTask(kandownDir, id).frontmatter.rank;
+    } catch {
+      return null;
+    }
+  }));
+  const fm = stampUpdated(withDoneDate({
     id: newId,
+    rank,
     title: category ? cleanTitle : title2,
     status: targetStatus,
     created: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10)
-  });
+  }, void 0, loadConfig(kandownDir)));
   if (category) fm.category = category;
   if (priority) fm.priority = priority;
   if (assignee) fm.assignee = assignee;
@@ -1888,10 +2729,33 @@ function archiveTaskInBoard(kandownDir, taskId) {
     return false;
   }
 }
+function assignMissingRanks(kandownDir) {
+  const tasks = listTaskIds(kandownDir).flatMap((id) => {
+    try {
+      return [{ id, task: readTask(kandownDir, id) }];
+    } catch {
+      return [];
+    }
+  });
+  const unranked = tasks.filter(({ task }) => !isValidRank(task.frontmatter.rank)).sort((a, b) => a.id.localeCompare(b.id, void 0, { numeric: true }));
+  let last = rankAfterAll(tasks.map(({ task }) => task.frontmatter.rank));
+  const written = [];
+  for (const [index, { id, task }] of unranked.entries()) {
+    const path = findTaskPath(kandownDir, id);
+    if (!path) continue;
+    const rank = index === 0 ? last : generateKeyBetween(last, null);
+    last = rank;
+    atomicWriteFileSync(path, serializeTaskFile({ ...task.frontmatter, id, rank }, task.body));
+    written.push(id);
+  }
+  return written;
+}
 var init_board_reader = __esm({
   "src/cli/lib/board-reader.ts"() {
     "use strict";
     init_dependencies();
+    init_done_date();
+    init_dod_gate();
     init_atomic_write();
     init_parser();
     init_serializer();
@@ -1899,28 +2763,29 @@ var init_board_reader = __esm({
     init_task_filename();
     init_task_title_category();
     init_config2();
+    init_rank();
   }
 });
 
 // src/cli/lib/agent-migration.ts
-import { createHash } from "crypto";
+import { createHash as createHash2 } from "crypto";
 import {
-  existsSync as existsSync6,
-  mkdirSync as mkdirSync3,
-  readFileSync as readFileSync6,
-  renameSync as renameSync3,
-  unlinkSync as unlinkSync5
+  existsSync as existsSync8,
+  mkdirSync as mkdirSync6,
+  readFileSync as readFileSync9,
+  renameSync as renameSync5,
+  unlinkSync as unlinkSync6
 } from "fs";
-import { homedir as homedir2 } from "os";
-import { basename as basename2, extname, join as join6, resolve as resolve2 } from "path";
+import { homedir as homedir5 } from "os";
+import { basename as basename2, extname, join as join10, resolve as resolve3 } from "path";
 function sha256(path) {
-  return createHash("sha256").update(readFileSync6(path)).digest("hex");
+  return createHash2("sha256").update(readFileSync9(path)).digest("hex");
 }
 function migrateInstructionFile(directory, scope) {
-  const oldPath = join6(directory, "instructions.md");
-  const newPath = join6(directory, "kandown_work.md");
-  if (!existsSync6(oldPath)) return [];
-  if (existsSync6(newPath)) {
+  const oldPath = join10(directory, "instructions.md");
+  const newPath = join10(directory, "kandown_work.md");
+  if (!existsSync8(oldPath)) return [];
+  if (existsSync8(newPath)) {
     return [{
       severity: "warning",
       code: "instruction-conflict",
@@ -1930,7 +2795,7 @@ function migrateInstructionFile(directory, scope) {
       scope
     }];
   }
-  renameSync3(oldPath, newPath);
+  renameSync5(oldPath, newPath);
   return [{
     severity: "info",
     code: "instruction-renamed",
@@ -1943,10 +2808,10 @@ function migrateInstructionFile(directory, scope) {
 function collisionSafePath(directory, fileName) {
   const extension = extname(fileName);
   const stem = basename2(fileName, extension);
-  let candidate = join6(directory, fileName);
+  let candidate = join10(directory, fileName);
   let suffix = 1;
-  while (existsSync6(candidate)) {
-    candidate = join6(directory, `${stem}.${suffix}${extension}`);
+  while (existsSync8(candidate)) {
+    candidate = join10(directory, `${stem}.${suffix}${extension}`);
     suffix += 1;
   }
   return candidate;
@@ -1954,10 +2819,10 @@ function collisionSafePath(directory, fileName) {
 function migrateLegacyAgentDocs(kandownDir, knownHashes) {
   const events = [];
   for (const fileName of LEGACY_AGENT_DOCS) {
-    const legacyPath = join6(kandownDir, fileName);
-    if (!existsSync6(legacyPath)) continue;
+    const legacyPath = join10(kandownDir, fileName);
+    if (!existsSync8(legacyPath)) continue;
     if (knownHashes.has(sha256(legacyPath))) {
-      unlinkSync5(legacyPath);
+      unlinkSync6(legacyPath);
       events.push({
         severity: "info",
         code: "generated-doc-removed",
@@ -1966,10 +2831,10 @@ function migrateLegacyAgentDocs(kandownDir, knownHashes) {
       });
       continue;
     }
-    const backupDir = join6(kandownDir, "legacy-agent-docs");
-    mkdirSync3(backupDir, { recursive: true });
+    const backupDir = join10(kandownDir, "legacy-agent-docs");
+    mkdirSync6(backupDir, { recursive: true });
     const backupPath = collisionSafePath(backupDir, fileName);
-    renameSync3(legacyPath, backupPath);
+    renameSync5(legacyPath, backupPath);
     events.push({
       severity: "warning",
       code: "legacy-doc-backed-up",
@@ -1982,18 +2847,18 @@ function migrateLegacyAgentDocs(kandownDir, knownHashes) {
 }
 function splitPreservingLineEndings(content) {
   const lines = [];
-  let start = 0;
+  let start2 = 0;
   for (let index = 0; index < content.length; index += 1) {
     const character = content[index];
     if (character !== "\n" && character !== "\r") continue;
     const isCrLf = character === "\r" && content[index + 1] === "\n";
     const ending = isCrLf ? "\r\n" : character;
-    lines.push({ body: content.slice(start, index), ending });
+    lines.push({ body: content.slice(start2, index), ending });
     if (isCrLf) index += 1;
-    start = index + 1;
+    start2 = index + 1;
   }
-  if (start < content.length) {
-    lines.push({ body: content.slice(start), ending: "" });
+  if (start2 < content.length) {
+    lines.push({ body: content.slice(start2), ending: "" });
   }
   return lines;
 }
@@ -2008,8 +2873,8 @@ function preferredLineEnding(content) {
 }
 function migrateAgentInstructions(kandownDir, options = {}) {
   const events = [];
-  const projectDirectory = resolve2(kandownDir);
-  const globalDirectory = resolve2(options.homeDir ?? homedir2(), ".kandown");
+  const projectDirectory = resolve3(kandownDir);
+  const globalDirectory = resolve3(options.homeDir ?? homedir5(), ".kandown");
   events.push(...migrateInstructionFile(projectDirectory, "project"));
   events.push(...migrateLegacyAgentDocs(
     projectDirectory,
@@ -2021,8 +2886,8 @@ function migrateAgentInstructions(kandownDir, options = {}) {
   return events;
 }
 function ensureAgentBootstrap(projectRoot) {
-  const agentsPath = join6(projectRoot, "AGENTS.md");
-  if (!existsSync6(agentsPath)) {
+  const agentsPath = join10(projectRoot, "AGENTS.md");
+  if (!existsSync8(agentsPath)) {
     atomicWriteFileSync(agentsPath, `${AGENT_BOOTSTRAP_LINE}
 `);
     return [{
@@ -2032,7 +2897,7 @@ function ensureAgentBootstrap(projectRoot) {
       path: agentsPath
     }];
   }
-  const content = readFileSync6(agentsPath, "utf8");
+  const content = readFileSync9(agentsPath, "utf8");
   const lines = splitPreservingLineEndings(content);
   const markedIndexes = lines.map((line, index) => line.body.includes(AGENT_BOOTSTRAP_MARKER) ? index : -1).filter((index) => index >= 0);
   if (markedIndexes.length === 0) {
@@ -2079,8 +2944,8 @@ var init_agent_migration = __esm({
 });
 
 // src/cli/lib/agents-config.ts
-import { existsSync as existsSync7, readFileSync as readFileSync7 } from "fs";
-import { join as join7 } from "path";
+import { existsSync as existsSync9, readFileSync as readFileSync10 } from "fs";
+import { join as join11 } from "path";
 function defaultAgentsConfig() {
   return {
     version: AGENTS_CONFIG_VERSION,
@@ -2114,11 +2979,11 @@ function defaultAgentsConfig() {
   };
 }
 function loadAgentsConfig(kandownDir) {
-  const path = join7(kandownDir, "agents.json");
-  if (!existsSync7(path)) return defaultAgentsConfig();
+  const path = join11(kandownDir, "agents.json");
+  if (!existsSync9(path)) return defaultAgentsConfig();
   let raw;
   try {
-    raw = JSON.parse(readFileSync7(path, "utf8"));
+    raw = JSON.parse(readFileSync10(path, "utf8"));
   } catch (e) {
     const err3 = e;
     if (err3.code === "ENOENT") return defaultAgentsConfig();
@@ -2161,7 +3026,7 @@ function resolveCascade(raw) {
   };
 }
 function saveAgentsConfig(kandownDir, config) {
-  const path = join7(kandownDir, "agents.json");
+  const path = join11(kandownDir, "agents.json");
   atomicWriteFileSync(path, JSON.stringify(config, null, 2) + "\n");
 }
 var AGENTS_CONFIG_VERSION, DEFAULT_CASCADE;
@@ -2178,20 +3043,20 @@ var init_agents_config = __esm({
 });
 
 // src/cli/lib/init.ts
-import { existsSync as existsSync8, mkdirSync as mkdirSync4, copyFileSync, readdirSync as readdirSync3, statSync as statSync3 } from "fs";
-import { join as join8 } from "path";
+import { existsSync as existsSync10, mkdirSync as mkdirSync7, copyFileSync, readdirSync as readdirSync5, statSync as statSync4 } from "fs";
+import { join as join12 } from "path";
 function copyRecursive(src, dest) {
   const errors = [];
   try {
-    if (!existsSync8(dest)) mkdirSync4(dest, { recursive: true });
-    const entries = readdirSync3(src);
+    if (!existsSync10(dest)) mkdirSync7(dest, { recursive: true });
+    const entries = readdirSync5(src);
     for (const entry of entries) {
-      const srcPath = join8(src, entry);
-      const destPath = join8(dest, entry);
+      const srcPath = join12(src, entry);
+      const destPath = join12(dest, entry);
       try {
-        if (statSync3(srcPath).isDirectory()) {
+        if (statSync4(srcPath).isDirectory()) {
           errors.push(...copyRecursive(srcPath, destPath));
-        } else if (!existsSync8(destPath)) {
+        } else if (!existsSync10(destPath)) {
           copyFileSync(srcPath, destPath);
         }
       } catch (error) {
@@ -2204,16 +3069,16 @@ function copyRecursive(src, dest) {
   return errors;
 }
 function writeAgentsCatalog(kandownDir) {
-  const path = join8(kandownDir, "agents.json");
-  if (existsSync8(path)) return;
+  const path = join12(kandownDir, "agents.json");
+  if (existsSync10(path)) return;
   try {
     saveAgentsConfig(kandownDir, defaultAgentsConfig());
   } catch {
   }
 }
 function writeKandownGitignore(kandownDir) {
-  const path = join8(kandownDir, ".gitignore");
-  if (existsSync8(path)) return;
+  const path = join12(kandownDir, ".gitignore");
+  if (existsSync10(path)) return;
   try {
     atomicWriteFileSync(path, KANDOWN_GITIGNORE);
   } catch {
@@ -2221,27 +3086,27 @@ function writeKandownGitignore(kandownDir) {
 }
 function doInit(kandownDir) {
   try {
-    mkdirSync4(kandownDir, { recursive: true });
-    const htmlSrc = join8(PKG_ROOT, "dist", "index.html");
-    const htmlDest = join8(kandownDir, "kandown.html");
-    if (existsSync8(htmlSrc)) {
+    mkdirSync7(kandownDir, { recursive: true });
+    const htmlSrc = join12(PKG_ROOT, "dist", "index.html");
+    const htmlDest = join12(kandownDir, "kandown.html");
+    if (existsSync10(htmlSrc)) {
       copyFileSync(htmlSrc, htmlDest);
     }
     migrateAgentInstructions(kandownDir);
-    ensureAgentBootstrap(join8(kandownDir, ".."));
+    ensureAgentBootstrap(join12(kandownDir, ".."));
     writeKandownGitignore(kandownDir);
-    const templatesDir = join8(PKG_ROOT, "templates");
-    if (existsSync8(templatesDir)) {
-      if (!existsSync8(join8(kandownDir, "README.md")) && existsSync8(join8(templatesDir, "README.md"))) {
-        copyFileSync(join8(templatesDir, "README.md"), join8(kandownDir, "README.md"));
+    const templatesDir = join12(PKG_ROOT, "templates");
+    if (existsSync10(templatesDir)) {
+      if (!existsSync10(join12(kandownDir, "README.md")) && existsSync10(join12(templatesDir, "README.md"))) {
+        copyFileSync(join12(templatesDir, "README.md"), join12(kandownDir, "README.md"));
       }
-      const tasksSrc = join8(templatesDir, "tasks");
+      const tasksSrc = join12(templatesDir, "tasks");
       const tasksDest = getTasksDir(kandownDir);
-      if (!existsSync8(tasksDest) && existsSync8(tasksSrc)) {
+      if (!existsSync10(tasksDest) && existsSync10(tasksSrc)) {
         copyRecursive(tasksSrc, tasksDest);
       }
-      if (!existsSync8(join8(kandownDir, "kandown.json")) && existsSync8(join8(templatesDir, "kandown.json"))) {
-        copyFileSync(join8(templatesDir, "kandown.json"), join8(kandownDir, "kandown.json"));
+      if (!existsSync10(join12(kandownDir, "kandown.json")) && existsSync10(join12(templatesDir, "kandown.json"))) {
+        copyFileSync(join12(templatesDir, "kandown.json"), join12(kandownDir, "kandown.json"));
       }
     }
     writeAgentsCatalog(kandownDir);
@@ -2274,9 +3139,9 @@ extensions/trust.json
 });
 
 // src/cli/lib/cli-shared.ts
-import { existsSync as existsSync9, readFileSync as readFileSync8 } from "fs";
-import { homedir as homedir3 } from "os";
-import { join as join9, resolve as resolve3, basename as basename3, dirname as dirname4 } from "path";
+import { existsSync as existsSync11, readFileSync as readFileSync11 } from "fs";
+import { homedir as homedir6 } from "os";
+import { join as join13, resolve as resolve4, basename as basename3, dirname as dirname4 } from "path";
 import { spawn as spawn4 } from "child_process";
 function log(msg) {
   console.log(msg);
@@ -2341,35 +3206,35 @@ function stripFirstPositional(args, value) {
 }
 function resolveKandownDir(pathArg = ".kandown", cwd = process.cwd()) {
   if (pathArg !== ".kandown") {
-    return resolve3(cwd, pathArg);
+    return resolve4(cwd, pathArg);
   }
-  const startDir = resolve3(cwd);
-  const homeDir = homedir3();
+  const startDir = resolve4(cwd);
+  const homeDir = homedir6();
   let currentDir = startDir;
   while (true) {
     const isHomeBoundary = currentDir === homeDir && currentDir !== startDir;
     if (!isHomeBoundary) {
-      if (basename3(currentDir) === ".kandown" && existsSync9(join9(currentDir, "kandown.json"))) {
+      if (basename3(currentDir) === ".kandown" && existsSync11(join13(currentDir, "kandown.json"))) {
         return currentDir;
       }
-      const candidate = join9(currentDir, ".kandown");
-      if (existsSync9(join9(candidate, "kandown.json"))) {
+      const candidate = join13(currentDir, ".kandown");
+      if (existsSync11(join13(candidate, "kandown.json"))) {
         return candidate;
       }
     }
     if (currentDir === homeDir) break;
-    if (existsSync9(join9(currentDir, ".git"))) break;
+    if (existsSync11(join13(currentDir, ".git"))) break;
     const parentDir = dirname4(currentDir);
     if (parentDir === currentDir) break;
     currentDir = parentDir;
   }
-  return resolve3(cwd, pathArg);
+  return resolve4(cwd, pathArg);
 }
 function ensureKandownDir(rawArgs) {
   const args = parseArgs(rawArgs);
   const cwd = process.cwd();
   const kandownDir = resolveKandownDir(args.path, cwd);
-  if (!existsSync9(kandownDir)) {
+  if (!existsSync11(kandownDir)) {
     info(`No .kandown/ found \u2014 auto-initializing ${c.bold}${kandownDir}${c.reset}`);
     if (!doInit(kandownDir)) {
       err(`Could not auto-initialize Kandown at ${c.bold}${kandownDir}${c.reset}`);
@@ -2399,6 +3264,10 @@ ${c.bold}COMMANDS:${c.reset}
   undo [--list]       Undo the last board change (or list the journal)
   run [id]            Cascade: run ready tasks via assigned agents (DAG chain)
   agents              List detected AI agents + catalog (.kandown/agents.json)
+  ki --modus <m>      Script of t107: Claude works the tickets of the checked columns (m: vorsichtig|auto|alles)
+                      only one per project; --ersetzen ends the running one first
+                      restarts itself when a newer version is installed (runs end first)
+                      settings (runs at once per source, VM): .kandown/ki.json
   extension           Manage extensions (list/enable/disable/install/create)
   plugin              Author plugins (create/build/check/dev/brief/publish)
   workflow            Manage workflows, templates, store installs and updates
@@ -2484,7 +3353,7 @@ function newTaskPath(kandownDir, id, title2, category) {
 }
 function nextTaskId(kandownDir) {
   const ids = new Set(listTaskIds(kandownDir));
-  for (const name of listTaskFilenames(join9(getTasksDir(kandownDir), "archive"))) {
+  for (const name of listTaskFilenames(join13(getTasksDir(kandownDir), "archive"))) {
     const id = taskIdFromFilename(name);
     if (id) ids.add(id);
   }
@@ -2498,7 +3367,7 @@ function nextTaskId(kandownDir) {
 function readTaskFile(kandownDir, id) {
   const path = findTaskPath2(kandownDir, id);
   if (!path) return null;
-  const parsed = parseTaskFile(readFileSync8(path, "utf8"));
+  const parsed = parseTaskFile(readFileSync11(path, "utf8"));
   return {
     path,
     frontmatter: { ...parsed.frontmatter, id: parsed.frontmatter.id || id },
@@ -2524,8 +3393,8 @@ async function launchTui(screen, kandownDir) {
     info(`TUI skipped because stdin is not interactive. Use ${c.cyan}kandown daemon status${c.reset} to inspect the web daemon.`);
     return;
   }
-  const tuiPath = join9(PKG_ROOT, "bin", "tui.js");
-  if (!existsSync9(tuiPath)) {
+  const tuiPath = join13(PKG_ROOT, "bin", "tui.js");
+  if (!existsSync11(tuiPath)) {
     err(`TUI binary not found at ${tuiPath}`);
     process.exit(1);
   }
@@ -2583,6 +3452,7 @@ var init_cli_shared = __esm({
       "version",
       "run",
       "agents",
+      "ki",
       "reslug",
       "undo",
       "extension",
@@ -3490,15 +4360,15 @@ __export(workflows_store_exports, {
   installStoreWorkflow: () => installStoreWorkflow,
   previewWorkflowUpdate: () => previewWorkflowUpdate
 });
-import { createHash as createHash3 } from "crypto";
-import { existsSync as existsSync22, readFileSync as readFileSync22 } from "fs";
-import { join as join29 } from "path";
+import { createHash as createHash4 } from "crypto";
+import { existsSync as existsSync28, readFileSync as readFileSync28 } from "fs";
+import { join as join35 } from "path";
 function installFilePath(kandownDir) {
-  return join29(kandownDir, "workflow-installs.json");
+  return join35(kandownDir, "workflow-installs.json");
 }
 function readInstalls(kandownDir) {
   try {
-    const parsed = JSON.parse(readFileSync22(installFilePath(kandownDir), "utf8"));
+    const parsed = JSON.parse(readFileSync28(installFilePath(kandownDir), "utf8"));
     return parsed.version === 1 && parsed.installs && typeof parsed.installs === "object" ? parsed : { version: 1, installs: {} };
   } catch {
     return { version: 1, installs: {} };
@@ -3536,7 +4406,7 @@ async function fetchPackage(entry) {
   const response = await fetch(`${rawBase(entry)}/${entry.capsule}`, { headers: { Accept: "text/markdown" } });
   if (!response.ok) throw new Error(`Capsule fetch failed: HTTP ${response.status}`);
   const capsule = await response.text();
-  const checksum = createHash3("sha256").update(capsule).digest("hex");
+  const checksum = createHash4("sha256").update(capsule).digest("hex");
   if (checksum !== entry.sha256.toLowerCase()) throw new Error("Workflow capsule checksum does not match the approved index.");
   const imported = importWorkflowCapsule(capsule);
   if (!imported.ok) throw new Error(imported.errors.map((item) => `${item.path}: ${item.message}`).join("; "));
@@ -3554,7 +4424,7 @@ async function fetchPackage(entry) {
 }
 async function installStoreWorkflow(kandownDir, entry) {
   try {
-    if (existsSync22(join29(kandownDir, "workflows", entry.id))) return { ok: false, error: `Workflow ${entry.id} already exists.` };
+    if (existsSync28(join35(kandownDir, "workflows", entry.id))) return { ok: false, error: `Workflow ${entry.id} already exists.` };
     const { workflow } = await fetchPackage(entry);
     writeWorkflowPackage(kandownDir, workflow);
     const installs = readInstalls(kandownDir);
@@ -3618,38 +4488,38 @@ var init_workflows_store = __esm({
 });
 
 // src/cli/lib/workflows-cli.ts
-import { existsSync as existsSync23, mkdirSync as mkdirSync12, readFileSync as readFileSync23, readdirSync as readdirSync9, statSync as statSync7, unlinkSync as unlinkSync7 } from "fs";
-import { basename as basename10, join as join30, resolve as resolve10 } from "path";
+import { existsSync as existsSync29, mkdirSync as mkdirSync16, readFileSync as readFileSync29, readdirSync as readdirSync13, statSync as statSync10, unlinkSync as unlinkSync8 } from "fs";
+import { basename as basename13, join as join36, resolve as resolve13 } from "path";
 function sourceFiles(directory, prefix = "") {
   const files = {};
-  for (const name of readdirSync9(directory)) {
-    const absolute = join30(directory, name);
-    const relative3 = prefix ? `${prefix}/${name}` : name;
-    if (statSync7(absolute).isDirectory()) Object.assign(files, sourceFiles(absolute, relative3));
-    else files[relative3] = readFileSync23(absolute, "utf8");
+  for (const name of readdirSync13(directory)) {
+    const absolute = join36(directory, name);
+    const relative4 = prefix ? `${prefix}/${name}` : name;
+    if (statSync10(absolute).isDirectory()) Object.assign(files, sourceFiles(absolute, relative4));
+    else files[relative4] = readFileSync29(absolute, "utf8");
   }
   return files;
 }
 function workflowRoots(kandownDir) {
   return [
-    { directory: join30(kandownDir, "workflows"), source: "local" },
-    { directory: join30(PKG_ROOT, "templates", "workflows"), source: "built-in" }
+    { directory: join36(kandownDir, "workflows"), source: "local" },
+    { directory: join36(PKG_ROOT, "templates", "workflows"), source: "built-in" }
   ];
 }
 function installedStoreIds(kandownDir) {
   try {
-    const raw = JSON.parse(readFileSync23(join30(kandownDir, "workflow-installs.json"), "utf8"));
+    const raw = JSON.parse(readFileSync29(join36(kandownDir, "workflow-installs.json"), "utf8"));
     return new Set(Object.keys(raw.installs ?? {}));
   } catch {
     return /* @__PURE__ */ new Set();
   }
 }
 function workflowDirectory(kandownDir, id) {
-  return workflowRoots(kandownDir).map((root) => ({ directory: join30(root.directory, id), source: root.source })).find((item) => existsSync23(join30(item.directory, "manifest.json"))) ?? null;
+  return workflowRoots(kandownDir).map((root) => ({ directory: join36(root.directory, id), source: root.source })).find((item) => existsSync29(join36(item.directory, "manifest.json"))) ?? null;
 }
 function packageDirectories(root) {
-  if (!existsSync23(root)) return [];
-  return readdirSync9(root, { withFileTypes: true }).filter((entry) => entry.isDirectory() && existsSync23(join30(root, entry.name, "manifest.json"))).map((entry) => join30(root, entry.name));
+  if (!existsSync29(root)) return [];
+  return readdirSync13(root, { withFileTypes: true }).filter((entry) => entry.isDirectory() && existsSync29(join36(root, entry.name, "manifest.json"))).map((entry) => join36(root, entry.name));
 }
 function compatibilityError(workflow) {
   const minimum = workflow.manifest.minKandownVersion;
@@ -3661,7 +4531,7 @@ function listWorkflowPackages(kandownDir) {
   const summaries = /* @__PURE__ */ new Map();
   for (const root of workflowRoots(kandownDir)) {
     for (const directory of packageDirectories(root.directory)) {
-      let rawId = basename10(directory);
+      let rawId = basename13(directory);
       let name = rawId;
       let version = "unknown";
       let description = "";
@@ -3699,8 +4569,8 @@ function listWorkflowPackages(kandownDir) {
 function loadWorkflowById(kandownDir, id) {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) throw new Error("Workflow id must be kebab-case.");
   for (const root of workflowRoots(kandownDir)) {
-    const directory = join30(root.directory, id);
-    if (!existsSync23(join30(directory, "manifest.json"))) continue;
+    const directory = join36(root.directory, id);
+    if (!existsSync29(join36(directory, "manifest.json"))) continue;
     const result = loadWorkflowPackage(sourceFiles(directory));
     if (!result.ok) throw new Error(result.errors.map((item) => `${item.path}: ${item.message}`).join("; "));
     const incompatible = compatibilityError(result.value);
@@ -3749,7 +4619,7 @@ function updateLocalWorkflowFile(kandownDir, id, path, content) {
   const nextFiles = { ...sourceFiles(located.directory), [path]: content };
   const validated = loadWorkflowPackage(nextFiles);
   if (!validated.ok) throw new Error(validated.errors.map((item) => `${item.path}: ${item.message}`).join("; "));
-  atomicWriteFileSync(join30(located.directory, path), content);
+  atomicWriteFileSync(join36(located.directory, path), content);
   return validated.value;
 }
 function presetColumns(workflow) {
@@ -3790,6 +4660,8 @@ function previewBoardPreset(kandownDir, id) {
 function applyBoardPreset(kandownDir, id) {
   const preview = previewBoardPreset(kandownDir, id);
   const preset = presetColumns(loadWorkflowById(kandownDir, id));
+  const before = loadConfig(kandownDir);
+  const doneAfter = preset.find((column) => column.role === "terminal")?.name ?? preview.targetColumns.at(-1);
   for (const taskId of listTaskIds(kandownDir)) {
     const task = readTask(kandownDir, taskId);
     const from = task.frontmatter.status ?? preview.currentColumns[0];
@@ -3797,7 +4669,11 @@ function applyBoardPreset(kandownDir, id) {
     if (to === from) continue;
     const path = findTaskPath(kandownDir, taskId);
     if (!path) continue;
-    atomicWriteFileSync(path, serializeTaskFile(stampUpdated({ ...task.frontmatter, status: to }), task.body));
+    atomicWriteFileSync(path, serializeTaskFile(stampUpdated(doneDateOnWrite(
+      { ...task.frontmatter, status: to },
+      isDoneColumn(from, before),
+      to === doneAfter
+    )), task.body));
   }
   const config = loadConfig(kandownDir);
   const nextMeta = {};
@@ -3809,32 +4685,32 @@ function applyBoardPreset(kandownDir, id) {
   return preview;
 }
 function writeWorkflowPackage(kandownDir, workflow) {
-  const directory = join30(kandownDir, "workflows", workflow.manifest.id);
-  if (existsSync23(directory)) throw new Error(`Local workflow "${workflow.manifest.id}" already exists.`);
-  mkdirSync12(join30(directory, "templates"), { recursive: true });
-  atomicWriteFileSync(join30(directory, "manifest.json"), `${JSON.stringify(workflow.manifest, null, 2)}
+  const directory = join36(kandownDir, "workflows", workflow.manifest.id);
+  if (existsSync29(directory)) throw new Error(`Local workflow "${workflow.manifest.id}" already exists.`);
+  mkdirSync16(join36(directory, "templates"), { recursive: true });
+  atomicWriteFileSync(join36(directory, "manifest.json"), `${JSON.stringify(workflow.manifest, null, 2)}
 `);
-  atomicWriteFileSync(join30(directory, workflow.protocol.path), workflow.protocol.content);
-  if (workflow.guide) atomicWriteFileSync(join30(directory, workflow.guide.path), workflow.guide.content);
-  if (workflow.boardPreset) atomicWriteFileSync(join30(directory, workflow.boardPreset.path), workflow.boardPreset.content);
-  for (const template of workflow.taskTemplates) atomicWriteFileSync(join30(directory, template.file), template.content);
+  atomicWriteFileSync(join36(directory, workflow.protocol.path), workflow.protocol.content);
+  if (workflow.guide) atomicWriteFileSync(join36(directory, workflow.guide.path), workflow.guide.content);
+  if (workflow.boardPreset) atomicWriteFileSync(join36(directory, workflow.boardPreset.path), workflow.boardPreset.content);
+  for (const template of workflow.taskTemplates) atomicWriteFileSync(join36(directory, template.file), template.content);
   return directory;
 }
 function replaceStoreWorkflowPackage(kandownDir, workflow) {
   if (!installedStoreIds(kandownDir).has(workflow.manifest.id)) throw new Error("Only store-installed workflows can be updated in place.");
-  const directory = join30(kandownDir, "workflows", workflow.manifest.id);
+  const directory = join36(kandownDir, "workflows", workflow.manifest.id);
   const declared = new Set(["manifest.json", workflow.protocol.path, workflow.guide?.path, workflow.boardPreset?.path, ...workflow.taskTemplates.map((item) => item.file)].filter((item) => Boolean(item)));
-  if (existsSync23(directory)) {
-    for (const path of Object.keys(sourceFiles(directory))) if (!declared.has(path)) unlinkSync7(join30(directory, path));
-  } else mkdirSync12(join30(directory, "templates"), { recursive: true });
-  atomicWriteFileSync(join30(directory, "manifest.json"), `${JSON.stringify(workflow.manifest, null, 2)}
+  if (existsSync29(directory)) {
+    for (const path of Object.keys(sourceFiles(directory))) if (!declared.has(path)) unlinkSync8(join36(directory, path));
+  } else mkdirSync16(join36(directory, "templates"), { recursive: true });
+  atomicWriteFileSync(join36(directory, "manifest.json"), `${JSON.stringify(workflow.manifest, null, 2)}
 `);
-  atomicWriteFileSync(join30(directory, workflow.protocol.path), workflow.protocol.content);
-  if (workflow.guide) atomicWriteFileSync(join30(directory, workflow.guide.path), workflow.guide.content);
-  if (workflow.boardPreset) atomicWriteFileSync(join30(directory, workflow.boardPreset.path), workflow.boardPreset.content);
+  atomicWriteFileSync(join36(directory, workflow.protocol.path), workflow.protocol.content);
+  if (workflow.guide) atomicWriteFileSync(join36(directory, workflow.guide.path), workflow.guide.content);
+  if (workflow.boardPreset) atomicWriteFileSync(join36(directory, workflow.boardPreset.path), workflow.boardPreset.content);
   for (const template of workflow.taskTemplates) {
-    mkdirSync12(join30(directory, "templates"), { recursive: true });
-    atomicWriteFileSync(join30(directory, template.file), template.content);
+    mkdirSync16(join36(directory, "templates"), { recursive: true });
+    atomicWriteFileSync(join36(directory, template.file), template.content);
   }
   return directory;
 }
@@ -3935,8 +4811,8 @@ ${workflow.guide.content}` : ""}`);
       return;
     }
     if (sub === "validate" || sub === "pack") {
-      const directory = resolve10(args.positional[1] ?? "");
-      if (!existsSync23(join30(directory, "manifest.json"))) throw new Error("Expected a workflow directory containing manifest.json.");
+      const directory = resolve13(args.positional[1] ?? "");
+      if (!existsSync29(join36(directory, "manifest.json"))) throw new Error("Expected a workflow directory containing manifest.json.");
       const result = loadWorkflowPackage(sourceFiles(directory));
       if (!result.ok) throw new Error(result.errors.map((item) => `${item.path}: ${item.message}`).join("\n"));
       if (sub === "validate") {
@@ -3945,14 +4821,14 @@ ${workflow.guide.content}` : ""}`);
       }
       const capsule = exportWorkflowCapsule(result.value);
       if (!capsule.ok) throw new Error(capsule.errors.map((item) => item.message).join("; "));
-      const destination = resolve10(String(args.flags.output || `${result.value.manifest.id}.kandown-workflow.md`));
+      const destination = resolve13(String(args.flags.output || `${result.value.manifest.id}.kandown-workflow.md`));
       atomicWriteFileSync(destination, capsule.value);
       success(`Packed ${destination}.`);
       return;
     }
     if (sub === "import") {
-      const capsulePath = resolve10(args.positional[1] ?? "");
-      const result = importWorkflowCapsule(readFileSync23(capsulePath, "utf8"));
+      const capsulePath = resolve13(args.positional[1] ?? "");
+      const result = importWorkflowCapsule(readFileSync29(capsulePath, "utf8"));
       if (!result.ok) throw new Error(result.errors.map((item) => `${item.path}: ${item.message}`).join("\n"));
       success(`Imported ${writeWorkflowPackage(kandownDir, result.value)}.`);
       return;
@@ -3974,14 +4850,15 @@ var init_workflows_cli = __esm({
     init_board_reader();
     init_serializer();
     init_task_meta();
+    init_done_date();
     init_config();
   }
 });
 
 // src/cli/cli.ts
 init_updater();
-import { existsSync as existsSync33 } from "fs";
-import { join as join42 } from "path";
+import { existsSync as existsSync45 } from "fs";
+import { join as join53 } from "path";
 
 // src/cli/lib/daemon.ts
 init_updater();
@@ -4049,16 +4926,16 @@ async function fetchDaemonInfo(port) {
   }
 }
 function isPortListening(port, timeoutMs = 400) {
-  return new Promise((resolve12) => {
+  return new Promise((resolve18) => {
     const socket = createConnection({ port, host: "127.0.0.1" }, () => {
       socket.destroy();
-      resolve12(true);
+      resolve18(true);
     });
-    socket.on("error", () => resolve12(false));
+    socket.on("error", () => resolve18(false));
     socket.setTimeout(timeoutMs);
     socket.on("timeout", () => {
       socket.destroy();
-      resolve12(false);
+      resolve18(false);
     });
   });
 }
@@ -4086,7 +4963,7 @@ async function waitForDaemon(kandownDir, timeoutMs = 8e3) {
     if (metadata && isProcessAlive(metadata.pid) && await isPortListening(metadata.port)) {
       return { running: true, metadata };
     }
-    await new Promise((resolve12) => setTimeout(resolve12, 120));
+    await new Promise((resolve18) => setTimeout(resolve18, 120));
   }
   return { running: false, metadata: null };
 }
@@ -4149,7 +5026,7 @@ async function stopProjectDaemon(kandownDir) {
   }
   const started = Date.now();
   while (Date.now() - started < 2500 && isProcessAlive(pid)) {
-    await new Promise((resolve12) => setTimeout(resolve12, 100));
+    await new Promise((resolve18) => setTimeout(resolve18, 100));
   }
   if (isProcessAlive(pid)) {
     try {
@@ -4164,10 +5041,10 @@ var DAEMON_UPGRADE_ENV = "KANDOWN_DAEMON_UPGRADED_TO";
 var FIRST_CHECK_MS = 15e3;
 var CHECK_INTERVAL_MS = 5 * 6e4;
 function pendingUpgradeTarget() {
-  const running = getCurrentVersion();
+  const running2 = getCurrentVersion();
   const installed = getInstalledVersion();
-  if (!installed || !running) return null;
-  return semverGt(installed, running) > 0 ? installed : null;
+  if (!installed || !running2) return null;
+  return semverGt(installed, running2) > 0 ? installed : null;
 }
 function scheduleDaemonSelfUpgrade(kandownDir) {
   const alreadyAttempted = process.env[DAEMON_UPGRADE_ENV];
@@ -4204,362 +5081,276 @@ function scheduleDaemonSelfUpgrade(kandownDir) {
 
 // src/cli/lib/mcp.ts
 init_board_reader();
+
+// src/cli/lib/attachments-server.ts
+init_parser();
+import { spawn as spawn3 } from "child_process";
+import { createHash, randomBytes } from "crypto";
+import { createReadStream, createWriteStream, existsSync as existsSync5, mkdirSync as mkdirSync3, readFileSync as readFileSync5, readdirSync as readdirSync3, renameSync as renameSync3, statSync as statSync3, unlinkSync as unlinkSync5 } from "fs";
+import { join as join5 } from "path";
+import { homedir as homedir2 } from "os";
+import { Transform } from "stream";
+import { pipeline } from "stream/promises";
+
+// src/lib/attachments.ts
+var ATTACHMENTS_DIR = "attachments";
+function decodeList(value) {
+  const lines = Array.isArray(value) ? value.map((entry) => String(entry)) : typeof value === "string" ? value.split("\n") : [];
+  return lines.map((line) => line.trim()).filter(Boolean);
+}
+function encodeList(items) {
+  return items.length > 0 ? `${items.join("\n")}
+` : void 0;
+}
+function attachmentPath(name) {
+  return `${ATTACHMENTS_DIR}/${name}`;
+}
+function attachmentName(path) {
+  return path.startsWith(`${ATTACHMENTS_DIR}/`) ? path.slice(ATTACHMENTS_DIR.length + 1) : path;
+}
+function sanitizeAttachmentName(raw) {
+  const base = raw.split(/[\\/]/).pop() ?? "";
+  const cleaned = base.replace(/[\u0000-\u001f\u007f:]/g, "_").replace(/^[.\s]+/, "").trim();
+  return cleaned || "file";
+}
+function numberedName(name, n2) {
+  if (n2 <= 1) return name;
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? `${name.slice(0, dot)}-${n2}${name.slice(dot)}` : `${name}-${n2}`;
+}
+function isAttachmentPath(path) {
+  if (typeof path !== "string" || !path.startsWith(`${ATTACHMENTS_DIR}/`)) return false;
+  const name = attachmentName(path);
+  return name.length > 0 && name === sanitizeAttachmentName(name) && name !== "..";
+}
+function withEntry(list, entry, same = (a, b) => a === b) {
+  return list.some((existing) => same(existing, entry)) ? list : [...list, entry];
+}
+
+// src/cli/lib/attachments-server.ts
+async function hashFile(path) {
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(path)) hash.update(chunk);
+  return hash.digest("hex");
+}
+async function storeAttachment(tasksDir, rawName, body) {
+  const dir = join5(tasksDir, ATTACHMENTS_DIR);
+  mkdirSync3(dir, { recursive: true });
+  const name = sanitizeAttachmentName(rawName);
+  const temp = join5(dir, `.upload-${randomBytes(6).toString("hex")}`);
+  const hash = createHash("sha256");
+  let size = 0;
+  try {
+    await pipeline(body, new Transform({
+      transform(chunk, _enc, done) {
+        hash.update(chunk);
+        size += chunk.length;
+        done(null, chunk);
+      }
+    }), createWriteStream(temp));
+  } catch (error) {
+    if (existsSync5(temp)) unlinkSync5(temp);
+    throw error;
+  }
+  const digest = hash.digest("hex");
+  for (let n2 = 1; n2 < 1e4; n2++) {
+    const candidate = numberedName(name, n2);
+    const target = join5(dir, candidate);
+    if (!existsSync5(target)) {
+      renameSync3(temp, target);
+      return attachmentPath(candidate);
+    }
+    if (statSync3(target).size === size && await hashFile(target) === digest) {
+      unlinkSync5(temp);
+      return attachmentPath(candidate);
+    }
+  }
+  unlinkSync5(temp);
+  throw new Error("Too many files with this name");
+}
+function attachmentFile(tasksDir, path) {
+  if (!isAttachmentPath(path)) return null;
+  const file = join5(tasksDir, ATTACHMENTS_DIR, attachmentName(path));
+  return existsSync5(file) && statSync3(file).isFile() ? file : null;
+}
+function referencedAttachments(tasksDir) {
+  const used = /* @__PURE__ */ new Set();
+  for (const dir of [tasksDir, join5(tasksDir, "archive")]) {
+    if (!existsSync5(dir)) continue;
+    for (const name of readdirSync3(dir)) {
+      if (!name.endsWith(".md")) continue;
+      try {
+        const task = parseTaskFile(readFileSync5(join5(dir, name), "utf8"));
+        for (const entry of decodeList(task.frontmatter.attachments)) used.add(entry);
+      } catch {
+        return /* @__PURE__ */ new Set(["*"]);
+      }
+    }
+  }
+  return used;
+}
+function cleanupAttachments(tasksDir, paths) {
+  const used = referencedAttachments(tasksDir);
+  if (used.has("*")) return [];
+  const deleted = [];
+  for (const path of paths) {
+    if (!isAttachmentPath(path) || used.has(path)) continue;
+    const file = attachmentFile(tasksDir, path);
+    if (!file) continue;
+    unlinkSync5(file);
+    deleted.push(path);
+  }
+  return deleted;
+}
+var TYPES = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  heic: "image/heic",
+  svg: "image/svg+xml",
+  pdf: "application/pdf",
+  txt: "text/plain; charset=utf-8",
+  md: "text/plain; charset=utf-8",
+  json: "application/json",
+  csv: "text/plain; charset=utf-8",
+  mp4: "video/mp4",
+  mov: "video/quicktime",
+  m4v: "video/x-m4v",
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  m4a: "audio/mp4",
+  zip: "application/zip",
+  html: "text/html; charset=utf-8"
+};
+function contentTypeFor(name) {
+  const ext = name.toLowerCase().split(".").pop() ?? "";
+  return TYPES[ext] ?? "application/octet-stream";
+}
+var RUNNABLE = /\.(app|command|sh|bash|zsh|tool|terminal|pkg|mpkg|workflow|scpt|applescript|action|jar|exe|bat|cmd|ps1|py|rb|pl)$/i;
+function isRunnableFile(name) {
+  return RUNNABLE.test(name);
+}
+function openAttachment(file) {
+  const reveal = isRunnableFile(file);
+  const [command, args] = process.platform === "darwin" ? ["open", reveal ? ["-R", file] : [file]] : process.platform === "win32" ? ["explorer.exe", reveal ? [`/select,${file}`] : [file]] : ["xdg-open", [reveal ? file.replace(/\/[^/]*$/, "") : file]];
+  const child = spawn3(command, args, { detached: true, stdio: "ignore" });
+  child.on("error", () => {
+  });
+  child.unref();
+  return { revealed: reveal };
+}
+function latestDownload(dir = join5(homedir2(), "Downloads")) {
+  if (!existsSync5(dir)) return null;
+  let best = null;
+  for (const name of readdirSync3(dir)) {
+    if (name.startsWith(".") || /\.(download|crdownload|part|partial)$/i.test(name)) continue;
+    const file = join5(dir, name);
+    let info2;
+    try {
+      info2 = statSync3(file);
+    } catch {
+      continue;
+    }
+    if (!info2.isFile()) continue;
+    const at = info2.birthtimeMs > 0 ? info2.birthtimeMs : info2.ctimeMs;
+    if (!best || at > best.at) best = { file, at };
+  }
+  return best?.file ?? null;
+}
+
+// src/cli/lib/mcp.ts
 init_config2();
 init_atomic_write();
-init_serializer();
-init_task_meta();
-import { existsSync as existsSync5 } from "fs";
-import { join as join5 } from "path";
-function startMcpServer(kandownDir) {
-  process.stdin.setEncoding("utf8");
-  let buffer = "";
-  process.stdin.on("data", (chunk) => {
-    buffer += chunk;
-    const lines = buffer.split("\n");
-    buffer = lines.pop() ?? "";
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed) continue;
-      try {
-        const req = JSON.parse(trimmed);
-        handleJsonRpc(kandownDir, req);
-      } catch (e) {
-        sendResponse(null, { error: { code: -32700, message: "Parse error" } });
-      }
-    }
-  });
-}
-function sendResponse(id, resultOrError) {
-  if (id === void 0) return;
-  const resp = {
-    jsonrpc: "2.0",
-    id,
-    ...resultOrError
-  };
-  process.stdout.write(JSON.stringify(resp) + "\n");
-}
-function handleJsonRpc(kandownDir, req) {
-  const { id, method, params } = req;
-  if (method === "initialize") {
-    sendResponse(id, {
-      result: {
-        protocolVersion: "2024-11-05",
-        capabilities: { tools: {} },
-        serverInfo: { name: "kandown", version: "0.20.0" }
-      }
-    });
-    return;
+import { createReadStream as createReadStream2, existsSync as existsSync13, readFileSync as readFileSync13, statSync as statSync5 } from "fs";
+import { basename as basename5, isAbsolute, resolve as resolve6 } from "path";
+
+// src/cli/lib/extensions-cli.ts
+import { existsSync as existsSync12, readFileSync as readFileSync12, writeFileSync as writeFileSync5, mkdirSync as mkdirSync8, cpSync, rmSync, readdirSync as readdirSync6 } from "fs";
+import { join as join14, resolve as resolve5 } from "path";
+
+// src/lib/extensions/host.ts
+import { createJiti } from "jiti";
+import { existsSync as existsSync7 } from "fs";
+import { join as join9, resolve as resolve2 } from "path";
+import { fileURLToPath as fileURLToPath2 } from "url";
+
+// src/lib/extensions/registry.ts
+var ContributionRegistry = class _ContributionRegistry {
+  fields = /* @__PURE__ */ new Map();
+  panels = /* @__PURE__ */ new Map();
+  commands = /* @__PURE__ */ new Map();
+  gates = [];
+  syncs = [];
+  lifecycle = /* @__PURE__ */ new Map();
+  /** Namespaced key for a field, `${extId}.${fieldKey}`. */
+  static fieldKey(extId, fieldKey) {
+    return `${extId}.${fieldKey}`;
   }
-  if (method === "notifications/initialized") {
-    return;
-  }
-  if (method === "tools/list") {
-    sendResponse(id, {
-      result: {
-        tools: [
-          {
-            name: "list_tasks",
-            description: "List all tasks on the Kandown board with optional filtering",
-            inputSchema: {
-              type: "object",
-              properties: {
-                status: { type: "string", description: "Filter by column/status name" },
-                assignee: { type: "string", description: "Filter by assignee" },
-                tag: { type: "string", description: "Filter by tag" },
-                priority: { type: "string", description: "Filter by priority (P1, P2, P3, P4)" }
-              }
-            }
-          },
-          {
-            name: "get_task",
-            description: "Get details and full content of a specific task by ID",
-            inputSchema: {
-              type: "object",
-              properties: {
-                id: { type: "string", description: "Task ID (e.g. t1, t42)" }
-              },
-              required: ["id"]
-            }
-          },
-          {
-            name: "create_task",
-            description: "Create a new task on the Kandown board",
-            inputSchema: {
-              type: "object",
-              properties: {
-                title: { type: "string", description: "Task title (supports inline syntax #tag @user p1 due:date)" },
-                status: { type: "string", description: "Target column name (default: first configured column)" },
-                priority: { type: "string", description: "Priority level (P1, P2, P3, P4)" },
-                assignee: { type: "string", description: "Assignee username" },
-                tags: { type: "array", items: { type: "string" }, description: "Tags" },
-                body: { type: "string", description: "Markdown body content" }
-              },
-              required: ["title"]
-            }
-          },
-          {
-            name: "move_task",
-            description: "Move a task to a different column or to archived",
-            inputSchema: {
-              type: "object",
-              properties: {
-                id: { type: "string", description: "Task ID" },
-                status: { type: "string", description: 'Target column name or "archived"' }
-              },
-              required: ["id", "status"]
-            }
-          },
-          {
-            name: "add_report",
-            description: "Append an agent execution report to a task body",
-            inputSchema: {
-              type: "object",
-              properties: {
-                id: { type: "string", description: "Task ID" },
-                report: { type: "string", description: "Markdown report content to append under ## Report" }
-              },
-              required: ["id", "report"]
-            }
-          },
-          {
-            name: "list_columns",
-            description: "List configured board columns and task counts",
-            inputSchema: { type: "object", properties: {} }
-          }
-        ]
-      }
-    });
-    return;
-  }
-  if (method === "tools/call") {
-    const { name, arguments: args = {} } = params || {};
-    if (name === "list_tasks") {
-      const board = readBoard(kandownDir);
-      let tasks = [];
-      for (const col of board.columns) {
-        if (args.status && col.name.toLowerCase() !== String(args.status).toLowerCase()) continue;
-        for (const t of col.tasks) {
-          if (args.assignee && t.assignee !== args.assignee) continue;
-          if (args.priority && t.priority !== args.priority) continue;
-          if (args.tag && !t.tags.includes(args.tag)) continue;
-          tasks.push({ ...t, status: col.name });
-        }
-      }
-      sendResponse(id, { result: { content: [{ type: "text", text: JSON.stringify(tasks, null, 2) }] } });
-      return;
-    }
-    if (name === "get_task") {
-      const task = readTask(kandownDir, args.id);
-      sendResponse(id, { result: { content: [{ type: "text", text: JSON.stringify(task, null, 2) }] } });
-      return;
-    }
-    if (name === "create_task") {
-      const newId = createTaskInBoard(kandownDir, args.title, args.status);
-      if (args.body || args.priority || args.assignee || args.tags) {
-        const task = readTask(kandownDir, newId);
-        const fm = {
-          ...task.frontmatter,
-          ...args.priority ? { priority: args.priority } : {},
-          ...args.assignee ? { assignee: args.assignee } : {},
-          ...args.tags ? { tags: args.tags } : {}
-        };
-        const body = args.body ? (task.body + "\n\n" + args.body).trim() : task.body;
-        const taskPath = join5(getTasksDir(kandownDir), `${newId}.md`);
-        atomicWriteFileSync(taskPath, serializeTaskFile(stampUpdated(fm), body));
-      }
-      sendResponse(id, { result: { content: [{ type: "text", text: `Created task ${newId}` }] } });
-      return;
-    }
-    if (name === "move_task") {
-      const outcome = moveTaskToColumnDetailed(kandownDir, args.id, args.status);
-      sendResponse(
-        id,
-        outcome.ok ? { result: { content: [{ type: "text", text: `Moved ${args.id} to ${args.status}` }] } } : { error: { code: -32602, message: outcome.message } }
-      );
-      return;
-    }
-    if (name === "add_report") {
-      const taskPath = join5(getTasksDir(kandownDir), `${args.id}.md`);
-      if (!existsSync5(taskPath)) {
-        sendResponse(id, { error: { code: -32602, message: `Task ${args.id} not found` } });
-        return;
-      }
-      const task = readTask(kandownDir, args.id);
-      const reportSection = `
-
-## Report
-
-${args.report.trim()}`;
-      const newBody = task.body.includes("## Report") ? task.body.replace(/## Report[\s\S]*/, `## Report
-
-${args.report.trim()}`) : task.body.trim() + reportSection;
-      atomicWriteFileSync(taskPath, serializeTaskFile(stampUpdated(task.frontmatter), newBody));
-      sendResponse(id, { result: { content: [{ type: "text", text: `Appended report to ${args.id}` }] } });
-      return;
-    }
-    if (name === "list_columns") {
-      const config = loadConfig(kandownDir);
-      const board = readBoard(kandownDir);
-      const cols = board.columns.map((c2) => ({ name: c2.name, count: c2.tasks.length }));
-      sendResponse(id, { result: { content: [{ type: "text", text: JSON.stringify(cols, null, 2) }] } });
-      return;
-    }
-    sendResponse(id, { error: { code: -32601, message: `Unknown tool: ${name}` } });
-    return;
-  }
-  sendResponse(id, { error: { code: -32601, message: `Method not found: ${method}` } });
-}
-
-// src/cli/lib/browser.ts
-import { spawn as spawn3 } from "child_process";
-function openBrowser(target) {
-  const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "start" : "xdg-open";
-  try {
-    spawn3(cmd, [target], { detached: true, stdio: "ignore" }).unref();
-  } catch {
-  }
-}
-
-// src/cli/cli.ts
-init_cli_shared();
-
-// src/cli/commands/project.ts
-init_updater();
-init_board_reader();
-import { existsSync as existsSync15, readFileSync as readFileSync15, copyFileSync as copyFileSync2 } from "fs";
-import { join as join17, resolve as resolve4 } from "path";
-import { homedir as homedir9 } from "os";
-import { spawn as spawn5 } from "child_process";
-
-// src/cli/lib/kandown-work.ts
-import { existsSync as existsSync13, readFileSync as readFileSync14, readdirSync as readdirSync6, statSync as statSync5 } from "fs";
-import { homedir as homedir7 } from "os";
-import { join as join15 } from "path";
-
-// src/lib/kandown-work.ts
-function estimateTokenCount(text) {
-  const pieces = text.match(/[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]/gu) ?? [];
-  return pieces.reduce((total, piece) => {
-    if (/^[\p{L}\p{N}_]+$/u.test(piece)) {
-      const divisor = /^[\x00-\x7F]+$/.test(piece) ? 4 : 2;
-      return total + Math.max(1, Math.ceil(piece.length / divisor));
-    }
-    return total + 1;
-  }, 0);
-}
-function kandownWorkStats(text) {
-  return {
-    characters: text.length,
-    words: text.trim() ? text.trim().split(/\s+/u).length : 0,
-    estimatedTokens: estimateTokenCount(text)
-  };
-}
-var CORE = {
-  caveman: [
-    "Task Markdown is truth. Read the target task first.",
-    "Respect dependencies, decisions, and out of scope.",
-    "Track progress, preserve user data, and prove completion before terminal status."
-  ],
-  standard: [
-    "Task Markdown files are the only source of task truth.",
-    "Read the targeted task before working and respect dependencies and blockers.",
-    "Do not invent scope or silently change recorded decisions or out of scope.",
-    "Record progress at the active cadence and preserve all user-authored data.",
-    "Provide reproducible evidence before moving work to a terminal column.",
-    "Use only commands listed as available in this document."
-  ],
-  complete: [
-    "Task Markdown files are the only source of task truth. Do not create an index, cache, or parallel task state.",
-    "Read the targeted task, its acceptance criteria, dependencies, blockers, decisions, and out of scope before changing anything.",
-    "Do not invent scope, silently reverse a human decision, or turn deferred work into a completion blocker.",
-    "Keep the task file faithful to real progress at the active tracking cadence, including discoveries and blockers.",
-    "Preserve user-authored task data and make every migration or destructive action explicit.",
-    "Before terminal status, satisfy acceptance criteria and record reproducible verification evidence and a useful completion report.",
-    "Use only commands listed as available in this document. Never assume a Kandown command exists."
-  ]
-};
-var TRACKING = {
-  live: "Update the task checklist and reports after every meaningful step. Record blockers immediately.",
-  balanced: "Update the task after each completed subtask, phase change, blocker, or important discovery.",
-  economy: "Update the task at start, on blockers, at phase changes, and at completion."
-};
-function section(title2, body) {
-  return `## ${title2}
-
-${body.trim()}`;
-}
-function compileKandownWork(input) {
-  const diagnostics = [];
-  const roleNames = /* @__PURE__ */ new Map();
-  for (const column of input.columns) {
-    if (!roleNames.has(column.meta.role)) roleNames.set(column.meta.role, column.name);
-  }
-  const coreRoles = ["backlog", "active", "terminal"];
-  for (const role of /* @__PURE__ */ new Set([...coreRoles, ...input.workflow.manifest.requiredRoles])) {
-    if (!roleNames.has(role)) diagnostics.push({
-      code: "missing_column_role",
-      severity: "error",
-      role,
-      message: `${coreRoles.includes(role) ? "Kandown core" : "Workflow"} requires a column with role "${role}".`
-    });
-  }
-  const compatibleSkills = (input.skills ?? []).filter((skill) => {
-    if (skill.compatibleWorkflows?.length && !skill.compatibleWorkflows.includes(input.workflow.manifest.id)) {
-      diagnostics.push({ code: "incompatible_skill", severity: "warning", message: `Skill "${skill.id}" is not compatible with workflow "${input.workflow.manifest.id}".` });
-      return false;
-    }
-    const missing = (skill.requiredRoles ?? []).find((role) => !roleNames.has(role));
-    if (missing) {
-      diagnostics.push({ code: "missing_skill_role", severity: "error", role: missing, message: `Skill "${skill.id}" requires missing column role "${missing}".` });
-      return false;
-    }
+  registerField(extId, def) {
+    const key = _ContributionRegistry.fieldKey(extId, def.key);
+    if (this.fields.has(key)) return false;
+    this.fields.set(key, { extId, def });
     return true;
-  });
-  let protocol = input.workflow.protocol.content.replace(/\{\{trackingPolicy\}\}/g, TRACKING[input.trackingCadence]);
-  protocol = protocol.replace(/\{\{column:([a-z]+)\}\}/g, (placeholder, role) => {
-    const name = roleNames.get(role);
-    if (name) return name;
-    diagnostics.push({ code: "unresolved_placeholder", severity: "error", role, message: `Cannot resolve ${placeholder}.` });
-    return `[missing column role: ${role}]`;
-  });
-  const columnLines = input.columns.map(
-    ({ name, meta: meta2 }) => `- **${name}** (${meta2.role})${meta2.instructions ? `: ${meta2.instructions}` : ""}`
-  );
-  const commandLines = input.availableCommands.map((command) => `- \`${command}\``);
-  const layers = [
-    section("Kandown Core", CORE[input.detailMode].map((rule) => `- ${rule}`).join("\n")),
-    section("Project Columns and Available Commands", `${columnLines.join("\n")}
-
-Available commands:
-${commandLines.join("\n") || "- None declared"}`)
-  ];
-  if (input.extensions?.length) layers.push(section("Active Extensions", input.extensions.map((item) => `- **${item.name}** (\`${item.id}\`): ${item.summary}`).join("\n")));
-  layers.push(section(`Workflow: ${input.workflow.manifest.name}`, protocol));
-  layers.push(section(`Tracking Policy: ${input.trackingCadence}`, TRACKING[input.trackingCadence]));
-  if (compatibleSkills.length) layers.push(section("Active Skills", compatibleSkills.map((skill) => `### ${skill.name}
-
-${skill.content.trim()}`).join("\n\n")));
-  if (input.globalInstructions?.trim()) layers.push(section("Global Instructions", input.globalInstructions));
-  if (input.projectInstructions?.trim()) layers.push(section("Project Instructions", input.projectInstructions));
-  layers.push(section(input.context.kind === "task" ? "Target Task Context" : "Current Board Digest", input.context.markdown));
-  const markdown = `# Kandown Work
-
-${layers.join("\n\n---\n\n")}
-`;
-  return { markdown, diagnostics, stats: kandownWorkStats(markdown) };
-}
-
-// src/cli/lib/kandown-work.ts
-init_workflows();
-init_config2();
-init_board_reader();
-init_updater();
-init_agent_migration();
+  }
+  registerPanel(extId, def) {
+    const key = `${extId}.${def.id}`;
+    if (this.panels.has(key)) return false;
+    this.panels.set(key, { extId, def });
+    return true;
+  }
+  registerCommand(extId, def) {
+    if (this.commands.has(def.name)) return false;
+    this.commands.set(def.name, { extId, def });
+    return true;
+  }
+  registerGate(extId, def) {
+    this.gates.push({ extId, def });
+  }
+  registerSync(extId, def) {
+    this.syncs.push({ extId, def });
+  }
+  on(extId, event, handler) {
+    const list = this.lifecycle.get(event) ?? [];
+    list.push({ extId, handler });
+    this.lifecycle.set(event, list);
+  }
+  /** Removes every contribution owned by `extId`. Used on disable/quarantine. */
+  clearForExt(extId) {
+    for (const [k, v] of this.fields) if (v.extId === extId) this.fields.delete(k);
+    for (const [k, v] of this.panels) if (v.extId === extId) this.panels.delete(k);
+    for (const [k, v] of this.commands) if (v.extId === extId) this.commands.delete(k);
+    this.gates = this.gates.filter((g) => g.extId !== extId);
+    this.syncs = this.syncs.filter((s) => s.extId !== extId);
+    for (const [event, list] of this.lifecycle) {
+      const filtered = list.filter((h) => h.extId !== extId);
+      if (filtered.length > 0) this.lifecycle.set(event, filtered);
+      else this.lifecycle.delete(event);
+    }
+  }
+  /** Fields belonging to `extId`. */
+  fieldsFor(extId) {
+    return [...this.fields.values()].filter((field) => field.extId === extId).map((field) => field.def);
+  }
+  /** Panels belonging to `extId`. */
+  panelsFor(extId) {
+    return [...this.panels.values()].filter((panel) => panel.extId === extId).map((panel) => panel.def);
+  }
+  reset() {
+    this.fields.clear();
+    this.panels.clear();
+    this.commands.clear();
+    this.gates.length = 0;
+    this.syncs.length = 0;
+    this.lifecycle.clear();
+  }
+};
 
 // src/lib/extensions/loader.ts
-import { readdirSync as readdirSync4, readFileSync as readFileSync9, existsSync as existsSync10 } from "fs";
-import { join as join10 } from "path";
-import { homedir as homedir4 } from "os";
+import { readdirSync as readdirSync4, readFileSync as readFileSync6, existsSync as existsSync6 } from "fs";
+import { join as join6 } from "path";
+import { homedir as homedir3 } from "os";
 
 // src/lib/extensions/manifest.ts
 var REQUIRED = ["id", "name", "version", "apiVersion"];
@@ -4622,10 +5413,10 @@ function isCompatible(manifest, kandownVersion) {
 
 // src/lib/extensions/loader.ts
 function globalExtensionsDir() {
-  return join10(homedir4(), ".kandown", "extensions");
+  return join6(homedir3(), ".kandown", "extensions");
 }
 function projectExtensionsDir(projectDir) {
-  return join10(projectDir, ".kandown", "extensions");
+  return join6(projectDir, ".kandown", "extensions");
 }
 function scanLocation(location, source) {
   let entries = [];
@@ -4636,12 +5427,12 @@ function scanLocation(location, source) {
   }
   const found = [];
   for (const name of entries) {
-    const dir = join10(location, name);
-    const manifestPath = join10(dir, "manifest.json");
-    if (!existsSync10(manifestPath)) continue;
+    const dir = join6(location, name);
+    const manifestPath = join6(dir, "manifest.json");
+    if (!existsSync6(manifestPath)) continue;
     let raw;
     try {
-      raw = JSON.parse(readFileSync9(manifestPath, "utf8"));
+      raw = JSON.parse(readFileSync6(manifestPath, "utf8"));
     } catch {
       found.push({ dir, source, manifestResult: { ok: false, error: "manifest.json is not valid JSON" } });
       continue;
@@ -4662,10 +5453,14 @@ function discoverExtensions(projectDir) {
   return [...projectList, ...dedupedGlobal];
 }
 
+// src/lib/extensions/trust.ts
+import { readFileSync as readFileSync8, writeFileSync as writeFileSync4, mkdirSync as mkdirSync5 } from "fs";
+import { join as join8 } from "path";
+
 // src/lib/extensions/state.ts
-import { readFileSync as readFileSync10, writeFileSync as writeFileSync3, mkdirSync as mkdirSync5, realpathSync, renameSync as renameSync4 } from "fs";
-import { homedir as homedir5 } from "os";
-import { join as join11 } from "path";
+import { readFileSync as readFileSync7, writeFileSync as writeFileSync3, mkdirSync as mkdirSync4, realpathSync, renameSync as renameSync4 } from "fs";
+import { homedir as homedir4 } from "os";
+import { join as join7 } from "path";
 
 // src/lib/project-hash.ts
 function canonicalizeProjectPath(projectDir, realpath2) {
@@ -4746,8 +5541,8 @@ var SHA256_K = new Uint32Array([
   3204031479,
   3329325298
 ]);
-function rotr(x, n) {
-  return x >>> n | x << 32 - n;
+function rotr(x, n2) {
+  return x >>> n2 | x << 32 - n2;
 }
 function sha256Hex(input) {
   const message = new TextEncoder().encode(input);
@@ -4832,14 +5627,14 @@ function lexicalResolve(projectDir) {
 function extensionStateDir(projectDir) {
   const canonicalProject = canonicalizeProjectPath(projectDir, realpathSync);
   const hash = projectHash(canonicalProject);
-  return join11(homedir5(), ".kandown", "project-state", hash, "extensions");
+  return join7(homedir4(), ".kandown", "project-state", hash, "extensions");
 }
 function enabledFilePath(projectDir) {
-  return join11(extensionStateDir(projectDir), "enabled.json");
+  return join7(extensionStateDir(projectDir), "enabled.json");
 }
 function loadEnabled(projectDir) {
   try {
-    const raw = readFileSync10(enabledFilePath(projectDir), "utf8");
+    const raw = readFileSync7(enabledFilePath(projectDir), "utf8");
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) return new Set(parsed.filter((x) => typeof x === "string"));
     return /* @__PURE__ */ new Set();
@@ -4849,16 +5644,16 @@ function loadEnabled(projectDir) {
 }
 function saveEnabled(projectDir, ids) {
   const file = enabledFilePath(projectDir);
-  mkdirSync5(join11(file, ".."), { recursive: true });
+  mkdirSync4(join7(file, ".."), { recursive: true });
   writeFileSync3(file, `${JSON.stringify([...ids].sort(), null, 2)}
 `, "utf8");
 }
 function healthFilePath(projectDir) {
-  return join11(extensionStateDir(projectDir), "health.json");
+  return join7(extensionStateDir(projectDir), "health.json");
 }
 function loadFailureState(projectDir) {
   try {
-    const parsed = JSON.parse(readFileSync10(healthFilePath(projectDir), "utf8"));
+    const parsed = JSON.parse(readFileSync7(healthFilePath(projectDir), "utf8"));
     if (parsed.version !== 1 || !parsed.extensions || typeof parsed.extensions !== "object") {
       return /* @__PURE__ */ new Map();
     }
@@ -4882,7 +5677,7 @@ function loadFailureState(projectDir) {
 function saveFailureState(projectDir, records) {
   const file = healthFilePath(projectDir);
   const tmp = `${file}.tmp`;
-  mkdirSync5(join11(file, ".."), { recursive: true });
+  mkdirSync4(join7(file, ".."), { recursive: true });
   const extensions = Object.fromEntries([...records.entries()].sort(([a], [b]) => a.localeCompare(b)));
   writeFileSync3(tmp, `${JSON.stringify({ version: 1, extensions }, null, 2)}
 `, "utf8");
@@ -4890,18 +5685,16 @@ function saveFailureState(projectDir, records) {
 }
 
 // src/lib/extensions/trust.ts
-import { readFileSync as readFileSync11, writeFileSync as writeFileSync4, mkdirSync as mkdirSync6 } from "fs";
-import { join as join12 } from "path";
 function isRestricted(config) {
   const flag = config?.extensions?.restricted;
   return typeof flag === "boolean" ? flag : true;
 }
 function trustFilePath(projectDir) {
-  return join12(extensionStateDir(projectDir), "trust.json");
+  return join8(extensionStateDir(projectDir), "trust.json");
 }
 function loadProjectTrust(projectDir) {
   try {
-    const raw = readFileSync11(trustFilePath(projectDir), "utf8");
+    const raw = readFileSync8(trustFilePath(projectDir), "utf8");
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) return new Set(parsed.filter((x) => typeof x === "string"));
     return /* @__PURE__ */ new Set();
@@ -4911,581 +5704,10 @@ function loadProjectTrust(projectDir) {
 }
 function saveProjectTrust(projectDir, trusted) {
   const file = trustFilePath(projectDir);
-  mkdirSync6(join12(file, ".."), { recursive: true });
+  mkdirSync5(join8(file, ".."), { recursive: true });
   writeFileSync4(file, `${JSON.stringify([...trusted].sort(), null, 2)}
 `, "utf8");
 }
-
-// src/cli/lib/kandown-work.ts
-init_dependencies();
-
-// src/cli/lib/skills.ts
-init_workflows();
-init_updater();
-import { existsSync as existsSync11, readFileSync as readFileSync12, readdirSync as readdirSync5, statSync as statSync4 } from "fs";
-import { homedir as homedir6 } from "os";
-import { join as join13 } from "path";
-var APPLY_SKILL_DIRECTIVE = "Apply this skill to the context above now.";
-var INTERACTIVE_SKILL_DIRECTIVE = "Follow this skill's process: produce only what its first step asks for (the numbered questions), then stop and wait for the user's answers.";
-function readSourceFiles(directory, prefix = "") {
-  const files = {};
-  for (const name of readdirSync5(directory)) {
-    const absolute = join13(directory, name);
-    const relative3 = prefix ? `${prefix}/${name}` : name;
-    if (statSync4(absolute).isDirectory()) Object.assign(files, readSourceFiles(absolute, relative3));
-    else files[relative3] = readFileSync12(absolute, "utf8");
-  }
-  return files;
-}
-function packageListing(directory, source) {
-  const fallbackId = directory.split("/").at(-1) ?? "invalid-skill";
-  const result = loadWorkflowSkill(readSourceFiles(directory));
-  if (!result.ok) return {
-    id: fallbackId,
-    name: fallbackId,
-    version: "0.0.0",
-    description: "Invalid skill package",
-    source,
-    content: "",
-    valid: false,
-    errors: result.errors.map((error) => `${error.path}: ${error.message}`)
-  };
-  return { ...result.value, source, valid: true, errors: [] };
-}
-function listWorkflowSkills(kandownDir) {
-  const found = /* @__PURE__ */ new Map();
-  for (const location of [
-    { directory: join13(PKG_ROOT, "templates", "skills"), source: "built-in" },
-    { directory: join13(homedir6(), ".kandown", "skills"), source: "global" },
-    { directory: join13(kandownDir, "skills"), source: "project" }
-  ]) {
-    if (!existsSync11(location.directory)) continue;
-    for (const name of readdirSync5(location.directory).sort()) {
-      const absolute = join13(location.directory, name);
-      if (statSync4(absolute).isDirectory() && existsSync11(join13(absolute, "manifest.json"))) {
-        const listing = packageListing(absolute, location.source);
-        found.set(listing.id, listing);
-      } else if (statSync4(absolute).isFile() && /^[a-z0-9-]+\.md$/.test(name)) {
-        const id = name.slice(0, -3);
-        found.set(id, {
-          id,
-          name: id,
-          version: "0.0.0",
-          description: "Legacy Markdown skill",
-          source: location.source,
-          content: readFileSync12(absolute, "utf8"),
-          valid: true,
-          errors: []
-        });
-      }
-    }
-  }
-  return [...found.values()].sort((a, b) => a.id.localeCompare(b.id));
-}
-function loadConfiguredWorkflowSkills(kandownDir, ids) {
-  const installed = new Map(listWorkflowSkills(kandownDir).map((item) => [item.id, item]));
-  const skills = [];
-  const diagnostics = [];
-  for (const id of ids) {
-    const item = installed.get(id);
-    if (!item) {
-      diagnostics.push({ code: "missing_skill", severity: "warning", message: `Configured skill "${id}" is not installed.` });
-      continue;
-    }
-    if (!item.valid) {
-      diagnostics.push({ code: "invalid_skill", severity: "error", message: `Skill "${id}" is invalid: ${item.errors.join("; ")}` });
-      continue;
-    }
-    skills.push({
-      id: item.id,
-      name: item.name,
-      content: item.content,
-      ...item.compatibleWorkflows ? { compatibleWorkflows: item.compatibleWorkflows } : {},
-      ...item.requiredRoles ? { requiredRoles: item.requiredRoles } : {}
-    });
-  }
-  return { skills, diagnostics };
-}
-function findSessionSkill(kandownDir, skillId, configuredIds) {
-  const listing = listWorkflowSkills(kandownDir).find((item) => item.id === skillId);
-  if (!listing || !listing.valid) return void 0;
-  return listing.source === "built-in" || configuredIds.includes(skillId) ? listing : void 0;
-}
-function buildSkillSessionPrompt(compiled, skill) {
-  const directive = skill.chat?.interactive ? INTERACTIVE_SKILL_DIRECTIVE : APPLY_SKILL_DIRECTIVE;
-  return `${compiled}
-
----
-
-# Skill: ${skill.id}
-
-${skill.content.trim()}
-
-${directive}`;
-}
-
-// src/cli/commands/reslug.ts
-init_cli_shared();
-init_board_reader();
-init_parser();
-init_task_filename();
-import { existsSync as existsSync12, renameSync as renameSync5, readFileSync as readFileSync13 } from "fs";
-import { join as join14, basename as basename4, dirname as dirname5 } from "path";
-import { spawnSync } from "child_process";
-function isTrackedByGit2(path) {
-  const res = spawnSync("git", ["ls-files", "--error-unmatch", "--", basename4(path)], {
-    cwd: dirname5(path),
-    encoding: "utf8",
-    stdio: ["ignore", "ignore", "ignore"]
-  });
-  return res.status === 0;
-}
-function renameFile(from, to, useGit) {
-  if (useGit && isTrackedByGit2(from)) {
-    const res = spawnSync("git", ["mv", "--", basename4(from), basename4(to)], {
-      cwd: dirname5(from),
-      encoding: "utf8",
-      stdio: ["ignore", "ignore", "pipe"]
-    });
-    if (res.status === 0) return "git";
-  }
-  renameSync5(from, to);
-  return "fs";
-}
-function planFor(directory, filename) {
-  const id = taskIdFromFilename(filename);
-  if (!id) return null;
-  let frontmatter = null;
-  try {
-    frontmatter = parseTaskFile(readFileSync13(join14(directory, filename), "utf8")).frontmatter;
-  } catch {
-    return null;
-  }
-  const others = listTaskFilenames(directory).filter((f) => f !== filename);
-  const target = buildTaskFilename(id, frontmatter.title, frontmatter.category, others);
-  if (target === filename) return null;
-  return { id, directory, from: filename, to: target };
-}
-function cmdReslug(rawArgs) {
-  const { kandownDir } = ensureKandownDir(rawArgs);
-  const args = taskParseArgs(rawArgs);
-  const all = args.flags.all === true;
-  const dryRun = args.flags["dry-run"] === true || args.flags.n === true;
-  const force = args.flags.force === true;
-  const useGit = args.flags["no-git"] !== true;
-  const id = args.positional[0];
-  if (!id && !all) {
-    err("Usage: kandown reslug <task-id> | kandown reslug --all [--dry-run] [--no-git]");
-    info("Renames tasks/t232.md to tasks/t232_remove_dead_code.md. The id never changes.");
-    process.exit(1);
-  }
-  const tasksDir = getTasksDir(kandownDir);
-  const archiveDir = join14(tasksDir, "archive");
-  const plans = [];
-  if (all) {
-    for (const directory of [tasksDir, archiveDir]) {
-      for (const filename of listTaskFilenames(directory).sort()) {
-        if (!force && hasDescriptiveSlug(filename)) continue;
-        const plan = planFor(directory, filename);
-        if (plan) plans.push(plan);
-      }
-    }
-  } else {
-    const path = findTaskPath(kandownDir, id);
-    if (!path) {
-      err(`Task not found: ${id}`);
-      process.exit(1);
-    }
-    const plan = planFor(dirname5(path), basename4(path));
-    if (!plan) {
-      info(`${id} already has the right filename: ${basename4(path)}`);
-      return;
-    }
-    plans.push(plan);
-  }
-  if (plans.length === 0) {
-    info(all ? "Every task filename is already descriptive." : "Nothing to rename.");
-    return;
-  }
-  for (const plan of plans) {
-    const label = plan.directory === archiveDir ? `${c.dim}archive/${c.reset}` : "";
-    log(`  ${label}${plan.from} ${c.dim}\u2192${c.reset} ${c.bold}${plan.to}${c.reset}`);
-  }
-  if (dryRun) {
-    info(`Dry run: ${plans.length} file${plans.length === 1 ? "" : "s"} would be renamed, nothing was touched.`);
-    return;
-  }
-  let renamed = 0;
-  let viaGit = 0;
-  for (const plan of plans) {
-    const from = join14(plan.directory, plan.from);
-    const to = join14(plan.directory, plan.to);
-    if (existsSync12(to)) {
-      err(`Skipped ${plan.id}: ${plan.to} already exists`);
-      continue;
-    }
-    try {
-      if (renameFile(from, to, useGit) === "git") viaGit += 1;
-      renamed += 1;
-    } catch (error) {
-      err(`Failed to rename ${plan.from}: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }
-  success(`Renamed ${renamed} task file${renamed === 1 ? "" : "s"}${viaGit ? ` (${viaGit} via git mv)` : ""}`);
-  if (renamed) {
-    info("Task ids are unchanged, so dependencies, links and branch names still resolve.");
-  }
-}
-function countBareTaskFilenames(kandownDir) {
-  const tasksDir = getTasksDir(kandownDir);
-  let bare = 0;
-  for (const directory of [tasksDir, join14(tasksDir, "archive")]) {
-    for (const filename of listTaskFilenames(directory)) {
-      if (hasDescriptiveSlug(filename)) continue;
-      if (planFor(directory, filename)) bare += 1;
-    }
-  }
-  return bare;
-}
-
-// src/cli/lib/kandown-work.ts
-var AVAILABLE_COMMANDS = [
-  "kandown work [task-id]",
-  "kandown list [--json]",
-  "kandown show <id>",
-  "kandown create <title>",
-  "kandown move <id> <status>",
-  "kandown assign <id> [agent]",
-  "kandown commit",
-  "kandown reslug <id>|--all [--dry-run]"
-];
-function readSourceFiles2(directory, prefix = "") {
-  const files = {};
-  for (const name of readdirSync6(directory)) {
-    const absolute = join15(directory, name);
-    const relative3 = prefix ? `${prefix}/${name}` : name;
-    if (statSync5(absolute).isDirectory()) Object.assign(files, readSourceFiles2(absolute, relative3));
-    else files[relative3] = readFileSync14(absolute, "utf8");
-  }
-  return files;
-}
-function loadSelectedWorkflow(kandownDir, id) {
-  const candidates = [join15(kandownDir, "workflows", id), join15(PKG_ROOT, "templates", "workflows", id)];
-  const directory = candidates.find((candidate) => existsSync13(join15(candidate, "manifest.json")));
-  if (!directory) throw new Error(`Selected workflow "${id}" is not installed.`);
-  const result = loadWorkflowPackage(readSourceFiles2(directory));
-  if (!result.ok) throw new Error(`Workflow "${id}" is invalid: ${result.errors.map((error) => error.message).join("; ")}`);
-  return result.value;
-}
-function readOptional(path) {
-  if (!existsSync13(path)) return void 0;
-  try {
-    return readFileSync14(path, "utf8");
-  } catch {
-    return void 0;
-  }
-}
-function loadExtensionGuidance(kandownDir, config) {
-  const projectRoot = getProjectRoot(kandownDir);
-  const enabled = loadEnabled(projectRoot);
-  const trusted = loadProjectTrust(projectRoot);
-  const failed = loadFailureState(projectRoot);
-  return discoverExtensions(projectRoot).flatMap((item) => {
-    if (!item.manifestResult.ok) return [];
-    const manifest = item.manifestResult.manifest;
-    if (!manifest.agent?.summary || isRestricted(config) && !enabled.has(manifest.id)) return [];
-    if (item.source === "project" && !trusted.has(manifest.id)) return [];
-    if ((failed.get(manifest.id)?.failures ?? 0) >= 3) return [];
-    return [{ id: manifest.id, name: manifest.name, summary: manifest.agent.summary }];
-  });
-}
-function boardDigest(kandownDir, config) {
-  const board = readBoard(kandownDir);
-  const total = board.columns.reduce((sum, column) => sum + column.tasks.length, 0);
-  const tasks = listTaskIds(kandownDir).map((id) => readTask(kandownDir, id));
-  const dependencyStatus = resolveDependencyStatus(tasks, config);
-  const detail = config.agent.workOutput.boardDigest;
-  const lines = [`Tasks total: ${total}`];
-  for (const column of board.columns) {
-    const header = detail.showColumnCounts ? `- **${column.name}** (${column.tasks.length})` : `- **${column.name}**`;
-    if (!detail.showTasks || column.tasks.length === 0) {
-      lines.push(`${header}: ${column.tasks.length ? "tasks hidden" : "empty"}`);
-      continue;
-    }
-    const rendered = column.tasks.slice(0, 12).map((task) => {
-      const parsed = tasks.find((item) => item.frontmatter.id === task.id);
-      const resolution = dependencyStatus.get(task.id);
-      const blocked = parsed ? unresolvedDependencyIds(parsed, dependencyStatus) : [];
-      return [
-        `${task.id} ${task.title}`,
-        detail.showPriority && parsed?.frontmatter.priority ? `[${parsed.frontmatter.priority}]` : "",
-        detail.showAssignee && parsed?.frontmatter.assignee ? `@${parsed.frontmatter.assignee}` : "",
-        detail.showBlockedBy && blocked.length ? `(blocked by ${blocked.join(", ")})` : ""
-      ].filter(Boolean).join(" ");
-    });
-    lines.push(`${header}: ${rendered.join(", ")}${column.tasks.length > 12 ? `, and ${column.tasks.length - 12} more` : ""}`);
-  }
-  if (detail.showNextActionable) {
-    const terminal = terminalStatus(config).toLocaleLowerCase();
-    const priority = (task) => Number.parseInt(String(task.frontmatter.priority ?? "P9").slice(1), 10) || 9;
-    const next = tasks.filter((task) => String(task.frontmatter.status ?? "").toLocaleLowerCase() !== terminal && unresolvedDependencyIds(task, dependencyStatus).length === 0).sort((a, b) => {
-      const aColumn = config.board.columns.indexOf(String(a.frontmatter.status ?? ""));
-      const bColumn = config.board.columns.indexOf(String(b.frontmatter.status ?? ""));
-      return bColumn - aColumn || priority(a) - priority(b) || String(a.frontmatter.id).localeCompare(String(b.frontmatter.id), void 0, { numeric: true });
-    })[0];
-    lines.push(`
-Next actionable: ${next ? `${next.frontmatter.id} ${next.frontmatter.title}` : "none"}`);
-  }
-  const bare = countBareTaskFilenames(kandownDir);
-  if (bare > 0) {
-    lines.push(`
-Filenames: ${bare} task file${bare === 1 ? " is" : "s are"} still named after the id alone (\`t232.md\`). Descriptive names (\`t232_remove_dead_code.md\`) make git diffs and file lists readable, and the task id does not change. Offer the user \`kandown reslug --all --dry-run\` to preview it, then \`kandown reslug --all\`. Do not rename anything without being asked.`);
-  }
-  return lines.join("\n");
-}
-function compileProjectKandownWork(kandownDir, taskId) {
-  for (const event of migrateAgentInstructions(kandownDir)) {
-    const output = event.severity === "warning" ? console.warn : console.error;
-    output(`[kandown] ${event.message}`);
-  }
-  ensureAgentBootstrap(getProjectRoot(kandownDir));
-  const config = loadConfig(kandownDir);
-  const workflow = loadSelectedWorkflow(kandownDir, config.workflow.active);
-  const columns = config.board.columns.map((name) => ({
-    name,
-    meta: config.board.columnMeta[name] ?? { role: "custom" }
-  }));
-  const context = taskId ? { kind: "task", markdown: (() => {
-    const task = readTask(kandownDir, taskId);
-    return `**${task.frontmatter.id} ${task.frontmatter.title}**
-
-Status: ${task.frontmatter.status}
-Priority: ${task.frontmatter.priority ?? "unset"}
-Dependencies: ${task.frontmatter.depends_on?.join(", ") || "none"}
-
-${task.body.trim()}`;
-  })() } : { kind: "board", markdown: boardDigest(kandownDir, config) };
-  const configuredSkills = loadConfiguredWorkflowSkills(kandownDir, config.workflow.skills);
-  const compiled = compileKandownWork({
-    detailMode: config.agent.workOutput.detailMode,
-    trackingCadence: config.workflow.trackingCadence,
-    columns,
-    availableCommands: AVAILABLE_COMMANDS,
-    workflow,
-    extensions: loadExtensionGuidance(kandownDir, config),
-    skills: configuredSkills.skills,
-    globalInstructions: readOptional(join15(homedir7(), ".kandown", "kandown_work.md")),
-    projectInstructions: readOptional(join15(kandownDir, "kandown_work.md")),
-    context
-  });
-  return { ...compiled, diagnostics: [...configuredSkills.diagnostics, ...compiled.diagnostics] };
-}
-
-// src/cli/commands/project.ts
-init_init();
-
-// src/cli/lib/home-workspace.ts
-import { existsSync as existsSync14 } from "fs";
-import { join as join16 } from "path";
-import { homedir as homedir8 } from "os";
-var HOME_WORKSPACE_MARKERS = ["package.json", "pnpm-workspace.yaml", "node_modules"];
-function detectHomeWorkspace(home = homedir8()) {
-  const markers = HOME_WORKSPACE_MARKERS.map((f) => join16(home, f)).filter(existsSync14);
-  return markers.length >= 2 ? markers : [];
-}
-
-// src/cli/commands/project.ts
-init_cli_shared();
-function cmdInit(rawArgs) {
-  const args = parseArgs(rawArgs);
-  const kandownDir = resolve4(process.cwd(), args.path);
-  const created = doInit(kandownDir);
-  if (!created) {
-    err("Failed to initialize Kandown.");
-    process.exit(1);
-  }
-  success(`Kandown initialized at ${kandownDir}`);
-}
-async function cmdUpdate(rawArgs) {
-  const current = getCurrentVersion();
-  log(`${c.bold}kandown update${c.reset} ${c.dim}\u2014 v${current}${c.reset}`);
-  const latest = await new Promise((resolve12) => {
-    const child = spawn5("npm", ["view", "kandown", "version"], {
-      timeout: 6e3,
-      stdio: ["pipe", "pipe", "pipe"],
-      env: { ...process.env },
-      detached: false
-    });
-    let stdout = "";
-    child.stdout.on("data", (d) => {
-      stdout += d;
-    });
-    child.stderr.on("data", () => {
-    });
-    child.on("error", () => resolve12(null));
-    child.on("close", (code) => {
-      if (code !== 0) return resolve12(null);
-      const v = stdout.trim().replace(/^"|"$/g, "");
-      resolve12(v || null);
-    });
-  });
-  if (latest && semverGt(latest, current) > 0) {
-    info(`Updating kandown package v${current} \u2192 v${latest}\u2026`);
-    const updateOk = await performGlobalPackageUpdate(`kandown@${latest}`);
-    if (updateOk) {
-      success(`Successfully upgraded kandown to v${latest}`);
-    } else {
-      err(`Global CLI update failed \u2014 try: pnpm add -g kandown@latest or npm install -g kandown@latest`);
-    }
-  } else {
-    info(`kandown CLI is already up to date (v${current}).`);
-  }
-  const args = parseArgs(rawArgs);
-  const cwd = process.cwd();
-  const kandownDir = resolve4(cwd, args.path);
-  const htmlDest = join17(kandownDir, "kandown.html");
-  if (existsSync15(htmlDest)) {
-    const htmlSrc = resolve4(PKG_ROOT, "dist", "index.html");
-    if (existsSync15(htmlSrc)) {
-      copyFileSync2(htmlSrc, htmlDest);
-      success(`Refreshed ${args.path}/kandown.html`);
-    }
-  }
-}
-async function cmdDoctor(rawArgs) {
-  const { kandownDir } = ensureKandownDir(rawArgs);
-  const currentVersion = getCurrentVersion();
-  log(`${c.bold}kandown doctor${c.reset} ${c.dim}\u2014 environment & board diagnostic${c.reset}
-`);
-  log(`  CLI Version: ${currentVersion}`);
-  const configPath = join17(kandownDir, "kandown.json");
-  if (existsSync15(configPath)) {
-    try {
-      JSON.parse(readFileSync15(configPath, "utf8"));
-      success("kandown.json valid");
-    } catch (e) {
-      err(`kandown.json invalid: ${e.message}`);
-    }
-  } else {
-    err("Missing kandown.json");
-  }
-  const daemonStatus = await getDaemonStatus(kandownDir);
-  if (daemonStatus.running && daemonStatus.metadata) {
-    success(`Daemon running on port ${daemonStatus.metadata.port} (PID ${daemonStatus.metadata.pid})`);
-  } else {
-    info("Daemon not running");
-  }
-  const taskIds = listTaskIds(kandownDir);
-  success(`Tasks: ${taskIds.length} active task files`);
-  reportHomeWorkspace();
-  log(`
-${c.green}\u2713 Everything looks good!${c.reset}
-`);
-}
-function reportHomeWorkspace(home = homedir9()) {
-  const markers = detectHomeWorkspace(home);
-  if (markers.length === 0) return;
-  log(`
-${c.yellow}\u26A0 pnpm workspace detected in your home directory${c.reset}`);
-  info(`Found ${markers.map((m) => join17("~", m.slice(home.length + 1))).join(", ")} at ${home}`);
-  err("This makes pnpm treat ~/ as the workspace root for every project below it \u2014 `pnpm dev` can hang and installs may target the wrong store.");
-  info("Fix: remove these files/folders from your home (back them up first), or declare a pnpm-workspace.yaml inside each project.");
-}
-async function cmdWork(rawArgs) {
-  const { kandownDir } = ensureKandownDir(rawArgs);
-  const taskId = parseArgs(rawArgs).positional[0];
-  const compiled = compileProjectKandownWork(kandownDir, taskId);
-  for (const diagnostic of compiled.diagnostics) console.error(`[kandown] ${diagnostic.severity}: ${diagnostic.message}`);
-  console.error(`[kandown] ~${compiled.stats.estimatedTokens.toLocaleString("en-US")} tokens (${compiled.stats.words.toLocaleString("en-US")} words, estimate varies by model).`);
-  process.stdout.write(compiled.markdown);
-}
-
-// src/cli/commands/tasks.ts
-init_board_reader();
-import { existsSync as existsSync18, readFileSync as readFileSync17, mkdirSync as mkdirSync8 } from "fs";
-import { join as join20, resolve as resolve7 } from "path";
-import { spawnSync as spawnSync2 } from "child_process";
-
-// src/cli/lib/extensions-cli.ts
-import { existsSync as existsSync17, readFileSync as readFileSync16, writeFileSync as writeFileSync5, mkdirSync as mkdirSync7, cpSync, rmSync, readdirSync as readdirSync7 } from "fs";
-import { join as join19, resolve as resolve6 } from "path";
-
-// src/lib/extensions/host.ts
-import { createJiti } from "jiti";
-import { existsSync as existsSync16 } from "fs";
-import { join as join18, resolve as resolve5 } from "path";
-import { fileURLToPath as fileURLToPath2 } from "url";
-
-// src/lib/extensions/registry.ts
-var ContributionRegistry = class _ContributionRegistry {
-  fields = /* @__PURE__ */ new Map();
-  panels = /* @__PURE__ */ new Map();
-  commands = /* @__PURE__ */ new Map();
-  gates = [];
-  syncs = [];
-  lifecycle = /* @__PURE__ */ new Map();
-  /** Namespaced key for a field, `${extId}.${fieldKey}`. */
-  static fieldKey(extId, fieldKey) {
-    return `${extId}.${fieldKey}`;
-  }
-  registerField(extId, def) {
-    const key = _ContributionRegistry.fieldKey(extId, def.key);
-    if (this.fields.has(key)) return false;
-    this.fields.set(key, { extId, def });
-    return true;
-  }
-  registerPanel(extId, def) {
-    const key = `${extId}.${def.id}`;
-    if (this.panels.has(key)) return false;
-    this.panels.set(key, { extId, def });
-    return true;
-  }
-  registerCommand(extId, def) {
-    if (this.commands.has(def.name)) return false;
-    this.commands.set(def.name, { extId, def });
-    return true;
-  }
-  registerGate(extId, def) {
-    this.gates.push({ extId, def });
-  }
-  registerSync(extId, def) {
-    this.syncs.push({ extId, def });
-  }
-  on(extId, event, handler) {
-    const list = this.lifecycle.get(event) ?? [];
-    list.push({ extId, handler });
-    this.lifecycle.set(event, list);
-  }
-  /** Removes every contribution owned by `extId`. Used on disable/quarantine. */
-  clearForExt(extId) {
-    for (const [k, v] of this.fields) if (v.extId === extId) this.fields.delete(k);
-    for (const [k, v] of this.panels) if (v.extId === extId) this.panels.delete(k);
-    for (const [k, v] of this.commands) if (v.extId === extId) this.commands.delete(k);
-    this.gates = this.gates.filter((g) => g.extId !== extId);
-    this.syncs = this.syncs.filter((s) => s.extId !== extId);
-    for (const [event, list] of this.lifecycle) {
-      const filtered = list.filter((h) => h.extId !== extId);
-      if (filtered.length > 0) this.lifecycle.set(event, filtered);
-      else this.lifecycle.delete(event);
-    }
-  }
-  /** Fields belonging to `extId`. */
-  fieldsFor(extId) {
-    return [...this.fields.values()].filter((field) => field.extId === extId).map((field) => field.def);
-  }
-  /** Panels belonging to `extId`. */
-  panelsFor(extId) {
-    return [...this.panels.values()].filter((panel) => panel.extId === extId).map((panel) => panel.def);
-  }
-  reset() {
-    this.fields.clear();
-    this.panels.clear();
-    this.commands.clear();
-    this.gates.length = 0;
-    this.syncs.length = 0;
-    this.lifecycle.clear();
-  }
-};
 
 // src/lib/extensions/permissions.ts
 function isAllowed(declared, permission) {
@@ -5510,8 +5732,8 @@ function getPluginData(frontmatter, extId) {
 function coerceField(raw, type) {
   switch (type) {
     case "number": {
-      const n = Number(raw);
-      return Number.isFinite(n) ? n : void 0;
+      const n2 = Number(raw);
+      return Number.isFinite(n2) ? n2 : void 0;
     }
     case "boolean":
       return raw === true || raw === "true" || raw === "True" || raw === 1 || raw === "1";
@@ -5687,8 +5909,8 @@ var ExtensionHost = class {
   }
   resolveEntry(manifest, dir) {
     const mainRel = manifest.main;
-    const candidates = mainRel ? [resolve5(dir, mainRel)] : [join18(dir, "index.ts"), join18(dir, "index.js"), join18(dir, "index.mjs")];
-    for (const c2 of candidates) if (existsSync16(c2)) return c2;
+    const candidates = mainRel ? [resolve2(dir, mainRel)] : [join9(dir, "index.ts"), join9(dir, "index.js"), join9(dir, "index.mjs")];
+    for (const c2 of candidates) if (existsSync7(c2)) return c2;
     return null;
   }
   async loadFactory(entry) {
@@ -5947,6 +6169,22 @@ function loaded(manifest, dir, source, health, error, failures = 0) {
   return { manifest, dir, source, health, error, failures };
 }
 
+// src/lib/checklist.ts
+init_parser();
+function checklistState(body) {
+  const { subtasks } = extractSubtasks(body);
+  return { dods: subtasks.filter((item) => typeof item.question !== "number").length, total: subtasks.length, open: subtasks.filter((item) => !item.done).length };
+}
+function isChecklistComplete(state) {
+  return !!state && state.dods > 0 && state.open === 0;
+}
+function isHumanItem(item) {
+  return item.assignee ? item.assignee === "human" : /^\W*human\b/i.test(item.text);
+}
+function openForHuman(body) {
+  return extractSubtasks(body).subtasks.filter((item) => !item.done && isHumanItem(item)).length;
+}
+
 // src/cli/lib/extensions-cli.ts
 init_board_reader();
 init_config2();
@@ -6003,16 +6241,22 @@ async function loadExtensionHost(kandownDir) {
   await host.loadAll();
   return host;
 }
-async function runExtensionMoveGates(host, kandownDir, taskId, fromStatus, to) {
+async function runExtensionMoveGates(host, kandownDir, taskId, fromStatus, to, source) {
   let task;
+  let checklist;
   try {
     const parsed = readTask(kandownDir, taskId);
+    checklist = checklistState(parsed.body);
     const fm = parsed.frontmatter;
     task = { id: taskId, frontmatter: fm, plugins: fm.plugins };
   } catch {
     task = { id: taskId, frontmatter: {} };
   }
-  return host.runGates({ type: "task:beforeMove", task, from: fromStatus, to });
+  return host.runGates({ type: "task:beforeMove", task, from: fromStatus, to, source, checklist });
+}
+async function runExtensionCreateGates(host, title2, to, source) {
+  const task = { id: "", frontmatter: { title: title2, ...to ? { status: to } : {} } };
+  return host.runGates({ type: "task:beforeCreate", task, to, source });
 }
 async function dispatchContributedCommand(kandownDir, name, args) {
   const host = await loadExtensionHost(kandownDir);
@@ -6053,14 +6297,14 @@ async function cmdExtension(rawArgs) {
 
 ${guidance.summary}`);
       if (guidance.guide) {
-        const guidePath = resolve6(extension.dir, guidance.guide);
-        if (!guidePath.startsWith(`${resolve6(extension.dir)}/`) || !existsSync17(guidePath)) {
+        const guidePath = resolve5(extension.dir, guidance.guide);
+        if (!guidePath.startsWith(`${resolve5(extension.dir)}/`) || !existsSync12(guidePath)) {
           err(`Declared guide is unavailable: ${guidance.guide}`);
           process.exitCode = 1;
           return;
         }
         log(`
-${readFileSync16(guidePath, "utf8")}`);
+${readFileSync12(guidePath, "utf8")}`);
       }
       if (guidance.source) log(`
 Source: ${guidance.source}`);
@@ -6145,13 +6389,13 @@ Source: ${guidance.source}`);
 }
 function purgePluginData(kandownDir, extId) {
   const projectDir = getProjectRoot(kandownDir);
-  const tasksDir = join19(projectDir, "tasks");
+  const tasksDir = join14(projectDir, "tasks");
   let count = 0;
-  if (!existsSync17(tasksDir)) return 0;
-  for (const file of readdirSync7(tasksDir)) {
+  if (!existsSync12(tasksDir)) return 0;
+  for (const file of readdirSync6(tasksDir)) {
     if (!file.endsWith(".md")) continue;
-    const path = join19(tasksDir, file);
-    const raw = readFileSync16(path, "utf8");
+    const path = join14(tasksDir, file);
+    const raw = readFileSync12(path, "utf8");
     const fmMatch = raw.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
     if (!fmMatch || !raw.includes(`plugins:`)) continue;
     const parsed = parseTaskFile(raw);
@@ -6167,13 +6411,13 @@ function purgePluginData(kandownDir, extId) {
 }
 async function installExtension(kandownDir, target) {
   const projectDir = getProjectRoot(kandownDir);
-  const destRoot = join19(projectDir, ".kandown", "extensions");
-  mkdirSync7(destRoot, { recursive: true });
-  const src = resolve6(target);
-  if (existsSync17(src) && existsSync17(join19(src, "manifest.json"))) {
-    const manifest = JSON.parse(readFileSync16(join19(src, "manifest.json"), "utf8"));
+  const destRoot = join14(projectDir, ".kandown", "extensions");
+  mkdirSync8(destRoot, { recursive: true });
+  const src = resolve5(target);
+  if (existsSync12(src) && existsSync12(join14(src, "manifest.json"))) {
+    const manifest = JSON.parse(readFileSync12(join14(src, "manifest.json"), "utf8"));
     if (!manifest.id) return null;
-    const dest = join19(destRoot, manifest.id);
+    const dest = join14(destRoot, manifest.id);
     rmSync(dest, { recursive: true, force: true });
     cpSync(src, dest, { recursive: true });
     return manifest.id;
@@ -6187,12 +6431,12 @@ function scaffoldExtension(kandownDir, name) {
     process.exit(1);
   }
   const projectDir = getProjectRoot(kandownDir);
-  const dir = join19(projectDir, ".kandown", "extensions", name);
-  if (existsSync17(dir)) {
+  const dir = join14(projectDir, ".kandown", "extensions", name);
+  if (existsSync12(dir)) {
     err(`Already exists: ${dir}`);
     process.exit(1);
   }
-  mkdirSync7(dir, { recursive: true });
+  mkdirSync8(dir, { recursive: true });
   const manifest = {
     id: name,
     name,
@@ -6202,7 +6446,7 @@ function scaffoldExtension(kandownDir, name) {
     permissions: ["read:tasks", `write:field:plugins.${name}.*`],
     contributes: { fields: [], webPanels: [], commands: [], gates: [] }
   };
-  writeFileSync5(join19(dir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}
+  writeFileSync5(join14(dir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}
 `);
   const indexTs = `// ${name} \u2014 a kandown extension. See docs/EXTENSIONS.md.
 // Loaded via jiti, no build step. Register contributions on the \`kd\` API.
@@ -6222,14 +6466,1375 @@ export default function (kd: KandownExtensionAPI) {
   });
 }
 `;
-  writeFileSync5(join19(dir, "index.ts"), indexTs);
-  writeFileSync5(join19(dir, "README.md"), `# ${name}
+  writeFileSync5(join14(dir, "index.ts"), indexTs);
+  writeFileSync5(join14(dir, "README.md"), `# ${name}
 
 A kandown extension. Enable with \`kandown extension enable ${name}\`.
 `);
 }
 
+// src/cli/lib/mcp.ts
+init_serializer();
+init_task_meta();
+init_done_date();
+init_parser();
+
+// src/lib/task-body-edit.ts
+function applyTextEdits(body, edits) {
+  let text = body ?? "";
+  edits.forEach((edit, index) => {
+    const oldText = typeof edit?.old_text === "string" ? edit.old_text : "";
+    const newText = typeof edit?.new_text === "string" ? edit.new_text : "";
+    if (!oldText) throw new Error(`Edit ${index + 1}: old_text is empty`);
+    const first = text.indexOf(oldText);
+    if (first === -1) throw new Error(`Edit ${index + 1}: old_text not found`);
+    if (text.indexOf(oldText, first + 1) !== -1) {
+      throw new Error(`Edit ${index + 1}: old_text occurs more than once, add surrounding text`);
+    }
+    text = text.slice(0, first) + newText + text.slice(first + oldText.length);
+  });
+  return text;
+}
+
+// src/cli/lib/mcp.ts
+init_comments();
+init_questions();
+
+// src/lib/question-sections.ts
+init_parser();
+var LEAD = "(?:(?:noch|weiterhin|weitere|weiter|aktuell|derzeit|wichtige|meine|unsere|alle|die|diese|was|ist|sind|open|remaining|further|outstanding)\\s+)*";
+var TAIL = "(?:\\s+(?:an|bei|vor|zu|zum|zur|f\xFCr|von|ist|sind|bleibt|bleiben|for|to|about|before)(?:\\s.*)?)?";
+var LABELS = [
+  `${LEAD}(?:offene[nrs]?\\s+)?(?:r\xFCck|nach|verst\xE4ndnis)?fragen?${TAIL}`,
+  `${LEAD}offene?[nrs]?(?:\\s+(?:punkte?|themen|entscheidungen|stellen))?${TAIL}`,
+  "(?:.*\\s)?zu\\s+kl\xE4rende[nrs]?(?:\\s.*)?",
+  `(?:.*\\s)?zu\\s+kl\xE4ren${TAIL}`,
+  `${LEAD}(?:kl\xE4rungsbedarf|ungekl\xE4rt(?:e[nrs]?(?:\\s+\\S+)?)?|unklar(?:heiten|e[nrs]?\\s+\\S+)?)${TAIL}`,
+  `${LEAD}(?:questions?|open\\s+(?:points?|issues?|items?))${TAIL}`,
+  "(?:.*\\s)?to\\s+(?:be\\s+clarified|clarify)"
+].map((source) => new RegExp(`^${source}$`, "i"));
+var isQuestionLabel = (label) => LABELS.some((pattern) => pattern.test(label));
+function bareLabel(raw) {
+  return raw.replace(/[*_`„“”"]/g, "").replace(/\([^)]*\)/g, " ").replace(/^[^\p{L}]+/u, "").replace(/[\s:.?!#]+$/, "").replace(/\s+/g, " ").trim();
+}
+function questionLabelOf(line) {
+  const heading = line.match(/^\s{0,3}#{1,6}\s+(.*)$/);
+  if (heading) {
+    const whole = bareLabel(heading[1]);
+    const lead = bareLabel(heading[1].split(":")[0]);
+    return isQuestionLabel(whole) || isQuestionLabel(lead) ? whole : void 0;
+  }
+  const bullet = /^\s*(?:[-*+]|\d+[.)])\s+/.test(line);
+  const text = line.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, "").trim();
+  const isBold = /^(\*\*|__)[^*_]+\1:?$/.test(text);
+  const colon = text.indexOf(":");
+  if (colon === -1) {
+    const label2 = bareLabel(text);
+    return (isBold || !bullet && label2.split(" ").length <= 2) && isQuestionLabel(label2) ? label2 : void 0;
+  }
+  const label = bareLabel(text.slice(0, colon));
+  if (!isQuestionLabel(label)) return void 0;
+  const rest = text.slice(colon + 1).replace(/[*_\s]/g, "");
+  if (bullet && rest && /^offen$/i.test(label) && !rest.includes("?")) return void 0;
+  return label;
+}
+function findQuestionSections(body) {
+  const found = [];
+  let fence;
+  let inChecklist = false;
+  for (const line of (body ?? "").split(/\r?\n/)) {
+    const mark = line.match(/^\s*(`{3,}|~{3,})/)?.[1];
+    if (fence) {
+      if (mark && mark[0] === fence[0] && mark.length >= fence.length) fence = void 0;
+      continue;
+    }
+    if (mark) {
+      fence = mark;
+      continue;
+    }
+    if (QUESTION_HEADING.test(line) || SUBTASK_HEADING.test(line)) {
+      inChecklist = true;
+      continue;
+    }
+    if (/^#{1,6}\s+/.test(line)) inChecklist = false;
+    if (inChecklist || /^\s*>/.test(line)) continue;
+    const label = questionLabelOf(line);
+    if (label) found.push(label);
+  }
+  return found;
+}
+function newQuestionSection(before, after) {
+  const known = findQuestionSections(before).map((label) => label.toLowerCase());
+  return findQuestionSections(after).find((label) => {
+    const at = known.indexOf(label.toLowerCase());
+    if (at === -1) return true;
+    known.splice(at, 1);
+    return false;
+  });
+}
+
+// src/cli/lib/mcp.ts
+init_elements();
+function startMcpServer(kandownDir) {
+  process.stdin.setEncoding("utf8");
+  let buffer = "";
+  process.stdin.on("data", (chunk) => {
+    buffer += chunk;
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      try {
+        const req = JSON.parse(trimmed);
+        handleJsonRpc(kandownDir, req);
+      } catch (e) {
+        sendResponse(null, { error: { code: -32700, message: "Parse error" } });
+      }
+    }
+  });
+}
+function sendResponse(id, resultOrError) {
+  if (id === void 0) return;
+  const resp = {
+    jsonrpc: "2.0",
+    id,
+    ...resultOrError
+  };
+  process.stdout.write(JSON.stringify(resp) + "\n");
+}
+async function gatedMcpCall(id, call) {
+  try {
+    sendResponse(id, await call());
+  } catch (e) {
+    sendResponse(id, { error: { code: -32603, message: `Internal error: ${e.message}` } });
+  }
+}
+function createMcpTask(kandownDir, args) {
+  const newId = createTaskInBoard(kandownDir, args.title, args.status);
+  const category = typeof args.category === "string" ? args.category.trim().toUpperCase() : "";
+  const element = elementsValue(taskElements(args.element));
+  if (args.body || args.priority || args.assignee || args.tags || category || element !== void 0) {
+    const task = readTask(kandownDir, newId);
+    const fm = {
+      ...task.frontmatter,
+      ...category ? { category } : {},
+      ...element !== void 0 ? { element } : {},
+      ...args.priority ? { priority: args.priority } : {},
+      ...args.assignee ? { assignee: args.assignee } : {},
+      ...args.tags ? { tags: args.tags } : {}
+    };
+    const body = args.body ? (task.body + "\n\n" + args.body).trim() : task.body;
+    const taskPath = findTaskPath(kandownDir, newId);
+    if (!taskPath) throw new Error(`Created ${newId} but cannot find its file`);
+    atomicWriteFileSync(taskPath, serializeTaskFile(stampUpdated(fm), body));
+  }
+  return newId;
+}
+var McpToolError = class extends Error {
+};
+var isQuestion = (item) => typeof item.question === "number";
+function loadTaskForEdit(kandownDir, taskId) {
+  const id = typeof taskId === "string" ? taskId.trim() : "";
+  const path = id ? findTaskPath(kandownDir, id) : null;
+  if (!path) throw new McpToolError(`Task ${id || "(no id)"} not found`);
+  const parsed = parseTaskFile(readFileSync13(path, "utf8"));
+  return { id, frontmatter: parsed.frontmatter, body: parsed.body };
+}
+function saveEditedTask(kandownDir, id, frontmatter, body) {
+  writeTaskContent(kandownDir, id, serializeTaskFile(stampUpdated(withDoneDate(frontmatter, frontmatter.status, loadConfig(kandownDir))), body), { useGit: false });
+}
+function subtaskAt(task, value) {
+  const all = extractSubtasks(task.body).subtasks;
+  const positions = all.map((item, i) => isQuestion(item) ? -1 : i).filter((i) => i >= 0);
+  const index = Number(value);
+  if (!Number.isInteger(index) || index < 1 || index > positions.length) {
+    throw new McpToolError(`index must be between 1 and ${positions.length} (task ${task.id} has ${positions.length} subtasks)`);
+  }
+  return { all, at: positions[index - 1], index };
+}
+function guardBodyEdit(before, after) {
+  const old = extractSubtasks(before).subtasks;
+  const next = extractSubtasks(after).subtasks;
+  const comments = (items) => JSON.stringify(items.flatMap((item) => item.comments ?? []));
+  if (comments(old) !== comments(next)) throw new McpToolError("Comments cannot be added, changed or removed through the body; use add_comment");
+  const kept = new Set(next.filter(isQuestion).map((item) => JSON.stringify(item)));
+  const lost = old.filter(isQuestion).find((item) => !kept.has(JSON.stringify(item)));
+  if (lost) throw new McpToolError(`Q.${questionLabel(lost)} cannot be changed or removed; ask a new one with add_question`);
+  const checkedByUser = new Set(old.filter((item) => item.assignee === "human" && item.done).map((item) => item.text));
+  const forged = next.find((item) => !isQuestion(item) && item.assignee === "human" && item.done && !checkedByUser.has(item.text));
+  if (forged) throw new McpToolError(`"${forged.text}" is assigned to the human: only the user checks it`);
+}
+function questionSectionError(before, after) {
+  const label = typeof after === "string" ? newQuestionSection(before, after) : void 0;
+  return label && `Offene Fragen bitte mit add_question stellen: \u201E${label}\u201C geh\xF6rt nicht in die Beschreibung. Nichts wurde gespeichert. (Open questions belong into the Questions section: leave this part out of the body, then call add_question once per question.)`;
+}
+function dependencyList(value) {
+  const raw = Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : [];
+  return raw.filter((d) => typeof d === "string").map((d) => d.trim()).filter(Boolean);
+}
+function reaches(graph, from, target) {
+  const seen = /* @__PURE__ */ new Set();
+  const stack = [from];
+  while (stack.length) {
+    const current = stack.pop();
+    if (current === target) return true;
+    if (seen.has(current)) continue;
+    seen.add(current);
+    stack.push(...graph.get(current) ?? []);
+  }
+  return false;
+}
+function editTool(id, run2) {
+  try {
+    sendResponse(id, { result: { content: [{ type: "text", text: run2() }] } });
+  } catch (e) {
+    sendResponse(id, { error: { code: -32602, message: e.message } });
+  }
+}
+function handleJsonRpc(kandownDir, req) {
+  const { id, method, params } = req;
+  if (method === "initialize") {
+    sendResponse(id, {
+      result: {
+        protocolVersion: "2024-11-05",
+        capabilities: { tools: {} },
+        serverInfo: { name: "kandown", version: "0.20.0" }
+      }
+    });
+    return;
+  }
+  if (method === "notifications/initialized") {
+    return;
+  }
+  if (method === "tools/list") {
+    sendResponse(id, {
+      result: {
+        tools: [
+          {
+            name: "list_tasks",
+            description: "List all tasks on the Kandown board with optional filtering",
+            inputSchema: {
+              type: "object",
+              properties: {
+                status: { type: "string", description: "Filter by column/status name" },
+                assignee: { type: "string", description: "Filter by assignee" },
+                tag: { type: "string", description: "Filter by tag" },
+                priority: { type: "string", description: "Filter by priority (P1, P2, P3, P4)" }
+              }
+            }
+          },
+          {
+            name: "get_task",
+            description: "Get details and full content of a specific task by ID. questions: done = answered, answer = chosen option or own text (done false with an answer: text without a chosen option, not final), asked = when it was asked (missing on older questions). comments: on the task; each subtask has its own comments and assignee.",
+            inputSchema: {
+              type: "object",
+              properties: {
+                id: { type: "string", description: "Task ID (e.g. t1, t42)" }
+              },
+              required: ["id"]
+            }
+          },
+          {
+            name: "create_task",
+            description: 'Create a new task on the Kandown board. Open questions do not belong into the body (a section like "Zu kl\xE4ren" or "Open questions" is refused): create the task, then ask each one with add_question.',
+            inputSchema: {
+              type: "object",
+              properties: {
+                title: { type: "string", description: "Task title (supports inline syntax #tag @user p1 due:date)" },
+                status: { type: "string", description: "Target column name (default: first configured column)" },
+                priority: { type: "string", description: "Priority level (P1, P2, P3, P4)" },
+                assignee: { type: "string", description: "Assignee username" },
+                tags: { type: "array", items: { type: "string" }, description: "Tags" },
+                body: { type: "string", description: "Markdown body content" },
+                category: { type: "string", description: "Category (stored in capitals, e.g. BUG, FEATURE)" },
+                element: { anyOf: [{ type: "string" }, { type: "array", items: { type: "string" } }], description: "Element (second free property, stored as given); a list for several Elements" }
+              },
+              required: ["title"]
+            }
+          },
+          {
+            name: "move_task",
+            description: "Move a task to a different column or to archived",
+            inputSchema: {
+              type: "object",
+              properties: {
+                id: { type: "string", description: "Task ID" },
+                status: { type: "string", description: 'Target column name or "archived"' }
+              },
+              required: ["id", "status"]
+            }
+          },
+          {
+            name: "add_comment",
+            description: "Add a comment (author KI, current time) to a task, or to one of its checklist items (subtask). This is where results belong: write only what is new in this run (what changed, how it was tested, what is open), never repeat earlier comments. Comments cannot be changed afterwards.",
+            inputSchema: {
+              type: "object",
+              properties: {
+                id: { type: "string", description: "Task ID" },
+                text: { type: "string", description: "The comment (markdown)" },
+                subtask: { type: "number", description: "1-based position of the checklist item, as listed by get_task; without it the comment belongs to the task itself" }
+              },
+              required: ["id", "text"]
+            }
+          },
+          {
+            name: "add_report",
+            description: "Old name of add_comment for the task itself: the text becomes a comment. Use add_comment.",
+            inputSchema: {
+              type: "object",
+              properties: {
+                id: { type: "string", description: "Task ID" },
+                report: { type: "string", description: "The comment (markdown)" }
+              },
+              required: ["id", "report"]
+            }
+          },
+          {
+            name: "update_task",
+            description: "Edit a task: title, category, element, priority, and its markdown body, either replaced whole (body) or by exact snippets (edits). get_task shows the current body. A body that adds a section of open questions is refused: ask them with add_question.",
+            inputSchema: {
+              type: "object",
+              properties: {
+                id: { type: "string", description: "Task ID" },
+                title: { type: "string", description: "New title" },
+                category: { type: "string", description: "Category (stored in capitals)" },
+                element: { anyOf: [{ type: "string" }, { type: "array", items: { type: "string" } }], description: "Element (stored as given); a list sets several Elements, an empty string or list removes them" },
+                priority: { type: "string", description: "Priority level (P1, P2, P3, P4)" },
+                body: { type: "string", description: "New markdown body, replacing the whole body. Not together with edits." },
+                edits: {
+                  type: "array",
+                  description: "Exact replacements in the body, applied in order. Each old_text must occur exactly once. Not together with body.",
+                  items: {
+                    type: "object",
+                    properties: {
+                      old_text: { type: "string" },
+                      new_text: { type: "string" }
+                    },
+                    required: ["old_text", "new_text"]
+                  }
+                }
+              },
+              required: ["id"]
+            }
+          },
+          {
+            name: "add_subtask",
+            description: `Add a checklist item to the task's ## Subtasks section (shown as Subtasks or DOD in the browser). Set assignee "human" when only a human can do or test it, and say exactly what to check; an item without an assignee is yours to do.`,
+            inputSchema: {
+              type: "object",
+              properties: {
+                id: { type: "string", description: "Task ID" },
+                text: { type: "string", description: "Item text (one line)" },
+                description: { type: "string", description: "Optional details, e.g. what exactly to check; they become the first comment of the item" },
+                assignee: { type: "string", enum: ["human", "ki"], description: "Who does it and decides whether it is good (default: nobody)" },
+                done: { type: "boolean", description: 'Add it already checked (default false); not for assignee "human"' }
+              },
+              required: ["id", "text"]
+            }
+          },
+          {
+            name: "check_subtask",
+            description: 'Check or uncheck one checklist item. get_task lists the items with their index. An item with assignee "human" is refused: only the user checks it. The same holds for older items without an assignee whose text is marked for a human ("HUMAN:", "[Human]"). Check any other item yourself once you have verified it.',
+            inputSchema: {
+              type: "object",
+              properties: {
+                id: { type: "string", description: "Task ID" },
+                index: { type: "number", description: "1-based position of the item, as listed by get_task" },
+                done: { type: "boolean", description: "true checks the item, false unchecks it (default true)" }
+              },
+              required: ["id", "index"]
+            }
+          },
+          {
+            name: "add_dependencies",
+            description: "Add tasks this task depends on (frontmatter depends_on). A task cannot move to the terminal column while a dependency is unresolved. Unknown ids, self references and cycles are refused.",
+            inputSchema: {
+              type: "object",
+              properties: {
+                id: { type: "string", description: "Task ID" },
+                depends_on: { type: "array", items: { type: "string" }, description: 'Task IDs to add, e.g. ["t89", "t77"]' }
+              },
+              required: ["id", "depends_on"]
+            }
+          },
+          {
+            name: "add_attachment",
+            description: "Attach a file (image, video, PDF ...) to a task, like dropping it onto the open task in the browser: it is copied into tasks/attachments/ and listed under Attachments. Same name and same content reuses the stored file; same name and other content is stored as name-2.ext; nothing is overwritten. Description and subtasks stay unchanged.",
+            inputSchema: {
+              type: "object",
+              properties: {
+                id: { type: "string", description: "Task ID" },
+                path: { type: "string", description: "Path of the file to attach: absolute, or relative to the project folder (the folder that contains tasks/)" }
+              },
+              required: ["id", "path"]
+            }
+          },
+          {
+            name: "answer_question",
+            description: 'Answer a question that is assigned to you (assignee "ki"). A question without an assignee only when your instructions tell you to settle it: it may be meant for the user. A question of the human and an answered one are refused. Give either option or text.',
+            inputSchema: {
+              type: "object",
+              properties: {
+                id: { type: "string", description: "Task ID" },
+                number: { type: "string", description: 'Number of the question as listed by get_task, e.g. "2" or "2.1"' },
+                option: { type: "string", description: 'Letter of the chosen option, e.g. "A"' },
+                text: { type: "string", description: "An answer in your own words, when no option fits or there are none" }
+              },
+              required: ["id", "number"]
+            }
+          },
+          {
+            name: "add_question",
+            description: `Add a question to the task's Questions section (above the DOD). It gets the next number (Q.1, Q.2 ...); with follow_up_to: 2 it becomes Q.2.1 and stands right below Q.2. The user picks one option or "Other" with an own text (always offered, do not list it); then the question is answered. Questions cannot be changed afterwards: when an answer is not enough, ask a follow-up. Answer options are lettered A, B, C ... (at most 26). Attachments named here must already be attached to the task (add_attachment); they are named in the question.`,
+            inputSchema: {
+              type: "object",
+              properties: {
+                id: { type: "string", description: "Task ID" },
+                text: { type: "string", description: "The question (one line)" },
+                description: { type: "string", description: "Optional explanation, shown before the options" },
+                options: { type: "array", items: { type: "string" }, description: "Answer options, lettered A, B, C ... in this order (at most 26)" },
+                follow_up_to: { type: "number", description: "Number of the question this one follows up on, e.g. 2 for Q.2" },
+                attachments: { type: "array", items: { type: "string" }, description: 'File names of attachments of this task that belong to the question, e.g. ["t98-bild.png"]' }
+              },
+              required: ["id", "text"]
+            }
+          },
+          {
+            name: "list_columns",
+            description: "List configured board columns and task counts",
+            inputSchema: { type: "object", properties: {} }
+          }
+        ]
+      }
+    });
+    return;
+  }
+  if (method === "tools/call") {
+    const { name, arguments: args = {} } = params || {};
+    if (name === "list_tasks") {
+      const board = readBoard(kandownDir);
+      let tasks = [];
+      for (const col of board.columns) {
+        if (args.status && col.name.toLowerCase() !== String(args.status).toLowerCase()) continue;
+        for (const t of col.tasks) {
+          if (args.assignee && t.assignee !== args.assignee) continue;
+          if (args.priority && t.priority !== args.priority) continue;
+          if (args.tag && !t.tags.includes(args.tag)) continue;
+          tasks.push({ ...t, status: col.name });
+        }
+      }
+      sendResponse(id, { result: { content: [{ type: "text", text: JSON.stringify(tasks, null, 2) }] } });
+      return;
+    }
+    if (name === "get_task") {
+      const task = readTask(kandownDir, args.id);
+      const checklist = extractSubtasks(task.body).subtasks;
+      const subtasks = checklist.filter((item) => !isQuestion(item)).map((subtask, i) => ({ index: i + 1, ...subtask }));
+      const questions = checklist.filter(isQuestion).map((item) => {
+        const answer = answerText(item);
+        return {
+          number: item.followUp ? questionLabel(item) : item.question,
+          done: item.done,
+          text: item.text,
+          ...item.asked ? { asked: item.asked } : {},
+          ...item.assignee ? { assignee: item.assignee } : {},
+          ...item.description ? { description: item.description } : {},
+          ...answer ? { answer } : {},
+          ...item.comments ? { comments: item.comments } : {}
+        };
+      });
+      const { comments: stored, ...frontmatter } = task.frontmatter;
+      const comments = parseComments(stored);
+      const dependsOn = dependencyList(task.frontmatter.depends_on);
+      sendResponse(id, { result: { content: [{ type: "text", text: JSON.stringify({ ...task, frontmatter, subtasks, ...questions.length > 0 ? { questions } : {}, ...comments.length > 0 ? { comments } : {}, depends_on: dependsOn }, null, 2) }] } });
+      return;
+    }
+    if (name === "create_task") {
+      const refused = questionSectionError("", args.body);
+      if (refused) {
+        sendResponse(id, { error: { code: -32602, message: refused } });
+        return;
+      }
+      return gatedMcpCall(id, async () => {
+        const host = await loadExtensionHost(kandownDir);
+        const gate = await runExtensionCreateGates(host, String(args.title ?? ""), args.status, "mcp");
+        if (!gate.allowed) {
+          return { error: { code: -32602, message: `Cannot create task in ${args.status}: ${gate.reason ?? "blocked by an extension"}` } };
+        }
+        return { result: { content: [{ type: "text", text: `Created task ${createMcpTask(kandownDir, args)}` }] } };
+      });
+    }
+    if (name === "move_task") {
+      return gatedMcpCall(id, async () => {
+        const host = await loadExtensionHost(kandownDir);
+        let fromStatus;
+        try {
+          fromStatus = readTask(kandownDir, args.id).frontmatter.status;
+        } catch {
+        }
+        const gate = await runExtensionMoveGates(host, kandownDir, args.id, fromStatus, args.status, "mcp");
+        if (!gate.allowed) {
+          return { error: { code: -32602, message: `Cannot move ${args.id} to ${args.status}: ${gate.reason ?? "blocked by an extension"}` } };
+        }
+        const outcome = moveTaskToColumnDetailed(kandownDir, args.id, args.status);
+        if (!outcome.ok) return { error: { code: -32602, message: outcome.message } };
+        try {
+          const moved = readTask(kandownDir, args.id);
+          const fm = moved.frontmatter;
+          host.dispatchSync({ type: "task:afterMove", task: { id: args.id, frontmatter: fm, plugins: fm.plugins }, from: fromStatus, to: args.status, source: "mcp" });
+        } catch {
+        }
+        return { result: { content: [{ type: "text", text: `Moved ${args.id} to ${args.status}` }] } };
+      });
+    }
+    if (name === "add_comment" || name === "add_report") {
+      editTool(id, () => {
+        const text = name === "add_report" ? args.report : args.text;
+        if (typeof text !== "string" || !text.trim()) throw new McpToolError(`${name === "add_report" ? "report" : "text"} is empty`);
+        const task = loadTaskForEdit(kandownDir, args.id);
+        const comment = newComment(COMMENT_KI, text);
+        if (name === "add_comment" && args.subtask !== void 0) {
+          const { all, at, index } = subtaskAt(task, args.subtask);
+          all[at] = { ...all[at], comments: [...all[at].comments ?? [], comment] };
+          saveEditedTask(kandownDir, task.id, task.frontmatter, injectSubtasks(task.body, all));
+          return `Added a comment to subtask ${index} of ${task.id}`;
+        }
+        const comments = serializeComments([...parseComments(task.frontmatter.comments), comment]);
+        saveEditedTask(kandownDir, task.id, { ...task.frontmatter, comments }, task.body);
+        return `Added a comment to ${task.id}`;
+      });
+      return;
+    }
+    if (name === "update_task") {
+      editTool(id, () => {
+        const task = loadTaskForEdit(kandownDir, args.id);
+        if (args.body !== void 0 && args.edits !== void 0) throw new McpToolError("Give either body or edits, not both");
+        const fm = { ...task.frontmatter };
+        const changed = [];
+        if (typeof args.title === "string") {
+          if (!args.title.trim()) throw new McpToolError("title is empty");
+          fm.title = args.title.trim();
+          changed.push("title");
+        }
+        if (typeof args.category === "string") {
+          fm.category = args.category.trim().toUpperCase();
+          changed.push("category");
+        }
+        if (typeof args.element === "string" || Array.isArray(args.element)) {
+          const element = elementsValue(taskElements(args.element));
+          if (element === void 0) delete fm.element;
+          else fm.element = element;
+          changed.push("element");
+        }
+        if (typeof args.priority === "string") {
+          fm.priority = args.priority.trim();
+          changed.push("priority");
+        }
+        let body = task.body;
+        if (typeof args.body === "string") {
+          body = args.body;
+          changed.push("body");
+        }
+        if (args.edits !== void 0) {
+          if (!Array.isArray(args.edits) || args.edits.length === 0) throw new McpToolError("edits must be a non-empty list");
+          try {
+            body = applyTextEdits(body, args.edits);
+          } catch (e) {
+            throw new McpToolError(e.message);
+          }
+          changed.push(`body (${args.edits.length} edit${args.edits.length === 1 ? "" : "s"})`);
+        }
+        if (body !== task.body) {
+          guardBodyEdit(task.body, body);
+          const refused = questionSectionError(task.body, body);
+          if (refused) throw new McpToolError(refused);
+        }
+        if (!changed.length) throw new McpToolError("Nothing to change: give title, category, element, priority, body or edits");
+        saveEditedTask(kandownDir, task.id, fm, body);
+        return `Updated ${task.id}: ${changed.join(", ")}`;
+      });
+      return;
+    }
+    if (name === "add_subtask") {
+      editTool(id, () => {
+        const text = typeof args.text === "string" ? args.text.replace(/\r?\n/g, " ").trim() : "";
+        if (!text) throw new McpToolError("text is empty");
+        const task = loadTaskForEdit(kandownDir, args.id);
+        const { subtasks } = extractSubtasks(task.body);
+        const description = typeof args.description === "string" && args.description.trim() ? args.description.trim() : void 0;
+        if (args.assignee !== void 0 && args.assignee !== "human" && args.assignee !== "ki") throw new McpToolError('assignee must be "human" or "ki"');
+        if (args.assignee === "human" && args.done === true) throw new McpToolError("An item of the human is checked by the user only");
+        subtasks.push({ done: args.done === true, text, ...args.assignee ? { assignee: args.assignee } : {}, ...description ? { comments: [newComment(COMMENT_KI, description)] } : {} });
+        saveEditedTask(kandownDir, task.id, task.frontmatter, injectSubtasks(task.body, subtasks));
+        return `Added subtask ${subtasks.filter((item) => !isQuestion(item)).length} to ${task.id}`;
+      });
+      return;
+    }
+    if (name === "check_subtask") {
+      editTool(id, () => {
+        const task = loadTaskForEdit(kandownDir, args.id);
+        const { all, at, index } = subtaskAt(task, args.index);
+        const done = args.done !== false;
+        if (all[at].assignee === "human") {
+          throw new McpToolError(`Subtask ${index} of ${task.id} is assigned to the human: only the user checks or unchecks it. Leave a comment with add_comment instead.`);
+        }
+        all[at] = { ...all[at], done };
+        saveEditedTask(kandownDir, task.id, task.frontmatter, injectSubtasks(task.body, all));
+        return `${done ? "Checked" : "Unchecked"} subtask ${index} of ${task.id}`;
+      });
+      return;
+    }
+    if (name === "add_dependencies") {
+      editTool(id, () => {
+        const task = loadTaskForEdit(kandownDir, args.id);
+        const wanted = dependencyList(args.depends_on);
+        if (!wanted.length) throw new McpToolError("depends_on is empty");
+        const ids = new Set(listTaskIds(kandownDir));
+        const graph = /* @__PURE__ */ new Map();
+        for (const other of ids) {
+          try {
+            const path = findTaskPath(kandownDir, other);
+            if (path) graph.set(other, dependencyList(parseTaskFile(readFileSync13(path, "utf8")).frontmatter.depends_on));
+          } catch {
+          }
+        }
+        const current = dependencyList(task.frontmatter.depends_on);
+        const added = [];
+        for (const dep of wanted) {
+          if (dep === task.id) throw new McpToolError(`${task.id} cannot depend on itself`);
+          if (!ids.has(dep)) throw new McpToolError(`Task ${dep} not found`);
+          if (current.includes(dep) || added.includes(dep)) continue;
+          if (reaches(graph, dep, task.id)) throw new McpToolError(`${task.id} -> ${dep} would create a cycle (${dep} already depends on ${task.id})`);
+          added.push(dep);
+          graph.set(task.id, [...current, ...added]);
+        }
+        if (!added.length) return `${task.id} already depends on ${wanted.join(", ")}`;
+        saveEditedTask(kandownDir, task.id, { ...task.frontmatter, depends_on: [...current, ...added] }, task.body);
+        return `${task.id} now depends on ${[...current, ...added].join(", ")}`;
+      });
+      return;
+    }
+    if (name === "add_question") {
+      editTool(id, () => {
+        const text = typeof args.text === "string" ? args.text.replace(/\r?\n/g, " ").trim() : "";
+        if (!text) throw new McpToolError("text is empty");
+        const options = Array.isArray(args.options) ? args.options.map((o) => String(o).trim()).filter(Boolean) : [];
+        if (options.length > 26) throw new McpToolError(`at most 26 options (A to Z), got ${options.length}`);
+        const task = loadTaskForEdit(kandownDir, args.id);
+        const attached = decodeList(task.frontmatter.attachments).map((entry) => entry.replace(/^attachments\//, ""));
+        const names = Array.isArray(args.attachments) ? args.attachments.map((n2) => String(n2).trim().replace(/^attachments\//, "")).filter(Boolean) : [];
+        const missing = names.filter((n2) => !attached.includes(n2));
+        if (missing.length > 0) throw new McpToolError(`${missing.join(", ")} not attached to ${task.id}; attach it first with add_attachment`);
+        const intro = typeof args.description === "string" && args.description.trim() ? [args.description.trim()] : [];
+        const lines = [
+          ...intro,
+          ...options.map((option, i) => `${String.fromCharCode(65 + i)}: ${option}`),
+          ...names.length > 0 ? [`Attachment: ${names.join(", ")}`] : []
+        ];
+        const all = extractSubtasks(task.body).subtasks;
+        const parent = args.follow_up_to === void 0 ? void 0 : Number(args.follow_up_to);
+        if (parent !== void 0 && !all.some((item) => item.question === parent)) {
+          const known = all.filter(isQuestion).map((item) => `Q.${questionLabel(item)}`);
+          throw new McpToolError(`${task.id} has no Q.${args.follow_up_to} (questions: ${known.join(", ") || "none"})`);
+        }
+        const { items, added } = insertQuestion(all, { done: false, text, assignee: "human", ...lines.length > 0 ? { description: lines.join("\n") } : {} }, parent);
+        saveEditedTask(kandownDir, task.id, task.frontmatter, injectSubtasks(task.body, items));
+        return `Added Q.${questionLabel(added)} to ${task.id}`;
+      });
+      return;
+    }
+    if (name === "answer_question") {
+      editTool(id, () => {
+        const task = loadTaskForEdit(kandownDir, args.id);
+        const all = extractSubtasks(task.body).subtasks;
+        const wanted = String(args.number ?? "").trim().replace(/^Q\.?/i, "");
+        const at = all.findIndex((item2) => isQuestion(item2) && questionLabel(item2) === wanted);
+        if (at < 0) throw new McpToolError(`${task.id} has no Q.${wanted} (questions: ${all.filter(isQuestion).map((item2) => `Q.${questionLabel(item2)}`).join(", ") || "none"})`);
+        const item = all[at];
+        if (isHumanItem(item)) throw new McpToolError(`Q.${wanted} of ${task.id} is assigned to the human: only the user answers it`);
+        if (item.done) throw new McpToolError(`Q.${wanted} of ${task.id} is already answered`);
+        const option = typeof args.option === "string" ? args.option.trim().toUpperCase() : "";
+        const text = typeof args.text === "string" ? args.text.trim() : "";
+        if (!option === !text) throw new McpToolError("Give either option (its letter) or text (an answer of your own)");
+        if (option) {
+          const letters = parseQuestion(item.description).options.map((entry) => entry.letter);
+          if (!letters.includes(option)) throw new McpToolError(`Q.${wanted} has no option ${option} (options: ${letters.join(", ") || "none"})`);
+        }
+        all[at] = option ? choose(item, option) : { ...choose(item, OTHER), answer: text };
+        saveEditedTask(kandownDir, task.id, task.frontmatter, injectSubtasks(task.body, all));
+        return `Answered Q.${wanted} of ${task.id}: ${answerText(all[at])}`;
+      });
+      return;
+    }
+    if (name === "add_attachment") {
+      return (async () => {
+        try {
+          const task = loadTaskForEdit(kandownDir, args.id);
+          const raw = typeof args.path === "string" ? args.path.trim() : "";
+          if (!raw) throw new McpToolError("path is empty");
+          const file = isAbsolute(raw) ? raw : resolve6(getProjectRoot(kandownDir), raw);
+          if (!existsSync13(file) || !statSync5(file).isFile()) throw new McpToolError(`File not found: ${file}`);
+          const stored = await storeAttachment(getTasksDir(kandownDir), basename5(file), createReadStream2(file));
+          const fresh = loadTaskForEdit(kandownDir, task.id);
+          const list = decodeList(fresh.frontmatter.attachments);
+          const listed = list.includes(stored);
+          if (!listed) {
+            saveEditedTask(kandownDir, fresh.id, { ...fresh.frontmatter, attachments: encodeList(withEntry(list, stored)) }, fresh.body);
+          }
+          const text = listed ? `${fresh.id} already lists ${stored}` : `Attached ${stored} to ${fresh.id}`;
+          sendResponse(id, { result: { content: [{ type: "text", text }] } });
+        } catch (e) {
+          sendResponse(id, { error: { code: -32602, message: e.message } });
+        }
+      })();
+    }
+    if (name === "list_columns") {
+      const config = loadConfig(kandownDir);
+      const board = readBoard(kandownDir);
+      const cols = board.columns.map((c2) => ({ name: c2.name, count: c2.tasks.length }));
+      sendResponse(id, { result: { content: [{ type: "text", text: JSON.stringify(cols, null, 2) }] } });
+      return;
+    }
+    sendResponse(id, { error: { code: -32601, message: `Unknown tool: ${name}` } });
+    return;
+  }
+  sendResponse(id, { error: { code: -32601, message: `Method not found: ${method}` } });
+}
+
+// src/cli/lib/browser.ts
+import { spawn as spawn5 } from "child_process";
+function openBrowser(target) {
+  const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "start" : "xdg-open";
+  try {
+    spawn5(cmd, [target], { detached: true, stdio: "ignore" }).unref();
+  } catch {
+  }
+}
+
+// src/cli/cli.ts
+init_cli_shared();
+
+// src/cli/commands/project.ts
+init_updater();
+init_board_reader();
+import { existsSync as existsSync18, readFileSync as readFileSync17, copyFileSync as copyFileSync2 } from "fs";
+import { join as join19, resolve as resolve7 } from "path";
+import { homedir as homedir10 } from "os";
+import { spawn as spawn6 } from "child_process";
+
+// src/cli/lib/kandown-work.ts
+import { existsSync as existsSync16, readFileSync as readFileSync16, readdirSync as readdirSync8, statSync as statSync7 } from "fs";
+import { homedir as homedir8 } from "os";
+import { join as join17 } from "path";
+
+// src/lib/kandown-work.ts
+function estimateTokenCount(text) {
+  const pieces = text.match(/[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]/gu) ?? [];
+  return pieces.reduce((total, piece) => {
+    if (/^[\p{L}\p{N}_]+$/u.test(piece)) {
+      const divisor = /^[\x00-\x7F]+$/.test(piece) ? 4 : 2;
+      return total + Math.max(1, Math.ceil(piece.length / divisor));
+    }
+    return total + 1;
+  }, 0);
+}
+function kandownWorkStats(text) {
+  return {
+    characters: text.length,
+    words: text.trim() ? text.trim().split(/\s+/u).length : 0,
+    estimatedTokens: estimateTokenCount(text)
+  };
+}
+var CORE = {
+  caveman: [
+    "Task Markdown is truth. Read the target task first.",
+    "Respect dependencies, decisions, and out of scope.",
+    "Track progress, preserve user data, and prove completion before terminal status."
+  ],
+  standard: [
+    "Task Markdown files are the only source of task truth.",
+    "Read the targeted task before working and respect dependencies and blockers.",
+    "Do not invent scope or silently change recorded decisions or out of scope.",
+    "Record progress at the active cadence and preserve all user-authored data.",
+    "Provide reproducible evidence before moving work to a terminal column.",
+    "Use only commands listed as available in this document."
+  ],
+  complete: [
+    "Task Markdown files are the only source of task truth. Do not create an index, cache, or parallel task state.",
+    "Read the targeted task, its acceptance criteria, dependencies, blockers, decisions, and out of scope before changing anything.",
+    "Do not invent scope, silently reverse a human decision, or turn deferred work into a completion blocker.",
+    "Keep the task file faithful to real progress at the active tracking cadence, including discoveries and blockers.",
+    "Preserve user-authored task data and make every migration or destructive action explicit.",
+    "Before terminal status, satisfy acceptance criteria and record reproducible verification evidence and a useful completion report.",
+    "Use only commands listed as available in this document. Never assume a Kandown command exists."
+  ]
+};
+var TRACKING = {
+  live: "Update the task checklist and reports after every meaningful step. Record blockers immediately.",
+  balanced: "Update the task after each completed subtask, phase change, blocker, or important discovery.",
+  economy: "Update the task at start, on blockers, at phase changes, and at completion."
+};
+function section(title2, body) {
+  return `## ${title2}
+
+${body.trim()}`;
+}
+function compileKandownWork(input) {
+  const diagnostics = [];
+  const roleNames = /* @__PURE__ */ new Map();
+  for (const column of input.columns) {
+    if (!roleNames.has(column.meta.role)) roleNames.set(column.meta.role, column.name);
+  }
+  const coreRoles = ["backlog", "active", "terminal"];
+  for (const role of /* @__PURE__ */ new Set([...coreRoles, ...input.workflow.manifest.requiredRoles])) {
+    if (!roleNames.has(role)) diagnostics.push({
+      code: "missing_column_role",
+      severity: "error",
+      role,
+      message: `${coreRoles.includes(role) ? "Kandown core" : "Workflow"} requires a column with role "${role}".`
+    });
+  }
+  const compatibleSkills = (input.skills ?? []).filter((skill) => {
+    if (skill.compatibleWorkflows?.length && !skill.compatibleWorkflows.includes(input.workflow.manifest.id)) {
+      diagnostics.push({ code: "incompatible_skill", severity: "warning", message: `Skill "${skill.id}" is not compatible with workflow "${input.workflow.manifest.id}".` });
+      return false;
+    }
+    const missing = (skill.requiredRoles ?? []).find((role) => !roleNames.has(role));
+    if (missing) {
+      diagnostics.push({ code: "missing_skill_role", severity: "error", role: missing, message: `Skill "${skill.id}" requires missing column role "${missing}".` });
+      return false;
+    }
+    return true;
+  });
+  let protocol = input.workflow.protocol.content.replace(/\{\{trackingPolicy\}\}/g, TRACKING[input.trackingCadence]);
+  protocol = protocol.replace(/\{\{column:([a-z]+)\}\}/g, (placeholder, role) => {
+    const name = roleNames.get(role);
+    if (name) return name;
+    diagnostics.push({ code: "unresolved_placeholder", severity: "error", role, message: `Cannot resolve ${placeholder}.` });
+    return `[missing column role: ${role}]`;
+  });
+  const columnLines = input.columns.map(
+    ({ name, meta: meta2 }) => `- **${name}** (${meta2.role})${meta2.instructions ? `: ${meta2.instructions}` : ""}`
+  );
+  const commandLines = input.availableCommands.map((command) => `- \`${command}\``);
+  const layers = [
+    section("Kandown Core", CORE[input.detailMode].map((rule) => `- ${rule}`).join("\n")),
+    section("Project Columns and Available Commands", `${columnLines.join("\n")}
+
+Available commands:
+${commandLines.join("\n") || "- None declared"}`)
+  ];
+  if (input.extensions?.length) layers.push(section("Active Extensions", input.extensions.map((item) => `- **${item.name}** (\`${item.id}\`): ${item.summary}`).join("\n")));
+  layers.push(section(`Workflow: ${input.workflow.manifest.name}`, protocol));
+  layers.push(section(`Tracking Policy: ${input.trackingCadence}`, TRACKING[input.trackingCadence]));
+  if (compatibleSkills.length) layers.push(section("Active Skills", compatibleSkills.map((skill) => `### ${skill.name}
+
+${skill.content.trim()}`).join("\n\n")));
+  if (input.globalInstructions?.trim()) layers.push(section("Global Instructions", input.globalInstructions));
+  if (input.projectInstructions?.trim()) layers.push(section("Project Instructions", input.projectInstructions));
+  layers.push(section(input.context.kind === "task" ? "Target Task Context" : "Current Board Digest", input.context.markdown));
+  const markdown = `# Kandown Work
+
+${layers.join("\n\n---\n\n")}
+`;
+  return { markdown, diagnostics, stats: kandownWorkStats(markdown) };
+}
+
+// src/cli/lib/kandown-work.ts
+init_workflows();
+init_config2();
+init_board_reader();
+init_updater();
+init_agent_migration();
+init_dependencies();
+
+// src/cli/lib/skills.ts
+init_workflows();
+init_updater();
+import { existsSync as existsSync14, readFileSync as readFileSync14, readdirSync as readdirSync7, statSync as statSync6 } from "fs";
+import { homedir as homedir7 } from "os";
+import { join as join15 } from "path";
+var APPLY_SKILL_DIRECTIVE = "Apply this skill to the context above now.";
+var INTERACTIVE_SKILL_DIRECTIVE = "Follow this skill's process: produce only what its first step asks for (the numbered questions), then stop and wait for the user's answers.";
+function readSourceFiles(directory, prefix = "") {
+  const files = {};
+  for (const name of readdirSync7(directory)) {
+    const absolute = join15(directory, name);
+    const relative4 = prefix ? `${prefix}/${name}` : name;
+    if (statSync6(absolute).isDirectory()) Object.assign(files, readSourceFiles(absolute, relative4));
+    else files[relative4] = readFileSync14(absolute, "utf8");
+  }
+  return files;
+}
+function packageListing(directory, source) {
+  const fallbackId = directory.split("/").at(-1) ?? "invalid-skill";
+  const result = loadWorkflowSkill(readSourceFiles(directory));
+  if (!result.ok) return {
+    id: fallbackId,
+    name: fallbackId,
+    version: "0.0.0",
+    description: "Invalid skill package",
+    source,
+    content: "",
+    valid: false,
+    errors: result.errors.map((error) => `${error.path}: ${error.message}`)
+  };
+  return { ...result.value, source, valid: true, errors: [] };
+}
+function listWorkflowSkills(kandownDir) {
+  const found = /* @__PURE__ */ new Map();
+  for (const location of [
+    { directory: join15(PKG_ROOT, "templates", "skills"), source: "built-in" },
+    { directory: join15(homedir7(), ".kandown", "skills"), source: "global" },
+    { directory: join15(kandownDir, "skills"), source: "project" }
+  ]) {
+    if (!existsSync14(location.directory)) continue;
+    for (const name of readdirSync7(location.directory).sort()) {
+      const absolute = join15(location.directory, name);
+      if (statSync6(absolute).isDirectory() && existsSync14(join15(absolute, "manifest.json"))) {
+        const listing = packageListing(absolute, location.source);
+        found.set(listing.id, listing);
+      } else if (statSync6(absolute).isFile() && /^[a-z0-9-]+\.md$/.test(name)) {
+        const id = name.slice(0, -3);
+        found.set(id, {
+          id,
+          name: id,
+          version: "0.0.0",
+          description: "Legacy Markdown skill",
+          source: location.source,
+          content: readFileSync14(absolute, "utf8"),
+          valid: true,
+          errors: []
+        });
+      }
+    }
+  }
+  return [...found.values()].sort((a, b) => a.id.localeCompare(b.id));
+}
+function loadConfiguredWorkflowSkills(kandownDir, ids) {
+  const installed = new Map(listWorkflowSkills(kandownDir).map((item) => [item.id, item]));
+  const skills = [];
+  const diagnostics = [];
+  for (const id of ids) {
+    const item = installed.get(id);
+    if (!item) {
+      diagnostics.push({ code: "missing_skill", severity: "warning", message: `Configured skill "${id}" is not installed.` });
+      continue;
+    }
+    if (!item.valid) {
+      diagnostics.push({ code: "invalid_skill", severity: "error", message: `Skill "${id}" is invalid: ${item.errors.join("; ")}` });
+      continue;
+    }
+    skills.push({
+      id: item.id,
+      name: item.name,
+      content: item.content,
+      ...item.compatibleWorkflows ? { compatibleWorkflows: item.compatibleWorkflows } : {},
+      ...item.requiredRoles ? { requiredRoles: item.requiredRoles } : {}
+    });
+  }
+  return { skills, diagnostics };
+}
+function findSessionSkill(kandownDir, skillId, configuredIds) {
+  const listing = listWorkflowSkills(kandownDir).find((item) => item.id === skillId);
+  if (!listing || !listing.valid) return void 0;
+  return listing.source === "built-in" || configuredIds.includes(skillId) ? listing : void 0;
+}
+function buildSkillSessionPrompt(compiled, skill) {
+  const directive = skill.chat?.interactive ? INTERACTIVE_SKILL_DIRECTIVE : APPLY_SKILL_DIRECTIVE;
+  return `${compiled}
+
+---
+
+# Skill: ${skill.id}
+
+${skill.content.trim()}
+
+${directive}`;
+}
+
+// src/cli/commands/reslug.ts
+init_cli_shared();
+init_board_reader();
+init_parser();
+init_task_filename();
+import { existsSync as existsSync15, renameSync as renameSync6, readFileSync as readFileSync15 } from "fs";
+import { join as join16, basename as basename6, dirname as dirname5 } from "path";
+import { spawnSync } from "child_process";
+function isTrackedByGit2(path) {
+  const res = spawnSync("git", ["ls-files", "--error-unmatch", "--", basename6(path)], {
+    cwd: dirname5(path),
+    encoding: "utf8",
+    stdio: ["ignore", "ignore", "ignore"]
+  });
+  return res.status === 0;
+}
+function renameFile(from, to, useGit) {
+  if (useGit && isTrackedByGit2(from)) {
+    const res = spawnSync("git", ["mv", "--", basename6(from), basename6(to)], {
+      cwd: dirname5(from),
+      encoding: "utf8",
+      stdio: ["ignore", "ignore", "pipe"]
+    });
+    if (res.status === 0) return "git";
+  }
+  renameSync6(from, to);
+  return "fs";
+}
+function planFor(directory, filename) {
+  const id = taskIdFromFilename(filename);
+  if (!id) return null;
+  let frontmatter = null;
+  try {
+    frontmatter = parseTaskFile(readFileSync15(join16(directory, filename), "utf8")).frontmatter;
+  } catch {
+    return null;
+  }
+  const others = listTaskFilenames(directory).filter((f) => f !== filename);
+  const target = buildTaskFilename(id, frontmatter.title, frontmatter.category, others);
+  if (target === filename) return null;
+  return { id, directory, from: filename, to: target };
+}
+function cmdReslug(rawArgs) {
+  const { kandownDir } = ensureKandownDir(rawArgs);
+  const args = taskParseArgs(rawArgs);
+  const all = args.flags.all === true;
+  const dryRun = args.flags["dry-run"] === true || args.flags.n === true;
+  const force = args.flags.force === true;
+  const useGit = args.flags["no-git"] !== true;
+  const id = args.positional[0];
+  if (!id && !all) {
+    err("Usage: kandown reslug <task-id> | kandown reslug --all [--dry-run] [--no-git]");
+    info("Renames tasks/t232.md to tasks/t232_remove_dead_code.md. The id never changes.");
+    process.exit(1);
+  }
+  const tasksDir = getTasksDir(kandownDir);
+  const archiveDir = join16(tasksDir, "archive");
+  const plans = [];
+  if (all) {
+    for (const directory of [tasksDir, archiveDir]) {
+      for (const filename of listTaskFilenames(directory).sort()) {
+        if (!force && hasDescriptiveSlug(filename)) continue;
+        const plan = planFor(directory, filename);
+        if (plan) plans.push(plan);
+      }
+    }
+  } else {
+    const path = findTaskPath(kandownDir, id);
+    if (!path) {
+      err(`Task not found: ${id}`);
+      process.exit(1);
+    }
+    const plan = planFor(dirname5(path), basename6(path));
+    if (!plan) {
+      info(`${id} already has the right filename: ${basename6(path)}`);
+      return;
+    }
+    plans.push(plan);
+  }
+  if (plans.length === 0) {
+    info(all ? "Every task filename is already descriptive." : "Nothing to rename.");
+    return;
+  }
+  for (const plan of plans) {
+    const label = plan.directory === archiveDir ? `${c.dim}archive/${c.reset}` : "";
+    log(`  ${label}${plan.from} ${c.dim}\u2192${c.reset} ${c.bold}${plan.to}${c.reset}`);
+  }
+  if (dryRun) {
+    info(`Dry run: ${plans.length} file${plans.length === 1 ? "" : "s"} would be renamed, nothing was touched.`);
+    return;
+  }
+  let renamed = 0;
+  let viaGit = 0;
+  for (const plan of plans) {
+    const from = join16(plan.directory, plan.from);
+    const to = join16(plan.directory, plan.to);
+    if (existsSync15(to)) {
+      err(`Skipped ${plan.id}: ${plan.to} already exists`);
+      continue;
+    }
+    try {
+      if (renameFile(from, to, useGit) === "git") viaGit += 1;
+      renamed += 1;
+    } catch (error) {
+      err(`Failed to rename ${plan.from}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  success(`Renamed ${renamed} task file${renamed === 1 ? "" : "s"}${viaGit ? ` (${viaGit} via git mv)` : ""}`);
+  if (renamed) {
+    info("Task ids are unchanged, so dependencies, links and branch names still resolve.");
+  }
+}
+function countBareTaskFilenames(kandownDir) {
+  const tasksDir = getTasksDir(kandownDir);
+  let bare = 0;
+  for (const directory of [tasksDir, join16(tasksDir, "archive")]) {
+    for (const filename of listTaskFilenames(directory)) {
+      if (hasDescriptiveSlug(filename)) continue;
+      if (planFor(directory, filename)) bare += 1;
+    }
+  }
+  return bare;
+}
+
+// src/cli/lib/kandown-work.ts
+var AVAILABLE_COMMANDS = [
+  "kandown work [task-id]",
+  "kandown list [--json]",
+  "kandown show <id>",
+  "kandown create <title>",
+  "kandown move <id> <status>",
+  "kandown assign <id> [agent]",
+  "kandown commit",
+  "kandown reslug <id>|--all [--dry-run]"
+];
+function readSourceFiles2(directory, prefix = "") {
+  const files = {};
+  for (const name of readdirSync8(directory)) {
+    const absolute = join17(directory, name);
+    const relative4 = prefix ? `${prefix}/${name}` : name;
+    if (statSync7(absolute).isDirectory()) Object.assign(files, readSourceFiles2(absolute, relative4));
+    else files[relative4] = readFileSync16(absolute, "utf8");
+  }
+  return files;
+}
+function loadSelectedWorkflow(kandownDir, id) {
+  const candidates = [join17(kandownDir, "workflows", id), join17(PKG_ROOT, "templates", "workflows", id)];
+  const directory = candidates.find((candidate) => existsSync16(join17(candidate, "manifest.json")));
+  if (!directory) throw new Error(`Selected workflow "${id}" is not installed.`);
+  const result = loadWorkflowPackage(readSourceFiles2(directory));
+  if (!result.ok) throw new Error(`Workflow "${id}" is invalid: ${result.errors.map((error) => error.message).join("; ")}`);
+  return result.value;
+}
+function readOptional(path) {
+  if (!existsSync16(path)) return void 0;
+  try {
+    return readFileSync16(path, "utf8");
+  } catch {
+    return void 0;
+  }
+}
+function loadExtensionGuidance(kandownDir, config) {
+  const projectRoot = getProjectRoot(kandownDir);
+  const enabled = loadEnabled(projectRoot);
+  const trusted = loadProjectTrust(projectRoot);
+  const failed = loadFailureState(projectRoot);
+  return discoverExtensions(projectRoot).flatMap((item) => {
+    if (!item.manifestResult.ok) return [];
+    const manifest = item.manifestResult.manifest;
+    if (!manifest.agent?.summary || isRestricted(config) && !enabled.has(manifest.id)) return [];
+    if (item.source === "project" && !trusted.has(manifest.id)) return [];
+    if ((failed.get(manifest.id)?.failures ?? 0) >= 3) return [];
+    return [{ id: manifest.id, name: manifest.name, summary: manifest.agent.summary }];
+  });
+}
+function boardDigest(kandownDir, config) {
+  const board = readBoard(kandownDir);
+  const total = board.columns.reduce((sum, column) => sum + column.tasks.length, 0);
+  const tasks = listTaskIds(kandownDir).map((id) => readTask(kandownDir, id));
+  const dependencyStatus = resolveDependencyStatus(tasks, config);
+  const detail = config.agent.workOutput.boardDigest;
+  const lines = [`Tasks total: ${total}`];
+  for (const column of board.columns) {
+    const header = detail.showColumnCounts ? `- **${column.name}** (${column.tasks.length})` : `- **${column.name}**`;
+    if (!detail.showTasks || column.tasks.length === 0) {
+      lines.push(`${header}: ${column.tasks.length ? "tasks hidden" : "empty"}`);
+      continue;
+    }
+    const rendered = column.tasks.slice(0, 12).map((task) => {
+      const parsed = tasks.find((item) => item.frontmatter.id === task.id);
+      const resolution = dependencyStatus.get(task.id);
+      const blocked = parsed ? unresolvedDependencyIds(parsed, dependencyStatus) : [];
+      return [
+        `${task.id} ${task.title}`,
+        detail.showPriority && parsed?.frontmatter.priority ? `[${parsed.frontmatter.priority}]` : "",
+        detail.showAssignee && parsed?.frontmatter.assignee ? `@${parsed.frontmatter.assignee}` : "",
+        detail.showBlockedBy && blocked.length ? `(blocked by ${blocked.join(", ")})` : ""
+      ].filter(Boolean).join(" ");
+    });
+    lines.push(`${header}: ${rendered.join(", ")}${column.tasks.length > 12 ? `, and ${column.tasks.length - 12} more` : ""}`);
+  }
+  if (detail.showNextActionable) {
+    const terminal = terminalStatus(config).toLocaleLowerCase();
+    const priority = (task) => Number.parseInt(String(task.frontmatter.priority ?? "P9").slice(1), 10) || 9;
+    const next = tasks.filter((task) => String(task.frontmatter.status ?? "").toLocaleLowerCase() !== terminal && unresolvedDependencyIds(task, dependencyStatus).length === 0).sort((a, b) => {
+      const aColumn = config.board.columns.indexOf(String(a.frontmatter.status ?? ""));
+      const bColumn = config.board.columns.indexOf(String(b.frontmatter.status ?? ""));
+      return bColumn - aColumn || priority(a) - priority(b) || String(a.frontmatter.id).localeCompare(String(b.frontmatter.id), void 0, { numeric: true });
+    })[0];
+    lines.push(`
+Next actionable: ${next ? `${next.frontmatter.id} ${next.frontmatter.title}` : "none"}`);
+  }
+  const bare = countBareTaskFilenames(kandownDir);
+  if (bare > 0) {
+    lines.push(`
+Filenames: ${bare} task file${bare === 1 ? " is" : "s are"} still named after the id alone (\`t232.md\`). Descriptive names (\`t232_remove_dead_code.md\`) make git diffs and file lists readable, and the task id does not change. Offer the user \`kandown reslug --all --dry-run\` to preview it, then \`kandown reslug --all\`. Do not rename anything without being asked.`);
+  }
+  return lines.join("\n");
+}
+function compileProjectKandownWork(kandownDir, taskId) {
+  for (const event of migrateAgentInstructions(kandownDir)) {
+    const output = event.severity === "warning" ? console.warn : console.error;
+    output(`[kandown] ${event.message}`);
+  }
+  ensureAgentBootstrap(getProjectRoot(kandownDir));
+  const config = loadConfig(kandownDir);
+  const workflow = loadSelectedWorkflow(kandownDir, config.workflow.active);
+  const columns = config.board.columns.map((name) => ({
+    name,
+    meta: config.board.columnMeta[name] ?? { role: "custom" }
+  }));
+  const context = taskId ? { kind: "task", markdown: (() => {
+    const task = readTask(kandownDir, taskId);
+    return `**${task.frontmatter.id} ${task.frontmatter.title}**
+
+Status: ${task.frontmatter.status}
+Priority: ${task.frontmatter.priority ?? "unset"}
+Dependencies: ${task.frontmatter.depends_on?.join(", ") || "none"}
+
+${task.body.trim()}`;
+  })() } : { kind: "board", markdown: boardDigest(kandownDir, config) };
+  const configuredSkills = loadConfiguredWorkflowSkills(kandownDir, config.workflow.skills);
+  const compiled = compileKandownWork({
+    detailMode: config.agent.workOutput.detailMode,
+    trackingCadence: config.workflow.trackingCadence,
+    columns,
+    availableCommands: AVAILABLE_COMMANDS,
+    workflow,
+    extensions: loadExtensionGuidance(kandownDir, config),
+    skills: configuredSkills.skills,
+    globalInstructions: readOptional(join17(homedir8(), ".kandown", "kandown_work.md")),
+    projectInstructions: readOptional(join17(kandownDir, "kandown_work.md")),
+    context
+  });
+  return { ...compiled, diagnostics: [...configuredSkills.diagnostics, ...compiled.diagnostics] };
+}
+
+// src/cli/commands/project.ts
+init_init();
+
+// src/cli/lib/home-workspace.ts
+import { existsSync as existsSync17 } from "fs";
+import { join as join18 } from "path";
+import { homedir as homedir9 } from "os";
+var HOME_WORKSPACE_MARKERS = ["package.json", "pnpm-workspace.yaml", "node_modules"];
+function detectHomeWorkspace(home = homedir9()) {
+  const markers = HOME_WORKSPACE_MARKERS.map((f) => join18(home, f)).filter(existsSync17);
+  return markers.length >= 2 ? markers : [];
+}
+
+// src/cli/commands/project.ts
+init_cli_shared();
+function cmdInit(rawArgs) {
+  const args = parseArgs(rawArgs);
+  const kandownDir = resolve7(process.cwd(), args.path);
+  const created = doInit(kandownDir);
+  if (!created) {
+    err("Failed to initialize Kandown.");
+    process.exit(1);
+  }
+  success(`Kandown initialized at ${kandownDir}`);
+}
+async function cmdUpdate(rawArgs) {
+  const current = getCurrentVersion();
+  log(`${c.bold}kandown update${c.reset} ${c.dim}\u2014 v${current}${c.reset}`);
+  const latest = await new Promise((resolve18) => {
+    const child = spawn6("npm", ["view", "kandown", "version"], {
+      timeout: 6e3,
+      stdio: ["pipe", "pipe", "pipe"],
+      env: { ...process.env },
+      detached: false
+    });
+    let stdout = "";
+    child.stdout.on("data", (d) => {
+      stdout += d;
+    });
+    child.stderr.on("data", () => {
+    });
+    child.on("error", () => resolve18(null));
+    child.on("close", (code) => {
+      if (code !== 0) return resolve18(null);
+      const v = stdout.trim().replace(/^"|"$/g, "");
+      resolve18(v || null);
+    });
+  });
+  if (latest && semverGt(latest, current) > 0) {
+    info(`Updating kandown package v${current} \u2192 v${latest}\u2026`);
+    const updateOk = await performGlobalPackageUpdate(`kandown@${latest}`);
+    if (updateOk) {
+      success(`Successfully upgraded kandown to v${latest}`);
+    } else {
+      err(`Global CLI update failed \u2014 try: pnpm add -g kandown@latest or npm install -g kandown@latest`);
+    }
+  } else {
+    info(`kandown CLI is already up to date (v${current}).`);
+  }
+  const args = parseArgs(rawArgs);
+  const cwd = process.cwd();
+  const kandownDir = resolve7(cwd, args.path);
+  const htmlDest = join19(kandownDir, "kandown.html");
+  if (existsSync18(htmlDest)) {
+    const htmlSrc = resolve7(PKG_ROOT, "dist", "index.html");
+    if (existsSync18(htmlSrc)) {
+      copyFileSync2(htmlSrc, htmlDest);
+      success(`Refreshed ${args.path}/kandown.html`);
+    }
+  }
+}
+async function cmdDoctor(rawArgs) {
+  const { kandownDir } = ensureKandownDir(rawArgs);
+  const currentVersion = getCurrentVersion();
+  log(`${c.bold}kandown doctor${c.reset} ${c.dim}\u2014 environment & board diagnostic${c.reset}
+`);
+  log(`  CLI Version: ${currentVersion}`);
+  const configPath = join19(kandownDir, "kandown.json");
+  if (existsSync18(configPath)) {
+    try {
+      JSON.parse(readFileSync17(configPath, "utf8"));
+      success("kandown.json valid");
+    } catch (e) {
+      err(`kandown.json invalid: ${e.message}`);
+    }
+  } else {
+    err("Missing kandown.json");
+  }
+  const daemonStatus = await getDaemonStatus(kandownDir);
+  if (daemonStatus.running && daemonStatus.metadata) {
+    success(`Daemon running on port ${daemonStatus.metadata.port} (PID ${daemonStatus.metadata.pid})`);
+  } else {
+    info("Daemon not running");
+  }
+  const taskIds = listTaskIds(kandownDir);
+  success(`Tasks: ${taskIds.length} active task files`);
+  reportHomeWorkspace();
+  log(`
+${c.green}\u2713 Everything looks good!${c.reset}
+`);
+}
+function reportHomeWorkspace(home = homedir10()) {
+  const markers = detectHomeWorkspace(home);
+  if (markers.length === 0) return;
+  log(`
+${c.yellow}\u26A0 pnpm workspace detected in your home directory${c.reset}`);
+  info(`Found ${markers.map((m) => join19("~", m.slice(home.length + 1))).join(", ")} at ${home}`);
+  err("This makes pnpm treat ~/ as the workspace root for every project below it \u2014 `pnpm dev` can hang and installs may target the wrong store.");
+  info("Fix: remove these files/folders from your home (back them up first), or declare a pnpm-workspace.yaml inside each project.");
+}
+async function cmdWork(rawArgs) {
+  const { kandownDir } = ensureKandownDir(rawArgs);
+  const taskId = parseArgs(rawArgs).positional[0];
+  const compiled = compileProjectKandownWork(kandownDir, taskId);
+  for (const diagnostic of compiled.diagnostics) console.error(`[kandown] ${diagnostic.severity}: ${diagnostic.message}`);
+  console.error(`[kandown] ~${compiled.stats.estimatedTokens.toLocaleString("en-US")} tokens (${compiled.stats.words.toLocaleString("en-US")} words, estimate varies by model).`);
+  process.stdout.write(compiled.markdown);
+}
+
 // src/cli/commands/tasks.ts
+init_board_reader();
+import { existsSync as existsSync19, readFileSync as readFileSync18, mkdirSync as mkdirSync9 } from "fs";
+import { join as join20, resolve as resolve8 } from "path";
+import { spawnSync as spawnSync2 } from "child_process";
 init_config2();
 
 // src/cli/lib/agents.ts
@@ -6682,6 +8287,7 @@ init_parser();
 init_serializer();
 init_task_title_category();
 init_task_meta();
+init_done_date();
 init_cli_shared();
 function cmdList(rawArgs) {
   const { kandownDir } = ensureKandownDir(rawArgs);
@@ -6749,7 +8355,7 @@ function cmdShow(rawArgs) {
     err(`Task not found: ${id}`);
     process.exit(1);
   }
-  process.stdout.write(readFileSync17(path, "utf8"));
+  process.stdout.write(readFileSync18(path, "utf8"));
 }
 function cmdCreate(rawArgs) {
   const { kandownDir } = ensureKandownDir(rawArgs);
@@ -6777,12 +8383,12 @@ function cmdCreate(rawArgs) {
     err(`Unknown status: ${rawStatus}`);
     process.exit(1);
   }
-  const fm = stampUpdated({
+  const fm = stampUpdated(withDoneDate({
     id,
     title: storedTitle,
     status,
     created: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10)
-  });
+  }, void 0, config));
   if (category) fm.category = category;
   const priority = stringFlag(args.flags, "priority")?.toUpperCase();
   const assignee = stringFlag(args.flags, "assignee");
@@ -6791,7 +8397,7 @@ function cmdCreate(rawArgs) {
   if (assignee) fm.assignee = assignee;
   if (tags.length > 0) fm.tags = tags;
   const tasksDir = getTasksDir(kandownDir);
-  if (!existsSync18(tasksDir)) mkdirSync8(tasksDir, { recursive: true });
+  if (!existsSync19(tasksDir)) mkdirSync9(tasksDir, { recursive: true });
   const path = newTaskPath(kandownDir, id, storedTitle, category);
   atomicWriteFileSync(path, serializeTaskFile(fm, ""));
   process.stderr.write(`${c.green}\u2713${c.reset} Created ${c.bold}${id}${c.reset} \u2192 ${status}
@@ -6827,7 +8433,7 @@ async function cmdMove(rawArgs) {
     fromStatus = readTask(kandownDir, id).frontmatter.status;
   } catch {
   }
-  const gate = await runExtensionMoveGates(host, kandownDir, id, fromStatus, status);
+  const gate = await runExtensionMoveGates(host, kandownDir, id, fromStatus, status, "cli");
   if (!gate.allowed) {
     err(`Cannot move ${id} to ${status}: ${gate.reason ?? "blocked by an extension"}`);
     process.exit(1);
@@ -6865,7 +8471,7 @@ function cmdAssign(rawArgs) {
   } else {
     delete frontmatter.assignee;
   }
-  atomicWriteFileSync(task.path, serializeTaskFile(stampUpdated(frontmatter), task.body));
+  atomicWriteFileSync(task.path, serializeTaskFile(stampUpdated(withDoneDate(frontmatter, frontmatter.status, loadConfig(kandownDir))), task.body));
   success(assignee ? `Assigned ${id} \u2192 ${frontmatter.assignee ?? assignee}` : `Unassigned ${id}`);
 }
 function cmdCommit(rawArgs) {
@@ -6885,11 +8491,11 @@ function cmdExport(rawArgs) {
 function cmdProjects(rawArgs) {
   const { kandownDir } = ensureKandownDir(rawArgs);
   const metadataPath2 = join20(kandownDir, "daemon.json");
-  if (!existsSync18(metadataPath2)) {
+  if (!existsSync19(metadataPath2)) {
     info("No daemon metadata for this project.");
     return;
   }
-  process.stdout.write(readFileSync17(metadataPath2, "utf8").trim() + "\n");
+  process.stdout.write(readFileSync18(metadataPath2, "utf8").trim() + "\n");
 }
 function cmdImport(rawArgs) {
   const { kandownDir } = ensureKandownDir(rawArgs);
@@ -6899,14 +8505,14 @@ function cmdImport(rawArgs) {
     err("Usage: kandown import <file.json> [--overwrite]");
     process.exit(1);
   }
-  const importPath = resolve7(process.cwd(), file);
-  if (!existsSync18(importPath)) {
+  const importPath = resolve8(process.cwd(), file);
+  if (!existsSync19(importPath)) {
     err(`Import file not found: ${file}`);
     process.exit(1);
   }
   let raw;
   try {
-    raw = JSON.parse(readFileSync17(importPath, "utf8"));
+    raw = JSON.parse(readFileSync18(importPath, "utf8"));
   } catch (error) {
     err(`Import file must be JSON: ${error instanceof Error ? error.message : String(error)}`);
     process.exit(1);
@@ -6930,7 +8536,7 @@ function cmdImport(rawArgs) {
     process.exit(1);
   }
   const tasksDir = getTasksDir(kandownDir);
-  if (!existsSync18(tasksDir)) mkdirSync8(tasksDir, { recursive: true });
+  if (!existsSync19(tasksDir)) mkdirSync9(tasksDir, { recursive: true });
   let imported = 0;
   for (const row of rows) {
     const id = typeof row.id === "string" && /^[a-zA-Z0-9_-]+$/.test(row.id) ? row.id : nextTaskId(kandownDir);
@@ -6960,7 +8566,7 @@ init_cli_shared();
 init_board_reader();
 
 // src/cli/lib/undo.ts
-import { existsSync as existsSync19, readFileSync as readFileSync18 } from "fs";
+import { existsSync as existsSync20, readFileSync as readFileSync19 } from "fs";
 import { join as join21 } from "path";
 function isStringOrNull(value) {
   return typeof value === "string" || value === null;
@@ -6968,20 +8574,20 @@ function isStringOrNull(value) {
 function isUndoRecord(value) {
   if (typeof value !== "object" || value === null) return false;
   const record = value;
-  const { type, taskId, path, previousContent, newContent, timestamp } = record;
+  const { type, taskId, path, previousContent, newContent, timestamp: timestamp2 } = record;
   if (type !== "move" && type !== "create" && type !== "delete" && type !== "archive") return false;
   if (typeof taskId !== "string" || taskId.length === 0) return false;
   if (typeof path !== "string" || path.length === 0) return false;
   if (!isStringOrNull(previousContent) || !isStringOrNull(newContent)) return false;
-  if (typeof timestamp !== "number" || !Number.isFinite(timestamp)) return false;
+  if (typeof timestamp2 !== "number" || !Number.isFinite(timestamp2)) return false;
   return true;
 }
 function listUndoRecords(kandownDir) {
   const logPath = join21(kandownDir, ".undo", "log.json");
-  if (!existsSync19(logPath)) return [];
+  if (!existsSync20(logPath)) return [];
   let parsed;
   try {
-    parsed = JSON.parse(readFileSync18(logPath, "utf8"));
+    parsed = JSON.parse(readFileSync19(logPath, "utf8"));
   } catch {
     return [];
   }
@@ -7037,19 +8643,958 @@ function cmdUndo(rawArgs) {
   success(describe(outcome.record));
 }
 
+// src/cli/commands/rank.ts
+init_board_reader();
+init_cli_shared();
+function cmdRank(rawArgs) {
+  const [subcommand, ...rest] = rawArgs;
+  if (subcommand !== "init") {
+    err("Usage: kandown rank init");
+    process.exit(1);
+  }
+  const { kandownDir } = ensureKandownDir(rest);
+  const written = assignMissingRanks(kandownDir);
+  if (written.length === 0) {
+    info("Every task already has a rank.");
+    return;
+  }
+  success(`Ranked ${written.length} task(s): ${written.join(", ")}`);
+}
+
 // src/cli/commands/daemon.ts
-import { join as join34 } from "path";
+import { join as join44 } from "path";
+
+// src/cli/lib/server.ts
+import { createServer } from "http";
+import { existsSync as existsSync35, readFileSync as readFileSync35, copyFileSync as copyFileSync3, unlinkSync as unlinkSync9, mkdirSync as mkdirSync21, statSync as statSync13, createReadStream as createReadStream4 } from "fs";
+import { basename as basename17, join as join43 } from "path";
+import { execFile as execFile3, spawn as spawn11 } from "child_process";
+import { promisify as promisify3 } from "util";
+
+// src/cli/lib/ki/live-run.ts
+import { homedir as homedir13 } from "os";
+import { resolve as resolve10 } from "path";
+
+// src/cli/lib/ki/progress.ts
+import { appendFileSync, mkdirSync as mkdirSync10, readFileSync as readFileSync20, rmSync as rmSync2, writeFileSync as writeFileSync6 } from "fs";
+import { basename as basename7, join as join22 } from "path";
+var HIDDEN = "\u2022\u2022\u2022";
+var MESSAGE_LENGTH = 400;
+var STEP_LENGTH = 120;
+var SECRET_NAME = "[\\w-]*(?:token|secret|passw(?:or)?d|passwort|kennwort|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[\\w-]*";
+function hideSecrets(text, env = process.env) {
+  let out = text;
+  for (const [name, value] of Object.entries(env)) {
+    if (value && value.length >= 8 && !value.startsWith("/") && new RegExp(`^${SECRET_NAME}$`, "i").test(name)) {
+      out = out.split(value).join(HIDDEN);
+    }
+  }
+  return out.replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, HIDDEN).replace(/\b(?:gh[a-z]_|github_pat_|glpat-|sk-|xox[a-z]-|npm_)[\w-]{8,}/g, HIDDEN).replace(/\bAKIA[A-Z0-9]{12,}/g, HIDDEN).replace(/\beyJ[\w-]+\.[\w-]+(?:\.[\w-]*)?/g, HIDDEN).replace(/\b(Bearer|Basic|token)\s+[\w.~+/=-]{8,}/gi, `$1 ${HIDDEN}`).replace(/(\/\/)[^\s/@]+@/g, `$1${HIDDEN}@`).replace(new RegExp(`(${SECRET_NAME}["']?\\s*[=:]\\s*)("[^"]*"|'[^']*'|[^\\s"',;&|]+)`, "gi"), `$1${HIDDEN}`).replace(new RegExp(`(--${SECRET_NAME}\\s+)("[^"]*"|'[^']*'|[^\\s-][^\\s]*)`, "gi"), `$1${HIDDEN}`).replace(/(\bsshpass\s+-p\s*)("[^"]*"|'[^']*'|\S+)/g, `$1${HIDDEN}`).replace(/\b(echo|printf)\s+[^|]*(\|\s*sudo\b)/g, `$1 ${HIDDEN} $2`);
+}
+function clean(text, length) {
+  const line = hideSecrets(text).replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "").replace(/[\x00-\x1f\x7f-\x9f]+/g, " ").replace(/ {2,}/g, " ").trim();
+  return line.length > length ? `${line.slice(0, length - 1).trimEnd()}\u2026` : line;
+}
+var BOARD_STEPS = {
+  get_task: "liest Ticket",
+  list_tasks: "liest die Ticket-Liste",
+  list_columns: "liest die Spalten",
+  create_task: "legt ein Ticket an",
+  update_task: "\xE4ndert Ticket",
+  move_task: "verschiebt Ticket",
+  add_question: "stellt eine Frage in Ticket",
+  answer_question: "beantwortet eine Frage in Ticket",
+  add_subtask: "erg\xE4nzt die Checkliste in Ticket",
+  check_subtask: "hakt einen Punkt ab in Ticket",
+  add_comment: "schreibt einen Kommentar in Ticket",
+  add_report: "schreibt einen Kommentar in Ticket",
+  add_attachment: "h\xE4ngt eine Datei an Ticket",
+  add_dependencies: "verkn\xFCpft Ticket"
+};
+function describeTool(name, input = {}) {
+  const mcp = name.match(/^mcp__(.+?)__(.+)$/);
+  const tool = mcp ? mcp[2] : name;
+  const str2 = (key) => typeof input[key] === "string" ? input[key].trim() : "";
+  const file = basename7(str2("file_path") || str2("notebook_path") || str2("path"));
+  if (tool in BOARD_STEPS && (!mcp || /kandown/i.test(mcp[1]))) {
+    const target = tool === "move_task" && str2("status") ? ` nach \u201E${str2("status")}\u201C` : "";
+    return [BOARD_STEPS[tool], str2("id")].filter(Boolean).join(" ") + target;
+  }
+  const where = mcp ? `[${mcp[1]}] ` : "";
+  const known = (() => {
+    switch (tool) {
+      case "Bash": {
+        if (str2("description")) return str2("description");
+        const command = hideSecrets(str2("command")).replace(/^cd\s+(?:"[^"]*"|'[^']*'|[^\s;&]+)\s*(?:&&|;|\n)\s*/, "");
+        return command ? `Befehl: ${command.split("\n")[0]}` : "Befehl";
+      }
+      case "Read":
+        return file && `liest ${file}`;
+      case "Edit":
+      case "MultiEdit":
+      case "NotebookEdit":
+        return file && `\xE4ndert ${file}`;
+      case "Write":
+        return file && `schreibt ${file}`;
+      case "Grep":
+      case "Glob":
+        return str2("pattern") && `sucht \u201E${str2("pattern")}\u201C`;
+      case "WebSearch":
+        return str2("query") && `sucht im Web \u201E${str2("query")}\u201C`;
+      case "WebFetch": {
+        try {
+          return `liest Webseite ${new URL(str2("url")).hostname}`;
+        } catch {
+          return "liest Webseite";
+        }
+      }
+      case "Agent":
+      case "Task":
+        return str2("description") && `Teilaufgabe: ${str2("description")}`;
+      case "Skill":
+        return str2("skill") && `nutzt Anleitung ${str2("skill")}`;
+      case "ToolSearch":
+        return "l\xE4dt Werkzeuge";
+      default:
+        return "";
+    }
+  })();
+  return where + (known || str2("description") || `Werkzeug ${tool}`);
+}
+function messageText(block) {
+  if (!block || typeof block !== "object") return "";
+  const b = block;
+  const text = b.type === "text" ? b.text : b.type === "thinking" ? b.thinking : "";
+  return typeof text === "string" ? text.trim() : "";
+}
+function progressLine(block) {
+  if (!block || typeof block !== "object") return null;
+  const b = block;
+  if (b.type === "tool_use" && typeof b.name === "string") {
+    const input = b.input && typeof b.input === "object" ? b.input : {};
+    const command = typeof input.command === "string" ? clean(input.command.trim().split("\n")[0] ?? "", MESSAGE_LENGTH) : "";
+    return { kind: "step", text: clean(describeTool(b.name, input), STEP_LENGTH), ...command ? { command } : {} };
+  }
+  const text = clean(messageText(block), MESSAGE_LENGTH);
+  return text ? { kind: "message", text } : null;
+}
+var ProgressFile = class {
+  constructor(stateDir, projectKey) {
+    this.stateDir = stateDir;
+    this.projectKey = projectKey;
+  }
+  stateDir;
+  projectKey;
+  path(ticket) {
+    return join22(this.stateDir, `verlauf-${this.projectKey}-${ticket}.jsonl`);
+  }
+  logPath(ticket) {
+    return join22(this.stateDir, `protokoll-${this.projectKey}-${ticket}.log`);
+  }
+  /** Empties the live file for a new run; the log goes on below the earlier runs. */
+  start(ticket, prompt, at) {
+    mkdirSync10(this.stateDir, { recursive: true });
+    writeFileSync6(this.path(ticket), "", { mode: 384 });
+    this.log(ticket, `
+===== Lauf ${at.toISOString()} =====
+Auftrag:
+${hideSecrets(prompt)}
+
+`);
+  }
+  log(ticket, text) {
+    try {
+      appendFileSync(this.logPath(ticket), text, { mode: 384 });
+    } catch {
+    }
+  }
+  add(ticket, { command, ...line }) {
+    this.log(ticket, `${line.at} ${line.kind === "message" ? "KI: " : ""}${line.text}${command ? `
+    $ ${command}` : ""}
+`);
+    try {
+      appendFileSync(this.path(ticket), `${JSON.stringify(line)}
+`, { mode: 384 });
+    } catch {
+    }
+  }
+  read(ticket) {
+    let text;
+    try {
+      text = readFileSync20(this.path(ticket), "utf8");
+    } catch {
+      return [];
+    }
+    return text.split("\n").flatMap((raw) => {
+      try {
+        const line = JSON.parse(raw);
+        return typeof line?.text === "string" && typeof line.at === "string" ? [line] : [];
+      } catch {
+        return [];
+      }
+    });
+  }
+  remove(ticket) {
+    rmSync2(this.path(ticket), { force: true });
+  }
+};
+
+// src/cli/lib/ki/run.ts
+init_ki_limit();
+init_pricing();
+import { existsSync as existsSync23, mkdirSync as mkdirSync12, readdirSync as readdirSync11, readFileSync as readFileSync23, rmSync as rmSync4, writeFileSync as writeFileSync8 } from "fs";
+import { homedir as homedir11 } from "os";
+import { join as join25 } from "path";
+
+// src/cli/lib/ki/session-log.ts
+init_pricing();
+import { existsSync as existsSync21, readdirSync as readdirSync9, readFileSync as readFileSync21, statSync as statSync8 } from "fs";
+import { join as join23 } from "path";
+function n(value) {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
+}
+function messageUsage(usage) {
+  const write = n(usage.cache_creation_input_tokens);
+  const split = usage.cache_creation;
+  const write1h = split && typeof split === "object" ? n(split.ephemeral_1h_input_tokens) : 0;
+  return {
+    input: n(usage.input_tokens),
+    cacheWrite5m: Math.max(0, write - write1h),
+    cacheWrite1h: write1h,
+    cacheRead: n(usage.cache_read_input_tokens),
+    output: n(usage.output_tokens)
+  };
+}
+function answerOf(entry) {
+  if (entry.type !== "assistant") return null;
+  const message = entry.message;
+  if (!message || typeof message !== "object") return null;
+  const usage = message.usage;
+  if (!usage || typeof usage !== "object") return null;
+  const key = typeof message.id === "string" && message.id ? message.id : typeof entry.uuid === "string" ? entry.uuid : "";
+  if (!key) return null;
+  const model = typeof message.model === "string" && message.model && !message.model.startsWith("<") ? message.model : void 0;
+  return {
+    key,
+    answer: {
+      model,
+      effort: typeof entry.effort === "string" && entry.effort ? entry.effort : void 0,
+      time: typeof entry.timestamp === "string" ? entry.timestamp : void 0,
+      ...messageUsage(usage)
+    }
+  };
+}
+function summarizeSessionLog(texts) {
+  const answers = /* @__PURE__ */ new Map();
+  for (const text of texts) {
+    for (const line of text.split("\n")) {
+      if (!line.includes('"assistant"')) continue;
+      let entry;
+      try {
+        entry = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (!entry || typeof entry !== "object") continue;
+      const found = answerOf(entry);
+      if (found) answers.set(found.key, found.answer);
+    }
+  }
+  const summary = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, usd: 0, limitUsd: 0, unpricedModels: [] };
+  let lastModelTime = "";
+  let lastEffortTime = "";
+  for (const a of answers.values()) {
+    summary.input += a.input;
+    summary.cacheWrite += a.cacheWrite5m + a.cacheWrite1h;
+    summary.cacheRead += a.cacheRead;
+    summary.output += a.output;
+    const time = a.time ?? "";
+    if (time && (!summary.last || time > summary.last)) summary.last = time;
+    if (a.model && time >= lastModelTime) {
+      summary.model = a.model;
+      lastModelTime = time;
+    }
+    if (a.effort && time >= lastEffortTime) {
+      summary.effort = a.effort;
+      lastEffortTime = time;
+    }
+    const tokens = a.input + a.cacheWrite5m + a.cacheWrite1h + a.cacheRead + a.output;
+    if (tokens === 0) continue;
+    summary.limitUsd += costAt(a, priceOrHighest(a.model));
+    const cost = messageCostUsd(a, a.model);
+    if (cost === null) {
+      const name = a.model ?? "(unknown)";
+      if (!summary.unpricedModels.includes(name)) summary.unpricedModels.push(name);
+    } else {
+      summary.usd += cost;
+    }
+  }
+  return summary;
+}
+function findSessionLogFiles(projectsDir, sessionId) {
+  if (!existsSync21(projectsDir)) return { main: null, subagents: [] };
+  for (const project of readdirSync9(projectsDir)) {
+    const main2 = join23(projectsDir, project, `${sessionId}.jsonl`);
+    if (!existsSync21(main2)) continue;
+    const subDir = join23(projectsDir, project, sessionId, "subagents");
+    const subagents = existsSync21(subDir) ? readdirSync9(subDir).filter((f) => f.endsWith(".jsonl")).sort().map((f) => join23(subDir, f)) : [];
+    return { main: main2, subagents };
+  }
+  return { main: null, subagents: [] };
+}
+function readSessionRecord(projectsDir, sessionId, options = {}) {
+  const { main: main2, subagents } = findSessionLogFiles(projectsDir, sessionId);
+  if (!main2) return null;
+  const texts = [main2, ...subagents].map((file) => readFileSync21(file, "utf8"));
+  const summary = summarizeSessionLog(texts);
+  const record = {
+    id: sessionId,
+    last: summary.last ?? "",
+    kb: Math.round(statSync8(main2).size / 1024),
+    input: summary.input,
+    cacheWrite: summary.cacheWrite,
+    cacheRead: summary.cacheRead,
+    output: summary.output,
+    source: options.source ?? "claude-code"
+  };
+  if (summary.model) record.model = summary.model;
+  if (summary.effort) record.effort = summary.effort;
+  if (summary.limitUsd > 0) record.usd = Math.round(summary.limitUsd * 1e4) / 1e4;
+  if (summary.unpricedModels.length > 0) record.knownUsd = Math.round(summary.usd * 1e4) / 1e4;
+  if (options.eurPerUsd && options.eurPerUsd > 0) {
+    record.eur = Math.round(summary.usd * options.eurPerUsd * 100) / 100;
+  }
+  if (options.note) record.note = options.note;
+  return record;
+}
+
+// src/cli/lib/ki/test-board.ts
+import { execFile } from "child_process";
+import { cpSync as cpSync2, existsSync as existsSync22, mkdirSync as mkdirSync11, readdirSync as readdirSync10, readFileSync as readFileSync22, rmSync as rmSync3, writeFileSync as writeFileSync7 } from "fs";
+import { basename as basename8, dirname as dirname6, join as join24 } from "path";
+import { promisify } from "util";
+init_updater();
+var run = promisify(execFile);
+var FIRST_PORT = 2080;
+var SOURCE_FILE = "worktree.txt";
+var DUMMY_BOARD = join24("examples", "test-board");
+function isKandownCheckout(folder) {
+  try {
+    const pkg = JSON.parse(readFileSync22(join24(folder, "package.json"), "utf8"));
+    return pkg.name === "kandown" && existsSync22(join24(folder, "bin", "kandown.js"));
+  } catch {
+    return false;
+  }
+}
+function testBoardFolder(stateDir, id) {
+  return join24(stateDir, "testboards", `Testboard-${id}`);
+}
+async function removeOrphans(root) {
+  if (!existsSync22(root)) return;
+  for (const name of readdirSync10(root)) {
+    const folder = join24(root, name);
+    const source = join24(folder, ".kandown", SOURCE_FILE);
+    if (!existsSync22(source) || existsSync22(readFileSync22(source, "utf8").trim())) continue;
+    await stopProjectDaemon(join24(folder, ".kandown"));
+    rmSync3(folder, { recursive: true, force: true });
+  }
+}
+async function prepareTestBoard(worktree, folder, fallback = PKG_ROOT) {
+  if (!existsSync22(join24(worktree, "dist", "index.html"))) {
+    throw new Error(`${basename8(worktree)} is not built yet (dist/index.html is missing). Run "npm ci && npx vite build" there.`);
+  }
+  const dummies = [worktree, fallback].map((root) => join24(root, DUMMY_BOARD)).find(existsSync22);
+  if (!dummies) throw new Error(`No dummy tickets found (${DUMMY_BOARD})`);
+  await removeOrphans(dirname6(folder));
+  const kandownDir = join24(folder, ".kandown");
+  const port = readDaemonMetadata(kandownDir)?.port ?? FIRST_PORT;
+  await stopProjectDaemon(kandownDir);
+  rmSync3(folder, { recursive: true, force: true });
+  mkdirSync11(folder, { recursive: true });
+  cpSync2(dummies, folder, { recursive: true });
+  writeFileSync7(join24(kandownDir, SOURCE_FILE), `${worktree}
+`);
+  return port;
+}
+var running = /* @__PURE__ */ new Map();
+function openTestBoard(worktree, folder) {
+  const active = running.get(folder);
+  if (active) return active;
+  const started = start(worktree, folder).finally(() => running.delete(folder));
+  running.set(folder, started);
+  return started;
+}
+async function start(worktree, folder) {
+  const port = await prepareTestBoard(worktree, folder);
+  const kandownDir = join24(folder, ".kandown");
+  await run(process.execPath, [
+    join24(worktree, "bin", "kandown.js"),
+    "--no-update-check",
+    "daemon",
+    "start",
+    "--path",
+    kandownDir,
+    "--port",
+    String(port)
+  ], { cwd: folder, env: { ...process.env, KANDOWN_NO_UPDATE: "1" }, timeout: 2e4 });
+  const url = readDaemonMetadata(kandownDir)?.url;
+  if (!url) throw new Error("The test board did not start");
+  if (process.env.KANDOWN_NO_OPEN !== "1") openBrowser(url);
+}
+
+// src/cli/lib/ki/types.ts
+var PERMISSION_MODE = {
+  vorsichtig: "acceptEdits",
+  auto: "auto",
+  alles: "bypassPermissions"
+};
+var ASSIGNEE_KI = "KI";
+var ASSIGNEE_HUMAN = "Human";
+var ASSIGNEE_MONEY = "Money";
+function claudeProjectKey(path) {
+  return path.replace(/[^a-zA-Z0-9]/g, "-");
+}
+function hhmm(date) {
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
+
+// src/cli/lib/ki/run.ts
+function versionOf(text) {
+  return (text.match(/(\d+(?:\.\d+)+)/)?.[1] ?? "0").split(".").map(Number);
+}
+function compareVersions(a, b) {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const d = (a[i] ?? 0) - (b[i] ?? 0);
+    if (d) return d;
+  }
+  return 0;
+}
+function findClaudeBin(onPath, home = homedir11(), askVersion = () => "") {
+  const candidates = [];
+  if (onPath) candidates.push(onPath);
+  for (const candidate of [join25(home, ".local", "bin", "claude"), join25(home, ".claude", "local", "claude")]) {
+    if (existsSync23(candidate)) candidates.push(candidate);
+  }
+  const extensions = join25(home, ".vscode", "extensions");
+  if (existsSync23(extensions)) {
+    const folders = readdirSync11(extensions).filter((f) => f.startsWith("anthropic.claude-code-")).sort((a, b) => compareVersions(versionOf(b), versionOf(a)));
+    for (const folder of folders) {
+      const bin = join25(extensions, folder, "resources", "native-binary", "claude");
+      if (existsSync23(bin)) {
+        candidates.push(bin);
+        break;
+      }
+    }
+  }
+  const unique = [...new Set(candidates)];
+  if (unique.length <= 1) return unique[0] ?? null;
+  const versions = new Map(unique.map((bin) => [bin, versionOf(askVersion(bin))]));
+  return unique.reduce((best, bin) => compareVersions(versions.get(bin), versions.get(best)) > 0 ? bin : best);
+}
+function testLines() {
+  return [
+    "Welche Tests wann (gilt \xFCberall, wo unten \u201Etesten\u201C steht):",
+    "- Vor dem Zusammenf\xFChren: alle schnellen Tests, dazu von den langsamen Bedien-Tests (ein Programm klickt die App durch) nur die, die zum Ticket passen, einmal. Nach dem Zusammenf\xFChren auf dem Hauptzweig nur die schnellen Tests. Alle Bedien-Tests laufen t\xE4glich im Skript.",
+    "- Kein Test zweimal f\xFCr denselben Stand: War ein Test f\xFCr genau diesen Stand schon gr\xFCn, auch in einem fr\xFCheren Lauf, gilt das Ergebnis weiter. Vor jedem Testen vergleichen: \u201Egit diff --quiet <gr\xFCner Commit> <neuer Commit>\u201C endet mit 0 = gleicher Stand, nicht noch einmal testen. In dem Repo, in dem das Board liegt, z\xE4hlen tasks und .kandown nicht mit (anh\xE4ngen: -- . ':!tasks' ':!.kandown'). Jede andere Abweichung: testen. Fehlte beim gr\xFCnen Lauf ein Test, l\xE4uft nur dieser nach. Rote d\xFCrfen wiederholt werden.",
+    "- Nur committete St\xE4nde testen, sonst ist der Vergleich wertlos. Im Kommentar an Ticket und PR stehen Commit, Uhrzeit und welche Tests liefen; bei einem \xFCbernommenen Ergebnis z. B. \u201Enicht wiederholt, gleicher Stand wie der gr\xFCne Lauf von 22:02\u201C.",
+    "- Test rot: einmal einzeln wiederholen. Bleibt er rot, pr\xFCfe, ob er vom Ticket kommt (derselbe Test auf dem Hauptzweig ohne das Ticket). Kommt er vom Ticket: hier beheben. Sonst mit list_tasks nach einem offenen Ticket suchen, dessen Titel mit \u201ETest rot:\u201C beginnt und das diesen Test nennt; gibt es keins, mit create_task eins in \u201EIn Progress\u201C anlegen (Titel \u201ETest rot: <Testname>\u201C, Category BUG, Element des betroffenen Repos, Meldung, m\xF6gliche Verursacher, ein DOD). Das eigene Ticket mit add_dependencies davon abh\xE4ngig machen, Kommentar, nach \u201ETodo\u201C.",
+    "- Keine Endlosschleife: Beginnt der Titel des eigenen Tickets mit \u201ETest rot:\u201C, legst du nie ein weiteres Fehler-Ticket an. Gelingt die Behebung nicht: Kommentar, nach \u201ETodo\u201C."
+  ];
+}
+function mergeLines(folders, projectRoot = "", from = "complete") {
+  const mains = folders.map((f) => `${f.key}: ${f.mainBranch}`).join("; ");
+  const start2 = from === "openItems" ? [
+    "Das Ticket liegt in \u201EReview\u201C. Erledige in diesem Lauf alle offenen Fragen und DODs, die nicht \u201Ehuman\u201C geh\xF6ren. Baue nichts Neues. Offene Fragen und DODs von \u201Ehuman\u201C r\xFChrst du nicht an.",
+    "- DOD: pr\xFCfe ihn, schreib den Beleg (Test, VM, Foto) mit add_comment an den DOD (subtask) und hake ihn mit check_subtask ab.",
+    "- Frage: entscheide sie nach dem, was im Ticket steht, beantworte sie mit answer_question und begr\xFCnde das kurz im Kommentar am Ticket.",
+    "Ist danach noch etwas von \u201Ehuman\u201C offen (auch etwas, das du \xFCbergeben hast): nicht zusammenf\xFChren, Zweig pushen, fehlt der PR, ihn erstellen, Ergebnis mit add_comment ans Ticket und das Ticket in \u201EReview\u201C lassen.",
+    "Hat das Ticket keinen einzigen DOD: nicht zusammenf\xFChren, Kommentar mit add_comment, Ticket nach \u201ETodo\u201C.",
+    `Sonst lies das Ticket mit get_task neu. Sind alle DODs abgehakt und alle Fragen beantwortet (done), f\xFChre es in diesem Lauf zusammen, ohne R\xFCckfrage und ohne Approve (Hauptzweige: ${mains}):`
+  ] : from === "working" ? [
+    "Ist die Arbeit fertig, committet und getestet, lies das Ticket mit get_task neu und pr\xFCfe die Bedingungen f\xFCr \u201EDone\u201C: mindestens ein DOD, alle DODs abgehakt (deine mit Beleg, die mit \u201Eassignee: human\u201C nur vom Nutzer) und alle Fragen beantwortet (done).",
+    "Fehlt eine Bedingung (z. B. ein DOD des Nutzers offen, eine Frage offen, kein DOD): nicht zusammenf\xFChren, pushen, PR erstellen, Ticket nach \u201EReview\u201C.",
+    `Sind alle erf\xFCllt: nicht nach \u201EReview\u201C schieben, sondern in diesem Lauf direkt zusammenf\xFChren, ohne R\xFCckfrage und ohne Approve (Hauptzweige: ${mains}):`
+  ] : [`Das Ticket liegt in \u201EReview\u201C, alle DODs und Fragen sind abgehakt. F\xFChre es jetzt fertig zusammen, ohne R\xFCckfrage und ohne Approve (Hauptzweige: ${mains}). Baue nichts Neues.`];
+  return [
+    ...start2,
+    "1. Je Repo: Hauptzweig von GitHub holen (git fetch; das richtige Repo ist der Upstream des Hauptzweigs). Probe-Zusammenschluss im Ticket-Zweig (Hauptzweig hineinf\xFChren, Konflikte l\xF6sen, committen), dann testen. Hat ein Repo keine \xC4nderungen f\xFCr das Ticket, \xFCberspringe es.",
+    "2. Nur wenn alles gr\xFCn ist: Ticket-Zweig pushen (nie erzwingen), fehlt der PR, ihn erstellen, dann den PR \xFCber die GitHub-Schnittstelle zusammenf\xFChren. Bei mehreren Repos erst zusammenf\xFChren, wenn die Probe in allen gr\xFCn ist. Direkt vor dem Zusammenf\xFChren den Hauptzweig noch einmal holen: Ist er seit der Probe weitergegangen (ein anderer Lauf hat zusammengef\xFChrt), Schritt 1 wiederholen.",
+    // 📖 t137: ticket branches carry no build output and no version number; the main branch gets both here.
+    "Nur f\xFCr Repos mit scripts/generated-files.mjs (Kandown-Fork): Ticket-Zweige enthalten keine erzeugten Dateien und keine neue Versionsnummer. Bringt der Ticket-Zweig noch welche mit oder gibt es dort Konflikte: \u201Enode scripts/generated-files.mjs take <Hauptzweig auf GitHub>\u201C im Ticket-Zweig. Nach dem Zusammenf\xFChren des PR, als Teil von Schritt 3, im Ticket-Ordner: git fetch, \u201Egit checkout --detach <Hauptzweig auf GitHub>\u201C, \u201Enode scripts/generated-files.mjs release\u201C (z\xE4hlt die Version hoch, baut und merkt die erzeugten Dateien vor), committen (z. B. \u201E0.59.81: t137\u201C), testen und mit \u201Egit push <Remote> HEAD:<Hauptzweig>\u201C direkt auf den Hauptzweig pushen, nie erzwingen (einzige Ausnahme von \u201Enie auf dem Hauptzweig\u201C). Lehnt GitHub ab, weil der Hauptzweig weiter ist: den eigenen Commit verwerfen und ab git fetch wiederholen. Zum Schluss \u201Egit checkout <Ticket-Zweig>\u201C.",
+    "3. Hauptzweig erneut holen (git fetch). Ist er derselbe Stand, der gerade gr\xFCn war: nicht noch einmal testen, sonst die schnellen Tests. Den lokalen Hauptzweig im Projektordner ziehst du mit \u201Egit merge --ff-only\u201C nach, wo die Sandbox es erlaubt (Ausnahme von der Ordner-Regel); sonst macht es das Skript nach deinem Lauf. Im Kandown-Fork danach dort auch \u201Evite build\u201C.",
+    "4. Testergebnis als Kommentar in den PR und mit add_comment ins Ticket, dann das Ticket nach \u201EDone\u201C schieben.",
+    "Test rot (nach den Regeln oben) oder Konflikt nicht l\xF6sbar: nicht zusammenf\xFChren, Kommentar mit add_comment, Ticket nach \u201ETodo\u201C. Wird erst der Hauptzweig nach dem Zusammenf\xFChren rot: ebenso Kommentar und \u201ETodo\u201C, nicht \u201EDone\u201C.",
+    `Alle Commits, Pushes und Aufrufe mit dem KI-Konto (Zugang: ${projectRoot}/CLAUDE.md, Abschnitt \u201EGitHub aus der Sandbox\u201C). Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Kommentare schreiben. Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge.`
+  ];
+}
+function ruleLines(working, projectRoot = "", sameRun = false) {
+  const account = projectRoot ? ` (Zugang: ${projectRoot}/CLAUDE.md, Abschnitt \u201EGitHub aus der Sandbox\u201C)` : "";
+  return [
+    "Regeln f\xFCr die Arbeit am Ticket:",
+    // 📖 t132: a run that may merge itself is not told to stop at Review; mergeLines says what happens when everything is checked.
+    sameRun ? "- Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge. Am Ende schiebst du das Ticket selbst weiter: R\xFCckfragen \u2192 \u201ETodo\u201C." : "- Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge. Am Ende schiebst du das Ticket selbst weiter: R\xFCckfragen \u2192 \u201ETodo\u201C, fertig \u2192 \u201EReview\u201C.",
+    "- Nur bauen, was gew\xFCnscht ist. Ist etwas mehrdeutig oder h\xE4ltst du Zus\xE4tzliches f\xFCr sinnvoll: vorher im Ticket fragen, nicht im Chat und nicht im Klickdialog.",
+    "- Vor dem Fragen die ganze Umsetzung durchdenken und alle Fragen, die unabh\xE4ngig voneinander beantwortbar sind, auf einmal stellen. Fragen, die von einer Antwort abh\xE4ngen, kommen in der n\xE4chsten Runde.",
+    "- Jede Frage mit add_question, auf Deutsch: Optionen als Liste \u201Eoptions\u201C (eine eigene Antwort \u201EOther\u201C gibt es immer), ein konkretes Beispiel aus dem Ticket, Fachbegriffe erkl\xE4rt. Bilder zuerst mit add_attachment anh\xE4ngen und dann in der Frage nennen.",
+    "- Taucht eine Frage erst mitten im Bauen auf: den unstrittigen Teil fertig bauen und testen, dann fragen.",
+    "- Hat der Nutzer eine Option gew\xE4hlt, ist die Frage beantwortet (done). Reicht dir die Antwort nicht, stell mit add_question und follow_up_to eine Folgefrage (zu Q.2 wird das Q.2.1). Fragen \xE4nderst du nicht mehr.",
+    "- Lies auch die Kommentare am Ticket und an jedem DOD: Der neueste Kommentar des Nutzers (\u201EHuman\u201C) an einem offenen DOD sagt, was dort noch fehlt.",
+    "- Bemerkte Abh\xE4ngigkeiten zu anderen Tickets sofort mit add_dependencies eintragen.",
+    ...working ? [`- Git nur auf dem Ticket-Zweig, nie auf dem Hauptzweig. Vor \u201EReview\u201C mit dem KI-Konto committen, pushen und den PR erstellen${account}. Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Kommentare schreiben. Zusammengef\xFChrt wird in einem eigenen Lauf, sobald alle DODs abgehakt und alle Fragen beantwortet sind.`] : [],
+    ...working ? ["- Hat das Repo scripts/generated-files.mjs (Kandown-Fork): Auf dem Ticket-Zweig nur echten Code committen, keine erzeugten Dateien (Liste: .githooks/generated-files) und keine neue Versionsnummer in package.json oder package-lock.json; beides entsteht beim Zusammenf\xFChren auf dem Hauptzweig. Bauen zum Testen ist erlaubt, der Commit-Hook l\xE4sst die Dateien weg. Vor dem PR mit \u201Egit diff --name-only <Hauptzweig>...HEAD\u201C pr\xFCfen."] : [],
+    "- Vor dem Weiterschieben das Ergebnis mit add_comment als Kommentar ans Ticket: kurz und nur, was in diesem Lauf neu ist (was ge\xE4ndert, wie getestet, was ungepr\xFCft ist), nichts aus fr\xFCheren Kommentaren wiederholen. Was nur einen DOD betrifft, als Kommentar an diesen DOD (subtask). Im Chat nur eine Zeile, z. B. \u201Et99: 4 R\xFCckfragen, nach Todo geschoben\u201C."
+  ];
+}
+function dodOwnerLines() {
+  return [
+    "Zust\xE4ndigkeit der DODs (gilt vor \xE4lteren Regeln in CLAUDE.md): Es z\xE4hlt das Feld \u201Eassignee\u201C am DOD. Wem der DOD geh\xF6rt, der entscheidet mit dem H\xE4kchen, ob er gut ist.",
+    "- \u201Ehuman\u201C: macht, pr\xFCft oder best\xE4tigt der Nutzer. Solche DODs hakst du nie ab.",
+    "- \u201Eki\u201C oder kein assignee: machst du selbst: umsetzen, pr\xFCfen und mit Beleg (Test, VM, Foto) abhaken.",
+    "- \xC4ltere DODs ohne assignee, die im Text mit \u201EHuman\u201C gekennzeichnet sind (\u201EHUMAN:\u201C, \u201E[Human]\u201C), geh\xF6ren weiter dem Nutzer.",
+    // 📖 t150 Q.1 A: without this rule the AI's unproven DOD would keep the ticket in Review, one run after the other.
+    "- Kannst du einen deiner DODs nicht belegen, hake ihn nicht ab. Kann ihn nur der Nutzer testen: \xDCbergib ihn mit update_task (edits): direkt unter die Zeile des DOD die Zeile \u201E  [ASSIGNEE] human\u201C setzen (steht dort \u201E  [ASSIGNEE] ki\u201C, diese ersetzen), dann mit add_comment an diesem DOD (subtask) schreiben, was genau zu pr\xFCfen ist. Fehlt noch etwas am Code: Kommentar mit add_comment, Ticket nach \u201ETodo\u201C.",
+    "- Muss etwas getestet werden, das du nicht testen kannst, sondern nur ein Mensch: Lege daf\xFCr mit add_subtask einen DOD mit assignee \u201Ehuman\u201C an und schreib hinein, was genau zu pr\xFCfen ist. Hake nichts ab, was du nicht gepr\xFCft hast."
+  ];
+}
+function backlogCheckLines(id) {
+  return [
+    `Backlog-Pr\xFCfung: Pr\xFCfe nur, ob ${id} so eingeplant werden kann. Baue nichts, \xE4ndere keinen Code und keine Ordner, committe nichts.`,
+    "1. Hol dir mit list_tasks alle Tickets (auch \u201EDone\u201C) und vergleiche Titel, Category und Element. Lies mit get_task nur die Tickets ganz, die verwandt sein k\xF6nnten.",
+    "2. Suche:",
+    "- Dubletten: Ein anderes Ticket will dasselbe. Ein Ticket in \u201EDone\u201C, das von diesem hier abh\xE4ngt (depends_on), wurde aufgetrennt oder zusammengefasst und ist keine Dublette.",
+    "- Teil\xFCberlappungen: Ein Teil dieses Tickets steht auch in einem anderen.",
+    "- Abh\xE4ngigkeiten: Dieses Ticket kann erst nach einem anderen fertig werden, oder ein anderes erst nach diesem.",
+    "- Zu gro\xDF: Das Ticket enth\xE4lt mehrere W\xFCnsche, die unabh\xE4ngig voneinander gebaut werden k\xF6nnen.",
+    "- Unklarheiten im Ticket, die vor dem Einplanen gekl\xE4rt werden m\xFCssen.",
+    "3. Eindeutige Abh\xE4ngigkeiten tr\xE4gst du sofort mit add_dependencies ein. Artverwandte Tickets ohne Handlungsbedarf nennst du nur im Kommentar. Schl\xE4gst du vor, dieses Ticket aufzutrennen, zusammenzufassen oder zu l\xF6schen, trag bei ihm selbst noch keine Abh\xE4ngigkeit ein (sie w\xFCrde sp\xE4ter \u201EDone\u201C sperren), sondern nenn sie in der Frage.",
+    "4. Alles andere schl\xE4gst du als Frage vor, auch wenn es dir klar erscheint: Zusammenfassen, L\xF6schen, Auftrennen oder so lassen entscheidet der Nutzer. Du fasst nichts zusammen, trennst nichts auf, l\xF6schst nichts und \xE4nderst keine anderen Tickets (au\xDFer Abh\xE4ngigkeiten).",
+    "- Jede Frage mit add_question in diesem Ticket, auf Deutsch, alle auf einmal: Optionen als Liste \u201Eoptions\u201C mit Ticketnummern und einem konkreten Beispiel aus dem Ticket, Fachbegriffe erkl\xE4rt. Beim Auftrennen steht in der Option, welcher Teil in welches neue Ticket kommt.",
+    "- Schreib in die Frage: Nach der Antwort schiebt der Nutzer das Ticket nach \u201EIn Progress\u201C, dort setzt die KI die Antwort um.",
+    "- Steht eine Frage schon im Ticket, stell sie nicht noch einmal. Reicht dir eine Antwort nicht, stell mit add_question und follow_up_to eine Folgefrage.",
+    "5. Schreib das Ergebnis kurz mit add_comment ans Ticket, z. B. \u201EGepr\xFCft: keine Dublette, verwandt mit t54\u201C.",
+    "6. Hast du Fragen gestellt, schieb das Ticket nach \u201ETodo\u201C. Sonst lass es im Backlog. Den Assignee setzt das Skript.",
+    "Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge. Im Chat nur eine Zeile, z. B. \u201Et139: gepr\xFCft, keine Dublette\u201C."
+  ];
+}
+function splitLines(id) {
+  return [
+    `${id} kommt aus der Backlog-Pr\xFCfung. Lies zuerst die Antworten auf ihre Fragen. Will der Nutzer das Ticket auftrennen, zusammenfassen oder l\xF6schen, gilt nur dieser Abschnitt: nichts bauen, nichts committen, kein PR, kein Zusammenf\xFChren von Zweigen. Sonst arbeite nach den Regeln darunter ganz normal am Ticket.`,
+    "1. Auftrennen: F\xFCr jeden Teil mit create_task ein neues Ticket im Backlog (Titel, Beschreibung im Wortlaut des Nutzers, Category, Element, die DODs und offenen Fragen dieses Teils; DODs des Nutzers wieder mit assignee \u201Ehuman\u201C, wichtige Kommentare als Text). Passende Bilder mit add_attachment auch dort anh\xE4ngen. Nichts vom alten Ticket darf verloren gehen. Die neuen Tickets h\xE4ngen nicht vom alten ab.",
+    "   Zusammenfassen: Den Inhalt, der im anderen Ticket fehlt, dort mit update_task erg\xE4nzen. L\xF6schen: Es gibt nichts zu \xFCbertragen; ins Archiv verschiebt nur der Nutzer, das Ticket geht nach \u201EDone\u201C.",
+    `2. H\xE4ngen andere Tickets von ${id} ab, trag dort mit add_dependencies die Tickets ein, in denen der n\xF6tige Teil jetzt steht. Abh\xE4ngigkeiten, die in ${id} oder in den Fragen genannt sind, tr\xE4gst du ebenso in die neuen Tickets ein, die sie brauchen.`,
+    `3. In ${id}: Offene DODs, die jetzt in anderen Tickets stehen, mit update_task entfernen (nie abhaken); Fragen und DODs mit Kommentaren lassen sich nicht entfernen. Einen DOD mit add_subtask anlegen, z. B. \u201EIn t145 und t146 aufgetrennt\u201C, pr\xFCfen, dass die Tickets vollst\xE4ndig sind, und ihn abhaken. Ergebnis mit add_comment ans Ticket.`,
+    `4. ${id} mit move_task nach \u201EDone\u201C schieben. Erst danach mit add_dependencies in ${id} die neuen Tickets (oder das zusammengefasste) eintragen; vorher lehnt die Sperre das Verschieben ab. Lehnt sie es aus einem anderen Grund ab (z. B. eine offene Frage): Kommentar mit dem Grund und Ticket nach \u201ETodo\u201C.`
+  ];
+}
+function buildPrompt2(input) {
+  const lines = [];
+  lines.push(input.resume ? `Weiter mit Ticket ${input.id} im Kandown-Board (MCP-Server \u201Ekandown\u201C). Lies das Ticket zuerst mit get_task neu: Neue Antworten stehen im Feld \u201Eanswer\u201C der Fragen.` : `Du arbeitest an Ticket ${input.id} im Kandown-Board (MCP-Server \u201Ekandown\u201C). Lies das Ticket zuerst mit get_task; Antworten stehen im Feld \u201Eanswer\u201C der Fragen.`);
+  if (input.instructions?.trim()) {
+    lines.push(`Arbeitsauftrag der Spalte \u201E${input.column}\u201C: ${input.instructions.trim()}`);
+  }
+  const reading = input.folders.filter((f) => f.readOnly);
+  if (reading.length) {
+    lines.push(`Lese-Ordner auf dem Hauptzweig (nur lesen, nichts \xE4ndern; \xC4nderungen dort werden vor dem n\xE4chsten Lauf verworfen): ${reading.map((f) => `${f.path} (${f.mainBranch})`).join("; ")}.`);
+  }
+  const working = input.folders.filter((f) => !f.readOnly);
+  if (working.length) {
+    lines.push(`Deine Ordner (nur dort arbeiten, nie im Projektordner des Nutzers): ${working.map((f) => `${f.path} (Zweig ${input.id}, Hauptzweig ${f.mainBranch})`).join("; ")}.`);
+    for (const f of input.folders.filter((f2) => f2.conflict)) {
+      lines.push(`Das Aktualisieren von ${f.path} auf ${f.mainBranch} (rebase) hat Konflikte. L\xF6se sie zuerst.`);
+    }
+  }
+  for (const f of input.merge && !input.openItems ? [] : working.filter((f2) => isKandownCheckout(f2.path))) {
+    lines.push(`Der Nutzer probiert \xC4nderungen an Kandown vor dem Zusammenf\xFChren selbst aus: Im Ticket unter \u201EAnh\xE4nge und Links\u201C startet \u201EOpen test board\u201C (deutsch \u201ETestboard \xF6ffnen\u201C) den Stand von ${f.path} mit den Dummy-Tickets aus examples/test-board. Baue deshalb vor \u201EReview\u201C dort zuletzt noch einmal vollst\xE4ndig (dist/ und bin/) und beschreibe DODs mit assignee \u201Ehuman\u201C so, dass sie sich im Testboard pr\xFCfen lassen, mit Nummer des Dummy-Tickets. Fehlt daf\xFCr ein passendes Dummy-Ticket, erg\xE4nze es in examples/test-board/tasks. Das Skript \u201Ekandown ki\u201C l\xE4uft im Testboard nicht.`);
+  }
+  for (const line of input.extra ?? []) lines.push(line);
+  lines.push("Gib bei jedem Befehl (Bash) im Feld \u201Edescription\u201C kurz auf Deutsch an, was er tut, z. B. \u201ELogik-Tests ausf\xFChren\u201C: Der Nutzer liest diese Zeile im Terminal mit.");
+  if (input.merge) {
+    if (input.openItems) lines.push(...dodOwnerLines());
+    lines.push(...testLines());
+    lines.push(...mergeLines(input.folders, input.projectRoot, input.openItems ? "openItems" : "complete"));
+    return lines.join("\n");
+  }
+  if (input.backlogCheck) {
+    lines.push(...backlogCheckLines(input.id));
+    return lines.join("\n");
+  }
+  if (input.afterBacklogCheck) lines.push(...splitLines(input.id));
+  lines.push(...dodOwnerLines());
+  lines.push(...ruleLines(working.length > 0, input.projectRoot, input.mergeWhenComplete === true));
+  if (working.length) lines.push(...testLines());
+  if (input.mergeWhenComplete) lines.push(...mergeLines(input.folders, input.projectRoot, "working"));
+  return lines.join("\n");
+}
+function parseLimitReset(text, now) {
+  const epoch = text.match(/\|(\d{10})\b/);
+  if (epoch) return new Date(Number(epoch[1]) * 1e3);
+  const m = text.match(/resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
+  if (!m) return null;
+  let hour = Number(m[1]);
+  const minute = m[2] ? Number(m[2]) : 0;
+  const ampm = m[3]?.toLowerCase();
+  if (ampm === "pm" && hour < 12) hour += 12;
+  if (ampm === "am" && hour === 12) hour = 0;
+  if (hour > 23 || minute > 59) return null;
+  const at = new Date(now);
+  at.setHours(hour, minute, 0, 0);
+  if (at.getTime() <= now.getTime()) at.setDate(at.getDate() + 1);
+  return at;
+}
+function isLimitText(text) {
+  return /usage limit|session limit|weekly limit|limit reached|hit your .*limit/i.test(text);
+}
+function writeMcpConfig(input) {
+  const source = join25(input.projectRoot, ".mcp.json");
+  let servers = {};
+  if (existsSync23(source)) {
+    try {
+      servers = JSON.parse(readFileSync23(source, "utf8")).mcpServers ?? {};
+    } catch {
+      servers = {};
+    }
+  }
+  const existing = servers[input.serverName];
+  if (existing && Array.isArray(existing.args)) {
+    const args = existing.args.map(String);
+    const at = args.indexOf("--path");
+    if (at >= 0) args.splice(at, 2);
+    servers[input.serverName] = { ...existing, args: [...args, "--path", input.kandownDir] };
+  } else {
+    servers[input.serverName] = {
+      command: process.execPath,
+      args: [process.argv[1] ?? "kandown", "mcp", "--path", input.kandownDir],
+      env: { KANDOWN_NO_UPDATE: "1" }
+    };
+  }
+  for (const name of input.remove ?? []) delete servers[name];
+  for (const [name, entry] of Object.entries(input.replace ?? {})) servers[name] = entry;
+  mkdirSync12(input.stateDir, { recursive: true });
+  const file = join25(input.stateDir, `mcp-${input.fileKey}.json`);
+  writeFileSync8(file, JSON.stringify({ mcpServers: servers }, null, 2));
+  return file;
+}
+var RunRegistry = class {
+  constructor(stateDir, projectKey) {
+    this.stateDir = stateDir;
+    this.projectKey = projectKey;
+  }
+  stateDir;
+  projectKey;
+  path(id) {
+    return join25(this.stateDir, `${this.projectKey}-${id}.json`);
+  }
+  write(file) {
+    mkdirSync12(this.stateDir, { recursive: true });
+    writeFileSync8(this.path(file.ticket), JSON.stringify(file));
+  }
+  remove(id) {
+    rmSync4(this.path(id), { force: true });
+  }
+  all() {
+    if (!existsSync23(this.stateDir)) return [];
+    const prefix = `${this.projectKey}-`;
+    return readdirSync11(this.stateDir).filter((f) => f.startsWith(prefix) && f.endsWith(".json") && !f.startsWith("mcp-")).flatMap((f) => {
+      try {
+        const parsed = JSON.parse(readFileSync23(join25(this.stateDir, f), "utf8"));
+        return typeof parsed.ticket === "string" && typeof parsed.pid === "number" ? [parsed] : [];
+      } catch {
+        return [];
+      }
+    });
+  }
+};
+var OFFLINE_ATTEMPTS = 3;
+function startRun(request, events, deps) {
+  const expectedMode = PERMISSION_MODE[request.mode];
+  const args = [
+    "-p",
+    request.prompt,
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    expectedMode,
+    "--model",
+    request.model,
+    "--effort",
+    request.effort,
+    "--mcp-config",
+    request.mcpConfig,
+    ...request.resume ? ["--resume", request.sessionId] : ["--session-id", request.sessionId],
+    ...request.folders.slice(1).flatMap((f) => ["--add-dir", f.path])
+  ];
+  const cwd = request.folders[0]?.path ?? request.fallbackCwd;
+  mkdirSync12(cwd, { recursive: true });
+  let resultText = "";
+  let resultError = false;
+  let pauseNoted = false;
+  let offline = false;
+  let currentSession = request.sessionId;
+  const pending = [];
+  const runEur = /* @__PURE__ */ new Map();
+  let limitStop = false;
+  let modeMismatch = null;
+  let handle = null;
+  let lastAssistantText = "";
+  const onLine = (line) => {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("{")) return;
+    let event;
+    try {
+      event = JSON.parse(trimmed);
+    } catch {
+      return;
+    }
+    if (event.type === "system" && event.subtype === "init") {
+      if (typeof event.session_id === "string") currentSession = event.session_id;
+      const actual = typeof event.permissionMode === "string" ? event.permissionMode : typeof event.permission_mode === "string" ? event.permission_mode : null;
+      if (actual && actual !== expectedMode && !modeMismatch) {
+        modeMismatch = { expected: expectedMode, actual };
+        deps.log(`${request.ticket}: Modus \u201E${expectedMode}\u201C nicht \xFCbernommen (Claude Code meldet \u201E${actual}\u201C), Lauf wird beendet`);
+        handle?.stop();
+      }
+    } else if (event.type === "system" && event.subtype === "api_retry") {
+      const limit = event.usage_limit;
+      if (limit && typeof limit.resets_at === "number") {
+        pauseNoted = true;
+        offline = false;
+        const until = new Date(limit.resets_at * 1e3);
+        if (events.onUsagePause) pending.push(Promise.resolve(events.onUsagePause(currentSession, until)));
+      } else if (event.error_status === null && typeof event.attempt === "number" && event.attempt >= OFFLINE_ATTEMPTS && !offline) {
+        offline = true;
+        if (events.onOffline) pending.push(Promise.resolve(events.onOffline(currentSession)));
+      }
+    } else if (event.type === "assistant") {
+      if (event.message?.model !== "<synthetic>") events.onAnswer?.();
+      if (offline && event.message?.model !== "<synthetic>") {
+        offline = false;
+        if (events.onOnline && !pauseNoted) pending.push(Promise.resolve(events.onOnline(currentSession)));
+      }
+      if (pauseNoted) {
+        pauseNoted = false;
+        if (events.onUsageResume) pending.push(Promise.resolve(events.onUsageResume(currentSession)));
+      }
+      const message = event.message;
+      const usage = message?.usage;
+      if (Array.isArray(message?.content)) {
+        for (const block of message.content) {
+          const line2 = progressLine(block);
+          if (line2) {
+            deps.log(`${request.ticket}${line2.kind === "message" ? ":" : ""} ${line2.text}`, line2.kind);
+            events.onProgress?.(line2);
+          }
+          lastAssistantText = messageText(block) || lastAssistantText;
+        }
+      }
+      if (message && typeof message.id === "string" && usage && typeof usage === "object") {
+        const model = typeof message.model === "string" && message.model ? message.model : request.model;
+        const usd = costAt(messageUsage(usage), priceOrHighest(model));
+        runEur.set(message.id, usd * (request.eurPerUsd ?? FALLBACK_EUR_PER_USD));
+        const fromStream = request.usedBefore + [...runEur.values()].reduce((a, b) => a + b, 0);
+        const total = Math.max(fromStream, request.spentFromLog?.(currentSession) ?? 0);
+        if (!limitStop && total >= request.stopAt) {
+          limitStop = true;
+          deps.log(`${request.ticket}: ${total.toFixed(2)} \u20AC, doppelte Grenze (${request.stopAt.toFixed(2)} \u20AC) erreicht, Lauf wird beendet`);
+          handle?.stop();
+        }
+      }
+    } else if (event.type === "result") {
+      resultError = event.is_error === true;
+      resultText = typeof event.result === "string" ? event.result : "";
+    }
+  };
+  const env = { ...process.env, CLAUDE_CODE_RETRY_WATCHDOG: "1" };
+  handle = deps.spawnClaude(args, cwd, env, onLine);
+  if (limitStop) handle.stop();
+  const started = handle;
+  const end = (async () => {
+    const code = await started.done;
+    await Promise.all(pending);
+    const failed = resultError || code !== 0;
+    const usageLimit = failed && isLimitText(resultText) ? { until: parseLimitReset(resultText, deps.now()) } : null;
+    const result = { code, resultError, usageLimit, limitStop, sessionId: currentSession };
+    if (modeMismatch) result.modeMismatch = modeMismatch;
+    if (lastAssistantText) result.lastAssistantText = lastAssistantText;
+    return result;
+  })();
+  return { handle: started, end };
+}
+
+// src/cli/lib/ki/settings.ts
+init_ki_limit();
+import { existsSync as existsSync24, readFileSync as readFileSync24 } from "fs";
+import { homedir as homedir12 } from "os";
+import { isAbsolute as isAbsolute2, join as join26, resolve as resolve9 } from "path";
+var DEFAULT_BACKLOG_SINCE = "2026-12-23";
+var SUPPORTED_SOURCES = ["claude"];
+var BACKUP_PATHS = ["tasks", ".kandown"];
+function expandHome(path, home = homedir12()) {
+  if (path === "~") return home;
+  if (path.startsWith("~/")) return join26(home, path.slice(2));
+  return path;
+}
+function parseTime(value, fallback) {
+  const time = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(asString(value) ?? "");
+  return time ? [Number(time[1]), Number(time[2])] : fallback;
+}
+function asString(value) {
+  return typeof value === "string" && value.trim() ? value.trim() : void 0;
+}
+function parseVm(raw) {
+  if (!raw || typeof raw !== "object") return [];
+  const { name: rawName, server, dirs, idleMinutes, checkSeconds } = raw;
+  const name = asString(rawName);
+  if (!name) return [];
+  return [{
+    name,
+    server: asString(server) ?? `${name}-vm`,
+    dirs: Array.isArray(dirs) ? dirs.filter((d) => typeof d === "string") : ["apps:/Applications:ro"],
+    idleMinutes: typeof idleMinutes === "number" && idleMinutes > 0 ? idleMinutes : 10,
+    checkSeconds: typeof checkSeconds === "number" && checkSeconds > 0 ? checkSeconds : 60
+  }];
+}
+function loadKiSettings(kandownDir, home = homedir12()) {
+  const projectRoot = resolve9(kandownDir, "..");
+  const file = join26(kandownDir, "ki.json");
+  const raw = existsSync24(file) ? JSON.parse(readFileSync24(file, "utf8")) : {};
+  const toPath = (value) => {
+    const expanded = expandHome(value, home);
+    return isAbsolute2(expanded) ? expanded : resolve9(projectRoot, expanded);
+  };
+  const worktreeRoot = toPath(asString(raw.worktreeRoot) ?? "~/Entwicklung/ki");
+  const repos = Array.isArray(raw.repos) ? raw.repos.flatMap((entry) => {
+    if (!entry || typeof entry !== "object") return [];
+    const r = entry;
+    const key = asString(r.key);
+    const path = asString(r.path);
+    if (!key || !path) return [];
+    const elements = Array.isArray(r.elements) ? r.elements.filter((e) => typeof e === "string") : "*";
+    const open2 = asString(r.open);
+    return [{ key, path: toPath(path), mainBranch: asString(r.mainBranch) ?? "main", elements, ...open2 ? { open: open2 } : {} }];
+  }) : [{ key: "repo", path: projectRoot, mainBranch: "main", elements: "*" }];
+  const poll = typeof raw.pollSeconds === "number" && raw.pollSeconds > 0 ? raw.pollSeconds : 60;
+  const sources = {};
+  const unknownSources = [];
+  if (raw.quellen && typeof raw.quellen === "object") {
+    for (const [name, count] of Object.entries(raw.quellen)) {
+      if (typeof count !== "number" || !Number.isInteger(count) || count < 0) continue;
+      if (SUPPORTED_SOURCES.includes(name)) sources[name] = count;
+      else unknownSources.push(name);
+    }
+  }
+  if (!Object.keys(sources).length && !unknownSources.length) sources.claude = 1;
+  const max = raw.max_parallel_sessions;
+  const maxParallelSessions = typeof max === "number" && Number.isInteger(max) && max >= 1 ? max : void 0;
+  if (maxParallelSessions !== void 0) {
+    for (const name of Object.keys(sources)) if (sources[name] > 0) sources[name] = maxParallelSessions;
+  }
+  const since = asString(raw.backlogAb);
+  const backlogSince = since && /^\d{4}-\d{2}-\d{2}$/.test(since) ? since : DEFAULT_BACKLOG_SINCE;
+  const vms = (Array.isArray(raw.vm) ? raw.vm : [raw.vm]).flatMap(parseVm);
+  const [vm, ...moreVms] = vms.filter((v, i) => vms.findIndex((other) => other.name === v.name) === i);
+  const rawBackup = raw.sicherung && typeof raw.sicherung === "object" ? raw.sicherung : {};
+  const [backupName, backupEmail, tokenFile] = [asString(rawBackup.name), asString(rawBackup.email), asString(rawBackup.tokenDatei)];
+  const [hour, minute] = parseTime(rawBackup.uhrzeit, [9, 0]);
+  const backup = backupName && backupEmail && tokenFile ? {
+    hour,
+    minute,
+    name: backupName,
+    email: backupEmail,
+    tokenFile: toPath(tokenFile),
+    skip: Array.isArray(rawBackup.auslassen) ? rawBackup.auslassen.filter((p) => typeof p === "string" && p.trim() !== "") : []
+  } : void 0;
+  const rawFull = raw.volltests && typeof raw.volltests === "object" ? raw.volltests : {};
+  const command = asString(rawFull.befehl);
+  const fullRepo = asString(rawFull.repo) ? repos.find((r) => r.key === asString(rawFull.repo)) : repos.find((r) => r.elements === "*");
+  const [fullHour, fullMinute] = parseTime(rawFull.uhrzeit, [3, 0]);
+  const fullTests = command && fullRepo && vm ? { hour: fullHour, minute: fullMinute, repo: fullRepo, command } : void 0;
+  return {
+    worktreeRoot,
+    stateDir: toPath(asString(raw.stateDir) ?? join26(worktreeRoot, ".laeufe")),
+    repos,
+    eurLimit: parseEurLimit(raw.euroGrenze) ?? DEFAULT_EUR_LIMIT,
+    pollSeconds: poll,
+    claudeProjectsDir: toPath(asString(raw.claudeProjectsDir) ?? "~/.claude/projects"),
+    mcpServer: asString(raw.mcpServer) ?? "kandown",
+    ...asString(raw.gitName) ? { gitName: asString(raw.gitName) } : {},
+    ...asString(raw.gitEmail) ? { gitEmail: asString(raw.gitEmail) } : {},
+    sources,
+    ...maxParallelSessions !== void 0 ? { maxParallelSessions } : {},
+    ...unknownSources.length ? { unknownSources } : {},
+    backlogSince,
+    ...vm ? { vm } : {},
+    ...moreVms.length ? { moreVms } : {},
+    ...backup ? { backup } : {},
+    ...fullTests ? { fullTests } : {},
+    model: asString(raw.modell) ?? asString(raw.model) ?? "claude-opus-5-5",
+    effort: asString(raw.aufwand) ?? asString(raw.effort) ?? "high"
+  };
+}
+function reposForElements(repos, elements) {
+  const fallback = repos.find((r) => r.elements === "*");
+  const picked = /* @__PURE__ */ new Set();
+  const list = elements.length ? elements : [""];
+  for (const element of list) {
+    const lower = element.toLowerCase();
+    const match = repos.find((r) => r.elements !== "*" && r.elements.some((e) => e.toLowerCase() === lower));
+    const repo = match ?? fallback;
+    if (repo) picked.add(repo);
+  }
+  return repos.filter((r) => picked.has(r));
+}
+
+// src/cli/lib/ki/live-run.ts
+function isAlive(pid) {
+  if (pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === "EPERM";
+  }
+}
+function liveRun(kandownDir, id, home = homedir13()) {
+  const { stateDir } = loadKiSettings(kandownDir, home);
+  const key = claudeProjectKey(resolve10(kandownDir, ".."));
+  const file = new RunRegistry(stateDir, key).all().find((f) => f.ticket === id);
+  if (!file || !isAlive(file.pid)) return null;
+  return { since: file.started, lines: new ProgressFile(stateDir, key).read(id) };
+}
+
+// src/cli/lib/ki/workspace.ts
+init_elements();
+import { existsSync as existsSync25 } from "fs";
+import { homedir as homedir14 } from "os";
+import { isAbsolute as isAbsolute3, join as join27, relative } from "path";
+init_board_reader();
+function ticketProjects(kandownDir, id, home = homedir14()) {
+  if (!findTaskPath(kandownDir, id)) return [];
+  const settings = loadKiSettings(kandownDir, home);
+  const elements = taskElements(readTask(kandownDir, id).frontmatter.element);
+  return reposForElements(settings.repos, elements).flatMap((repo) => {
+    const worktree = join27(settings.worktreeRoot, `${repo.key}-${id}`);
+    if (!repo.open) {
+      return isKandownCheckout(worktree) ? [{ key: repo.key, name: "Kandown", testBoard: true, file: worktree, boardFolder: testBoardFolder(settings.stateDir, id) }] : [];
+    }
+    const folder = existsSync25(worktree) ? worktree : repo.path;
+    const file = join27(folder, repo.open);
+    const inside = relative(folder, file);
+    if (!inside || inside.startsWith("..") || isAbsolute3(inside)) return [];
+    return [{ key: repo.key, name: repo.open.replace(/\/+$/, "").split("/").pop() ?? repo.open, file }];
+  });
+}
+async function openTicketProject(project) {
+  if (project.testBoard && project.boardFolder) return openTestBoard(project.file, project.boardFolder);
+  if (!existsSync25(project.file)) throw new Error(`Not found: ${project.file}`);
+  if (process.env.KANDOWN_NO_OPEN !== "1") openAttachment(project.file);
+}
 
 // src/cli/lib/server.ts
 init_board_reader();
 init_task_filename();
 init_parser();
 init_config2();
-import { createServer } from "http";
-import { existsSync as existsSync25, readFileSync as readFileSync24, copyFileSync as copyFileSync3, unlinkSync as unlinkSync8, mkdirSync as mkdirSync13, statSync as statSync8 } from "fs";
-import { basename as basename11, join as join33 } from "path";
-import { execFile as execFile2, spawn as spawn9 } from "child_process";
-import { promisify as promisify2 } from "util";
 
 // src/cli/lib/agent/detect.ts
 import { execFileSync as execFileSync3 } from "child_process";
@@ -7149,7 +9694,7 @@ function resolveHarness(id) {
 }
 
 // src/cli/lib/agent/agent-runtime.ts
-import { spawn as spawn6 } from "child_process";
+import { spawn as spawn7 } from "child_process";
 import { EventEmitter } from "events";
 import { randomUUID } from "crypto";
 
@@ -8016,7 +10561,7 @@ function attachChild(record, child) {
 function startChild(record) {
   const config = record.config;
   const argv = record.adapter.buildArgs(config, record.resolvedBinPath);
-  const child = spawn6(argv[0], argv.slice(1), {
+  const child = spawn7(argv[0], argv.slice(1), {
     cwd: config.projectRoot,
     env: { ...process.env },
     stdio: ["pipe", "pipe", "pipe"]
@@ -8301,8 +10846,8 @@ function computeOrphanTaskIds(tasks, terminal, backlog, liveTaskIds = [], queued
   });
   return orderQueue(candidates).map((task) => task.id);
 }
-function budgetDecision(session, run, caps) {
-  const runOver = caps.runTokenCap !== void 0 && run.tokens > caps.runTokenCap || caps.runCostCapUsd !== void 0 && run.costUsd > caps.runCostCapUsd;
+function budgetDecision(session, run2, caps) {
+  const runOver = caps.runTokenCap !== void 0 && run2.tokens > caps.runTokenCap || caps.runCostCapUsd !== void 0 && run2.costUsd > caps.runCostCapUsd;
   if (runOver) return "stop-run";
   const sessionOver = caps.sessionTokenCap !== void 0 && session.tokens > caps.sessionTokenCap || caps.sessionCostCapUsd !== void 0 && session.costUsd > caps.sessionCostCapUsd;
   return sessionOver ? "stop-session" : "none";
@@ -8353,7 +10898,7 @@ function createOrchestrator(projectRoot, kandownDir, options = {}) {
   const compileWork = options.compileWork ?? compileProjectKandownWork;
   const isHarnessInstalled = options.isHarnessInstalled ?? ((id) => resolveHarness(id) !== null);
   const pollIntervalMs = options.pollIntervalMs ?? AUTOPOLL_INTERVAL_MS;
-  let running = false;
+  let running2 = false;
   let harnessId;
   let queue = [];
   let timer = null;
@@ -8426,7 +10971,7 @@ function createOrchestrator(projectRoot, kandownDir, options = {}) {
     const liveTaskIds = [...active.values()];
     const orphans = computeOrphanTaskIds(tasks, terminal, backlog, liveTaskIds, queue);
     return {
-      state: running ? "running" : "idle",
+      state: running2 ? "running" : "idle",
       ...harnessId ? { harnessId } : {},
       active: [...active.entries()].map(([sessionId, taskId]) => ({ taskId, sessionId })),
       queue: [...queue],
@@ -8466,11 +11011,11 @@ function createOrchestrator(projectRoot, kandownDir, options = {}) {
     if (unsubscribe) unsubscribes.set(session.id, unsubscribe);
   }
   function dispatchFromQueue() {
-    if (!running) return false;
+    if (!running2) return false;
     const config = loadConfig(kandownDir);
     const maxParallel = snapshotConfig(config).maxParallel;
     let dispatched = false;
-    while (running && active.size < maxParallel && queue.length > 0) {
+    while (running2 && active.size < maxParallel && queue.length > 0) {
       const taskId = queue.shift();
       if (completed.has(taskId)) continue;
       if ([...active.values()].includes(taskId)) continue;
@@ -8520,7 +11065,7 @@ function createOrchestrator(projectRoot, kandownDir, options = {}) {
       unsubscribes.delete(sessionId);
     }
     sessionTotals.delete(sessionId);
-    if (running) {
+    if (running2) {
       const terminal = terminalStatus(loadConfig(kandownDir));
       const handoff = extractHandoff(kandownDir, taskId, terminal);
       if (handoff) completed.set(taskId, handoff);
@@ -8531,7 +11076,7 @@ function createOrchestrator(projectRoot, kandownDir, options = {}) {
     publish();
   }
   function stopRunInternal() {
-    running = false;
+    running2 = false;
     queue = [];
     if (timer) {
       clearInterval(timer);
@@ -8552,7 +11097,7 @@ function createOrchestrator(projectRoot, kandownDir, options = {}) {
   function ensureTimer() {
     if (timer) return;
     timer = setInterval(() => {
-      if (!running) return;
+      if (!running2) return;
       refreshQueue();
       dispatchFromQueue();
       publish();
@@ -8561,7 +11106,7 @@ function createOrchestrator(projectRoot, kandownDir, options = {}) {
   }
   const orchestrator = {
     start(override) {
-      if (running) return publish();
+      if (running2) return publish();
       const resolved = resolveHarnessId(override);
       const config = loadConfig(kandownDir);
       completed.clear();
@@ -8570,7 +11115,7 @@ function createOrchestrator(projectRoot, kandownDir, options = {}) {
       runTotals = { tokens: 0, costUsd: 0 };
       active.clear();
       harnessId = resolved;
-      running = true;
+      running2 = true;
       const tasks = readAllTasks();
       const terminal = terminalStatus(config);
       const backlog = resolveColumnNameByRole(config, "backlog");
@@ -8606,7 +11151,7 @@ function createOrchestrator(projectRoot, kandownDir, options = {}) {
 // src/cli/lib/agent/session-edits.ts
 init_board_reader();
 init_task_filename();
-import { basename as basename6, isAbsolute, join as join22, resolve as resolvePath, sep as sep2 } from "path";
+import { basename as basename9, isAbsolute as isAbsolute4, join as join28, resolve as resolvePath, sep as sep2 } from "path";
 var DIFF_CHAR_CAP = 24e3;
 var IDLE_TIMEOUT_MS = 12e4;
 var TURN_LINGER_MS = 1e4;
@@ -8619,7 +11164,7 @@ function createSessionEditTracker(projectRoot, tasksDir, broadcast, options = {}
   const turnLingerMs = options.turnLingerMs ?? TURN_LINGER_MS;
   const subscribe = options.subscribe ?? subscribeAgentSession;
   const now = options.now ?? (() => Date.now());
-  const archiveDir = join22(tasksDir, "archive");
+  const archiveDir = join28(tasksDir, "archive");
   const sessions2 = /* @__PURE__ */ new Map();
   const unsubscribes = /* @__PURE__ */ new Map();
   const idleTimers = /* @__PURE__ */ new Map();
@@ -8645,7 +11190,7 @@ function createSessionEditTracker(projectRoot, tasksDir, broadcast, options = {}
       const dirNormalized = resolvePath(dir);
       const prefix = dirNormalized.endsWith(sep2) ? dirNormalized : dirNormalized + sep2;
       if (!normalized.startsWith(prefix)) continue;
-      const name = basename6(normalized);
+      const name = basename9(normalized);
       if (!isTaskFilename(name)) return null;
       const id = taskIdFromFilename(name);
       if (!id) return null;
@@ -8725,7 +11270,7 @@ function createSessionEditTracker(projectRoot, tasksDir, broadcast, options = {}
       if (unsubscribes.has(sessionId)) return;
       const unsubscribe = subscribe(sessionId, (event) => {
         if (event.type === "file_changed") {
-          const absolute = isAbsolute(event.path) ? event.path : join22(projectRoot, event.path);
+          const absolute = isAbsolute4(event.path) ? event.path : join28(projectRoot, event.path);
           const taskId = taskIdForPath(absolute);
           if (taskId) activatePair(sessionId, taskId, harnessId);
         } else if (event.type === "turn_completed") {
@@ -8816,9 +11361,9 @@ function createSessionEditTracker(projectRoot, tasksDir, broadcast, options = {}
 }
 
 // src/cli/lib/file-watcher.ts
-import { createReadStream, readFileSync as readFileSync19, statSync as statSync6 } from "fs";
-import { createHash as createHash2 } from "crypto";
-import { basename as basename9, join as join25 } from "path";
+import { createReadStream as createReadStream3, readFileSync as readFileSync25, statSync as statSync9 } from "fs";
+import { createHash as createHash3 } from "crypto";
+import { basename as basename12, join as join31 } from "path";
 
 // node_modules/.pnpm/chokidar@4.0.3/node_modules/chokidar/esm/index.js
 import { stat as statcb } from "fs";
@@ -8973,10 +11518,10 @@ var ReaddirpStream = class extends Readable {
   }
   async _formatEntry(dirent, path) {
     let entry;
-    const basename16 = this._isDirent ? dirent.name : dirent;
+    const basename22 = this._isDirent ? dirent.name : dirent;
     try {
-      const fullPath = presolve(pjoin(path, basename16));
-      entry = { path: prelative(this._root, fullPath), fullPath, basename: basename16 };
+      const fullPath = presolve(pjoin(path, basename22));
+      entry = { path: prelative(this._root, fullPath), fullPath, basename: basename22 };
       entry[this._statsProp] = this._isDirent ? dirent : await this._stat(fullPath);
     } catch (err3) {
       this._onError(err3);
@@ -9515,9 +12060,9 @@ var NodeFsHandler = class {
   _watchWithNodeFs(path, listener) {
     const opts = this.fsw.options;
     const directory = sysPath.dirname(path);
-    const basename16 = sysPath.basename(path);
+    const basename22 = sysPath.basename(path);
     const parent = this.fsw._getWatchedDir(directory);
-    parent.add(basename16);
+    parent.add(basename22);
     const absolutePath = sysPath.resolve(path);
     const options = {
       persistent: opts.persistent
@@ -9527,7 +12072,7 @@ var NodeFsHandler = class {
     let closer;
     if (opts.usePolling) {
       const enableBin = opts.interval !== opts.binaryInterval;
-      options.interval = enableBin && isBinaryPath(basename16) ? opts.binaryInterval : opts.interval;
+      options.interval = enableBin && isBinaryPath(basename22) ? opts.binaryInterval : opts.interval;
       closer = setFsWatchFileListener(path, absolutePath, options, {
         listener,
         rawEmitter: this.fsw._emitRaw
@@ -9549,11 +12094,11 @@ var NodeFsHandler = class {
     if (this.fsw.closed) {
       return;
     }
-    const dirname9 = sysPath.dirname(file);
-    const basename16 = sysPath.basename(file);
-    const parent = this.fsw._getWatchedDir(dirname9);
+    const dirname10 = sysPath.dirname(file);
+    const basename22 = sysPath.basename(file);
+    const parent = this.fsw._getWatchedDir(dirname10);
     let prevStats = stats;
-    if (parent.has(basename16))
+    if (parent.has(basename22))
       return;
     const listener = async (path, newStats) => {
       if (!this.fsw._throttle(THROTTLE_MODE_WATCH, file, 5))
@@ -9578,9 +12123,9 @@ var NodeFsHandler = class {
             prevStats = newStats2;
           }
         } catch (error) {
-          this.fsw._remove(dirname9, basename16);
+          this.fsw._remove(dirname10, basename22);
         }
-      } else if (parent.has(basename16)) {
+      } else if (parent.has(basename22)) {
         const at = newStats.atimeMs;
         const mt = newStats.mtimeMs;
         if (!at || at <= mt || mt !== prevStats.mtimeMs) {
@@ -9674,7 +12219,7 @@ var NodeFsHandler = class {
         this._addToNodeFs(path, initialAdd, wh, depth + 1);
       }
     }).on(EV.ERROR, this._boundHandleError);
-    return new Promise((resolve12, reject) => {
+    return new Promise((resolve18, reject) => {
       if (!stream)
         return reject();
       stream.once(STR_END, () => {
@@ -9683,7 +12228,7 @@ var NodeFsHandler = class {
           return;
         }
         const wasThrottled = throttler ? throttler.clear() : false;
-        resolve12(void 0);
+        resolve18(void 0);
         previous.getChildren().filter((item) => {
           return item !== directory && !current.has(item);
         }).forEach((item) => {
@@ -9827,11 +12372,11 @@ function createPattern(matcher) {
       if (matcher.path === string)
         return true;
       if (matcher.recursive) {
-        const relative3 = sysPath2.relative(matcher.path, string);
-        if (!relative3) {
+        const relative4 = sysPath2.relative(matcher.path, string);
+        if (!relative4) {
           return false;
         }
-        return !relative3.startsWith("..") && !sysPath2.isAbsolute(relative3);
+        return !relative4.startsWith("..") && !sysPath2.isAbsolute(relative4);
       }
       return false;
     };
@@ -9884,18 +12429,18 @@ var unifyPaths = (paths_) => {
   return paths.map(normalizePathToUnix);
 };
 var toUnix = (string) => {
-  let str = string.replace(BACK_SLASH_RE, SLASH);
+  let str2 = string.replace(BACK_SLASH_RE, SLASH);
   let prepend = false;
-  if (str.startsWith(SLASH_SLASH)) {
+  if (str2.startsWith(SLASH_SLASH)) {
     prepend = true;
   }
-  while (str.match(DOUBLE_SLASH_RE)) {
-    str = str.replace(DOUBLE_SLASH_RE, SLASH);
+  while (str2.match(DOUBLE_SLASH_RE)) {
+    str2 = str2.replace(DOUBLE_SLASH_RE, SLASH);
   }
   if (prepend) {
-    str = SLASH + str;
+    str2 = SLASH + str2;
   }
-  return str;
+  return str2;
 };
 var normalizePathToUnix = (path) => toUnix(sysPath2.normalize(toUnix(path)));
 var normalizeIgnored = (cwd = "") => (path) => {
@@ -10515,25 +13060,25 @@ init_board_reader();
 init_task_filename();
 var CONTENT_CACHE_LIMIT = 200;
 var CONTENT_CACHE_MAX_BYTES = 512 * 1024;
-function hashFile(filePath) {
-  return new Promise((resolve12, reject) => {
-    const hash = createHash2("sha256");
-    const stream = createReadStream(filePath);
+function hashFile2(filePath) {
+  return new Promise((resolve18, reject) => {
+    const hash = createHash3("sha256");
+    const stream = createReadStream3(filePath);
     stream.on("data", (chunk) => hash.update(chunk));
-    stream.on("end", () => resolve12(hash.digest("hex")));
+    stream.on("end", () => resolve18(hash.digest("hex")));
     stream.on("error", reject);
   });
 }
 function hashFileSync(filePath) {
   const content = __require("fs").readFileSync(filePath, "utf8");
-  return createHash2("sha256").update(content).digest("hex");
+  return createHash3("sha256").update(content).digest("hex");
 }
 function taskFilePath(tasksDir, taskId) {
-  for (const directory of [tasksDir, join25(tasksDir, "archive")]) {
+  for (const directory of [tasksDir, join31(tasksDir, "archive")]) {
     const match = resolveTaskFilename(taskId, listTaskFilenames(directory));
-    if (match) return join25(directory, match.filename);
+    if (match) return join31(directory, match.filename);
   }
-  return join25(tasksDir, "archive", `${taskId}.md`);
+  return join31(tasksDir, "archive", `${taskId}.md`);
 }
 var FileWatcher = class {
   watcher = null;
@@ -10565,7 +13110,7 @@ var FileWatcher = class {
    */
   start(kandownDir) {
     const tasksDir = getTasksDir(kandownDir);
-    const configPath = join25(kandownDir, "kandown.json");
+    const configPath = join31(kandownDir, "kandown.json");
     const existingIds = listTaskIds(kandownDir);
     for (const id of existingIds) {
       this.knownTaskIds.add(id);
@@ -10577,7 +13122,7 @@ var FileWatcher = class {
       } catch {
       }
     }
-    this.watcher = watch([join25(tasksDir, "*.md"), join25(tasksDir, "archive", "*.md"), configPath], {
+    this.watcher = watch([join31(tasksDir, "*.md"), join31(tasksDir, "archive", "*.md"), configPath], {
       ignoreInitial: true,
       awaitWriteFinish: { stabilityThreshold: 25, pollInterval: 25 },
       alwaysStat: true
@@ -10628,7 +13173,7 @@ var FileWatcher = class {
   handleFsEvent(event, filePath, kandownDir) {
     if (this.stopped) return;
     const tasksDir = getTasksDir(kandownDir);
-    const configPath = join25(kandownDir, "kandown.json");
+    const configPath = join31(kandownDir, "kandown.json");
     if (filePath === configPath) {
       const key = `config:${event}`;
       const existing = this.debounceTimers.get(key);
@@ -10639,7 +13184,7 @@ var FileWatcher = class {
       }, this.watchDebounceDelay));
       return;
     }
-    const taskId = taskIdFromFilename(basename9(filePath.replace(/\\/g, "/")));
+    const taskId = taskIdFromFilename(basename12(filePath.replace(/\\/g, "/")));
     if (!taskId) return;
     if (event === "add" || event === "change") {
       const key = `task:${taskId}:${event}`;
@@ -10660,8 +13205,8 @@ var FileWatcher = class {
    *  is too big, unreadable or gone. */
   readSmallFile(filePath) {
     try {
-      if (statSync6(filePath).size > CONTENT_CACHE_MAX_BYTES) return void 0;
-      return readFileSync19(filePath, "utf8");
+      if (statSync9(filePath).size > CONTENT_CACHE_MAX_BYTES) return void 0;
+      return readFileSync25(filePath, "utf8");
     } catch {
       return void 0;
     }
@@ -10696,7 +13241,7 @@ var FileWatcher = class {
   }
   async checkTaskContentChange(taskId, filePath, isNew) {
     try {
-      const newHash = await hashFile(filePath);
+      const newHash = await hashFile2(filePath);
       const oldHash = this.taskHashes.get(taskId);
       if (isNew && !this.knownTaskIds.has(taskId)) {
         this.knownTaskIds.add(taskId);
@@ -10724,7 +13269,7 @@ var FileWatcher = class {
   async pollHashes(kandownDir) {
     if (this.stopped) return;
     const tasksDir = getTasksDir(kandownDir);
-    const configPath = join25(kandownDir, "kandown.json");
+    const configPath = join31(kandownDir, "kandown.json");
     try {
       const newHash = hashFileSync(configPath);
     } catch {
@@ -10732,8 +13277,8 @@ var FileWatcher = class {
     for (const taskId of this.knownTaskIds) {
       const filePath = taskFilePath(tasksDir, taskId);
       try {
-        statSync6(filePath);
-        const newHash = await hashFile(filePath);
+        statSync9(filePath);
+        const newHash = await hashFile2(filePath);
         const oldHash = this.taskHashes.get(taskId);
         if (oldHash !== void 0 && newHash !== oldHash) {
           this.taskHashes.set(taskId, newHash);
@@ -10751,7 +13296,7 @@ var FileWatcher = class {
       if (!this.knownTaskIds.has(id)) {
         const filePath = taskFilePath(tasksDir, id);
         try {
-          const newHash = await hashFile(filePath);
+          const newHash = await hashFile2(filePath);
           this.knownTaskIds.add(id);
           this.taskHashes.set(id, newHash);
           this.noteContent(filePath);
@@ -10792,16 +13337,16 @@ function createWatcher() {
 }
 
 // src/cli/lib/agent/session-index.ts
-import { mkdirSync as mkdirSync9, readFileSync as readFileSync20, readdirSync as readdirSync8, realpathSync as realpathSync2, unlinkSync as unlinkSync6 } from "fs";
-import { homedir as homedir10 } from "os";
-import { join as join26 } from "path";
+import { mkdirSync as mkdirSync13, readFileSync as readFileSync26, readdirSync as readdirSync12, realpathSync as realpathSync2, unlinkSync as unlinkSync7 } from "fs";
+import { homedir as homedir15 } from "os";
+import { join as join32 } from "path";
 init_atomic_write();
 function sessionIndexBaseDir() {
-  return join26(homedir10(), ".kandown", "sessions");
+  return join32(homedir15(), ".kandown", "sessions");
 }
 function sessionIndexDir(projectRoot) {
   const canonicalProject = canonicalizeProjectPath(projectRoot, realpathSync2);
-  return join26(sessionIndexBaseDir(), projectHash(canonicalProject));
+  return join32(sessionIndexBaseDir(), projectHash(canonicalProject));
 }
 function entryFileName(id) {
   if (typeof id !== "string") return null;
@@ -10810,7 +13355,7 @@ function entryFileName(id) {
 }
 function entryPath(projectRoot, id) {
   const fileName = entryFileName(id);
-  return fileName ? join26(sessionIndexDir(projectRoot), fileName) : null;
+  return fileName ? join32(sessionIndexDir(projectRoot), fileName) : null;
 }
 function isSessionIndexEntry(value) {
   if (!value || typeof value !== "object") return false;
@@ -10827,7 +13372,7 @@ function readEntry(projectRoot, id) {
   const file = entryPath(projectRoot, id);
   if (!file) return null;
   try {
-    const parsed = JSON.parse(readFileSync20(file, "utf8"));
+    const parsed = JSON.parse(readFileSync26(file, "utf8"));
     return isSessionIndexEntry(parsed) ? parsed : null;
   } catch {
     return null;
@@ -10837,7 +13382,7 @@ function upsertSessionIndexEntry(projectRoot, entry) {
   const file = entryPath(projectRoot, entry?.id ?? "");
   if (!file) return;
   try {
-    mkdirSync9(sessionIndexDir(projectRoot), { recursive: true });
+    mkdirSync13(sessionIndexDir(projectRoot), { recursive: true });
     atomicWriteFileSync(file, `${JSON.stringify(entry, null, 2)}
 `);
   } catch {
@@ -10860,7 +13405,7 @@ function forgetSessionIndexEntry(projectRoot, id) {
   const file = entryPath(projectRoot, id);
   if (!file) return;
   try {
-    unlinkSync6(file);
+    unlinkSync7(file);
   } catch {
   }
 }
@@ -10868,7 +13413,7 @@ function listSessionIndexEntries(projectRoot) {
   const dir = sessionIndexDir(projectRoot);
   let fileNames;
   try {
-    fileNames = readdirSync8(dir);
+    fileNames = readdirSync12(dir);
   } catch {
     return [];
   }
@@ -10876,7 +13421,7 @@ function listSessionIndexEntries(projectRoot) {
   for (const fileName of fileNames) {
     if (!fileName.endsWith(".json")) continue;
     try {
-      const parsed = JSON.parse(readFileSync20(join26(dir, fileName), "utf8"));
+      const parsed = JSON.parse(readFileSync26(join32(dir, fileName), "utf8"));
       if (isSessionIndexEntry(parsed)) entries.push(parsed);
     } catch {
       continue;
@@ -10906,10 +13451,14 @@ init_atomic_write();
 init_atomic_write();
 init_board_reader();
 init_config2();
-import { readFileSync as readFileSync21 } from "fs";
+import { readFileSync as readFileSync27 } from "fs";
 init_dependencies();
+init_dod_gate();
+init_parser();
+init_done_date();
 init_serializer();
 init_task_meta();
+init_rank();
 function userReadyExtensionReason(taskId, target, reason) {
   return `Cannot move ${taskId} to ${target}: ${reason ?? "blocked by an extension"}`;
 }
@@ -10967,7 +13516,22 @@ async function performTaskMove(host, kandownDir, taskId, targetStatus, toIndex) 
       blockedBy: dependencyVerdict.blockedBy
     };
   }
-  const extensionVerdict = await runExtensionMoveGates(host, kandownDir, taskId, from, target);
+  const dodVerdict = resolveDodGate({
+    id: taskId,
+    status: from,
+    progress: taskToBoardTask(parsed).progress,
+    sessions: parsed.frontmatter.sessions
+  }, target, config);
+  if (!dodVerdict.allowed) {
+    if (dodVerdict.kind === "open-dods") return { ok: false, kind: "dod", reason: dodVerdict.message };
+    try {
+      writeReturnedTask(kandownDir, taskId, taskPath, dodVerdict);
+    } catch {
+      return { ok: false, kind: "write", reason: `Failed to persist move for ${taskId}` };
+    }
+    return { ok: false, kind: "dod", reason: dodVerdict.message, returnedTo: dodVerdict.returnTo };
+  }
+  const extensionVerdict = await runExtensionMoveGates(host, kandownDir, taskId, from, target, "browser");
   if (!extensionVerdict.allowed) {
     return {
       ok: false,
@@ -10979,45 +13543,46 @@ async function performTaskMove(host, kandownDir, taskId, targetStatus, toIndex) 
   const targetIds = sourceColumn === targetColumn ? sourceIds : targetColumn.tasks.map((task) => task.id).filter((id) => id !== taskId);
   const insertionIndex = toIndex === void 0 ? targetIds.length : Math.max(0, Math.min(Math.trunc(toIndex), targetIds.length));
   targetIds.splice(insertionIndex, 0, taskId);
-  const layouts = sourceColumn === targetColumn ? [{ status: target, ids: targetIds }] : [
-    // 📖 Persist the target first, and the moved task first within it. If
-    // that authoritative write fails, no neighbor order has changed.
-    { status: target, ids: targetIds },
-    { status: sourceColumn.name, ids: sourceIds }
-  ];
+  const rankOf = (id) => {
+    if (!id) return null;
+    try {
+      return readTask(kandownDir, id).frontmatter.rank;
+    } catch {
+      return null;
+    }
+  };
+  const ranked = !isDoneColumn(target, config);
+  const newRank = rankForPosition(
+    ranked ? rankOf(targetIds[insertionIndex - 1]) : null,
+    ranked ? rankOf(targetIds[insertionIndex + 1]) : null,
+    listTaskIds(kandownDir).map(rankOf),
+    rankOf(taskId)
+  );
   const failedIds = [];
-  for (const layout of layouts) {
-    const entries = layout.ids.map((id, order) => ({ id, order }));
-    entries.sort((left, right) => left.id === taskId ? -1 : right.id === taskId ? 1 : left.order - right.order);
-    for (const { id, order } of entries) {
-      const path = findTaskPath(kandownDir, id);
-      if (!path) {
-        failedIds.push(id);
-        continue;
-      }
-      try {
-        const current = readTask(kandownDir, id);
-        const nextContent = serializeTaskFile(stampUpdated({
-          ...current.frontmatter,
-          id,
-          status: layout.status,
-          order
-        }), current.body);
-        const prevContent = readFileSync21(path, "utf8");
-        atomicWriteFileSync(path, nextContent);
-        if (id === taskId) {
-          pushUndo(kandownDir, {
-            type: "move",
-            taskId,
-            path,
-            previousContent: prevContent,
-            newContent: nextContent,
-            timestamp: Date.now()
-          });
-        }
-      } catch {
-        failedIds.push(id);
-      }
+  const path = findTaskPath(kandownDir, taskId);
+  if (!path) {
+    failedIds.push(taskId);
+  } else {
+    try {
+      const current = readTask(kandownDir, taskId);
+      const nextContent = serializeTaskFile(stampUpdated(withDoneDate({
+        ...current.frontmatter,
+        id: taskId,
+        status: target,
+        rank: newRank
+      }, current.frontmatter.status, config)), current.body);
+      const prevContent = readFileSync27(path, "utf8");
+      atomicWriteFileSync(path, nextContent);
+      pushUndo(kandownDir, {
+        type: "move",
+        taskId,
+        path,
+        previousContent: prevContent,
+        newContent: nextContent,
+        timestamp: Date.now()
+      });
+    } catch {
+      failedIds.push(taskId);
     }
   }
   const uniqueFailedIds = [...new Set(failedIds)];
@@ -11052,8 +13617,8 @@ async function moveTaskWithGates(host, kandownDir, taskId, targetStatus, toIndex
 }
 
 // src/cli/lib/extensions-store.ts
-import { mkdirSync as mkdirSync10, writeFileSync as writeFileSync6 } from "fs";
-import { join as join27 } from "path";
+import { mkdirSync as mkdirSync14, writeFileSync as writeFileSync9 } from "fs";
+import { join as join33 } from "path";
 var DEFAULT_REGISTRY_URL = "https://raw.githubusercontent.com/vava-nessa/kandown/main/registry/extensions.json";
 var REGISTRY_FILES = ["manifest.json", "index.js", "index.ts", "web.js", "styles.css"];
 async function fetchRegistry(url = DEFAULT_REGISTRY_URL) {
@@ -11105,11 +13670,11 @@ async function installExtension2(projectDir, input) {
   if (!manifest.id || !/^[a-z][a-z0-9-]{0,63}$/.test(manifest.id)) {
     return { ok: false, error: "manifest.json is missing a valid id" };
   }
-  const destDir = join27(projectDir, ".kandown", "extensions", manifest.id);
-  mkdirSync10(destDir, { recursive: true });
+  const destDir = join33(projectDir, ".kandown", "extensions", manifest.id);
+  mkdirSync14(destDir, { recursive: true });
   const copied = [];
   const write = (relPath, content) => {
-    writeFileSync6(join27(destDir, relPath), content, "utf8");
+    writeFileSync9(join33(destDir, relPath), content, "utf8");
     copied.push(relPath);
   };
   write("manifest.json", manifestJson);
@@ -11130,8 +13695,8 @@ async function installExtension2(projectDir, input) {
 }
 
 // src/cli/lib/themes-store.ts
-import { existsSync as existsSync21, mkdirSync as mkdirSync11, writeFileSync as writeFileSync7 } from "fs";
-import { join as join28 } from "path";
+import { existsSync as existsSync27, mkdirSync as mkdirSync15, writeFileSync as writeFileSync10 } from "fs";
+import { join as join34 } from "path";
 
 // src/lib/themes/shared.ts
 var sharedLight = {
@@ -11319,9 +13884,9 @@ async function installTheme(projectDir, input) {
   }
   normalizeSkinId(theme.id);
   const { description: _desc, author: _author, name: _name, ..._rest } = theme;
-  const destDir = join28(projectDir, ".kandown", "themes");
-  mkdirSync11(destDir, { recursive: true });
-  writeFileSync7(join28(destDir, `${theme.id}.json`), `${themeJson}
+  const destDir = join34(projectDir, ".kandown", "themes");
+  mkdirSync15(destDir, { recursive: true });
+  writeFileSync10(join34(destDir, `${theme.id}.json`), `${themeJson}
 `, "utf8");
   return { ok: true, id: theme.id };
 }
@@ -11345,14 +13910,14 @@ function buildProposeUrl(opts) {
   return `https://github.com/${opts.githubOwner}/${opts.githubRepo}/new/${branch}/${dir}?${params.toString()}`;
 }
 function listInstalledThemes(projectDir) {
-  const dir = join28(projectDir, ".kandown", "themes");
-  if (!existsSync21(dir)) return [];
+  const dir = join34(projectDir, ".kandown", "themes");
+  if (!existsSync27(dir)) return [];
   const themes = [];
-  const { readFileSync: readFileSync29, readdirSync: readdirSync13 } = __require("fs");
-  for (const file of readdirSync13(dir)) {
+  const { readFileSync: readFileSync41, readdirSync: readdirSync18 } = __require("fs");
+  for (const file of readdirSync18(dir)) {
     if (!file.endsWith(".json")) continue;
     try {
-      const raw = readFileSync29(join28(dir, file), "utf8");
+      const raw = readFileSync41(join34(dir, file), "utf8");
       const parsed = JSON.parse(raw);
       if (parsed && parsed.id && parsed.light && parsed.dark) {
         themes.push({ ...parsed, isCustom: true });
@@ -11496,12 +14061,12 @@ function createDefaultRunner(kandownDir) {
 }
 
 // src/cli/lib/runner/herdr-client.ts
-import { execFile, execFileSync as execFileSync4 } from "child_process";
-import { existsSync as existsSync24 } from "fs";
-import { homedir as homedir11 } from "os";
-import { join as join31 } from "path";
-import { promisify } from "util";
-var execFileAsync = promisify(execFile);
+import { execFile as execFile2, execFileSync as execFileSync4 } from "child_process";
+import { existsSync as existsSync30 } from "fs";
+import { homedir as homedir16 } from "os";
+import { join as join37 } from "path";
+import { promisify as promisify2 } from "util";
+var execFileAsync = promisify2(execFile2);
 var HERDR_TAB_LABEL_PREFIX = "kd:";
 var DETECT_TTL_MS = 3e4;
 var CALL_TIMEOUT_MS = 8e3;
@@ -11511,8 +14076,8 @@ function herdrSocketPath() {
   const explicit = process.env.HERDR_SOCKET;
   if (explicit && explicit.trim()) return explicit.trim();
   const xdg = process.env.XDG_CONFIG_HOME;
-  const base = xdg && xdg.trim() ? xdg.trim() : join31(homedir11(), ".config");
-  return join31(base, "herdr", "herdr.sock");
+  const base = xdg && xdg.trim() ? xdg.trim() : join37(homedir16(), ".config");
+  return join37(base, "herdr", "herdr.sock");
 }
 function detectHerdr() {
   const now = Date.now();
@@ -11534,7 +14099,7 @@ function probe() {
   }
   let socketExists = false;
   try {
-    socketExists = existsSync24(socket);
+    socketExists = existsSync30(socket);
   } catch {
     socketExists = false;
   }
@@ -11605,7 +14170,7 @@ function describeCallFailure(error) {
 function asRecord(value) {
   return value && typeof value === "object" && !Array.isArray(value) ? value : null;
 }
-function asString(value) {
+function asString2(value) {
   return typeof value === "string" && value.length > 0 ? value : null;
 }
 function parseHerdrPanes(payload) {
@@ -11616,17 +14181,17 @@ function parseHerdrPanes(payload) {
   for (const entry of panes) {
     const pane = asRecord(entry);
     if (!pane) continue;
-    const paneId = asString(pane.pane_id);
-    const tabId = asString(pane.tab_id);
-    const workspaceId = asString(pane.workspace_id);
+    const paneId = asString2(pane.pane_id);
+    const tabId = asString2(pane.tab_id);
+    const workspaceId = asString2(pane.workspace_id);
     if (!paneId || !tabId || !workspaceId) continue;
     out.push({
       paneId,
       tabId,
       workspaceId,
-      cwd: asString(pane.cwd),
-      agent: asString(pane.agent),
-      status: asString(pane.agent_status)
+      cwd: asString2(pane.cwd),
+      agent: asString2(pane.agent),
+      status: asString2(pane.agent_status)
     });
   }
   return out;
@@ -11639,10 +14204,10 @@ function parseHerdrTabs(payload) {
   for (const entry of tabs) {
     const tab = asRecord(entry);
     if (!tab) continue;
-    const tabId = asString(tab.tab_id);
-    const workspaceId = asString(tab.workspace_id);
+    const tabId = asString2(tab.tab_id);
+    const workspaceId = asString2(tab.workspace_id);
     if (!tabId || !workspaceId) continue;
-    out.push({ tabId, workspaceId, label: asString(tab.label) ?? "", status: asString(tab.agent_status) });
+    out.push({ tabId, workspaceId, label: asString2(tab.label) ?? "", status: asString2(tab.agent_status) });
   }
   return out;
 }
@@ -11696,9 +14261,9 @@ init_board_reader();
 
 // src/cli/lib/launcher.ts
 init_board_reader();
-import { execSync as execSync2, spawn as spawn7 } from "child_process";
-import { writeFileSync as writeFileSync8 } from "fs";
-import { join as join32 } from "path";
+import { execSync as execSync2, spawn as spawn8 } from "child_process";
+import { writeFileSync as writeFileSync11 } from "fs";
+import { join as join38 } from "path";
 import { tmpdir } from "os";
 init_config2();
 init_config();
@@ -11734,14 +14299,14 @@ function prepareAgentLaunch(opts) {
   if (!taskMoved) {
     throw new Error(`Could not move task ${taskId} to ${activeStatus}: task file missing or unwritable.`);
   }
-  const contextFile = join32(tmpdir(), `kandown-${taskId}-context.md`);
+  const contextFile = join38(tmpdir(), `kandown-${taskId}-context.md`);
   const prompt = `${systemPrompt}
 
 ---
 
 ${taskPrompt}`;
   try {
-    writeFileSync8(contextFile, prompt, "utf8");
+    writeFileSync11(contextFile, prompt, "utf8");
   } catch (e) {
     console.warn(`[kandown] Failed to write context file (${e.message}); launching anyway.`);
   }
@@ -11765,14 +14330,14 @@ function runAgentSync(opts) {
   const { taskId, kandownDir } = opts;
   const prepared = prepareAgentLaunch(opts);
   const { binary, args, contextFile, originalStatus, agentName } = prepared;
-  return new Promise((resolve12, reject) => {
-    const child = spawn7(binary, args, { stdio: "inherit", env: launchEnv(contextFile, taskId, kandownDir) });
+  return new Promise((resolve18, reject) => {
+    const child = spawn8(binary, args, { stdio: "inherit", env: launchEnv(contextFile, taskId, kandownDir) });
     child.on("error", (e) => {
       rollbackTaskStatus(kandownDir, taskId, originalStatus);
       reject(new Error(`Failed to launch ${agentName}: ${e.message}`));
     });
     child.on("exit", (code) => {
-      resolve12({ exitCode: code ?? 0 });
+      resolve18({ exitCode: code ?? 0 });
     });
   });
 }
@@ -11782,8 +14347,8 @@ function rollbackTaskStatus(kandownDir, taskId, originalStatus) {
     console.warn(`[kandown] Could not roll back task ${taskId} to ${originalStatus} \u2014 update it manually.`);
   }
 }
-function shellescape(str) {
-  return `'${str.replace(/'/g, "'\\''")}'`;
+function shellescape(str2) {
+  return `'${str2.replace(/'/g, "'\\''")}'`;
 }
 
 // src/cli/lib/runner/herdr-runner.ts
@@ -11946,8 +14511,1681 @@ function getRunnerRegistry(kandownDir) {
   return cache;
 }
 
+// src/cli/lib/ki/live.ts
+init_sessions();
+init_cli_shared();
+init_config2();
+import { spawnSync as spawnSync4 } from "child_process";
+import { statSync as statSync12 } from "fs";
+import { resolve as resolve14 } from "path";
+
+// src/cli/lib/ki/board.ts
+init_comments();
+init_config();
+import { readFileSync as readFileSync33, statSync as statSync11 } from "fs";
+init_done_date();
+init_dependencies();
+init_elements();
+init_ki_limit();
+init_sessions();
+init_serializer();
+init_task_meta();
+init_atomic_write();
+init_board_reader();
+init_cli_shared();
+init_config2();
+
+// src/cli/lib/ki/fulltest.ts
+import { existsSync as existsSync33, mkdirSync as mkdirSync19, readFileSync as readFileSync32, rmSync as rmSync7, writeFileSync as writeFileSync14 } from "fs";
+import { basename as basename16, join as join41 } from "path";
+
+// src/cli/lib/ki/backup.ts
+import { spawnSync as spawnSync3 } from "child_process";
+import { existsSync as existsSync31, mkdirSync as mkdirSync17, mkdtempSync, readFileSync as readFileSync30, rmSync as rmSync5, writeFileSync as writeFileSync12 } from "fs";
+import { homedir as homedir17, tmpdir as tmpdir2 } from "os";
+import { basename as basename14, join as join39 } from "path";
+
+// src/cli/lib/ki/github.ts
+import { spawn as spawn9 } from "child_process";
+var GIT_TIMEOUT_MS = 10 * 6e4;
+var spawnGit = (args, cwd, env) => new Promise((done) => {
+  const child = spawn9("git", args, { cwd, env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"], timeout: GIT_TIMEOUT_MS });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.setEncoding("utf8").on("data", (chunk) => {
+    stdout += chunk;
+  });
+  child.stderr.setEncoding("utf8").on("data", (chunk) => {
+    stderr += chunk;
+  });
+  child.on("error", (e) => done({ status: null, stdout, stderr: String(e) }));
+  child.on("close", (status) => done({ status, stdout, stderr }));
+});
+function withToken(args, tokenFile) {
+  const helper = '!f() { [ "$1" = get ] || exit 0; echo username=x-access-token; printf "password=%s\\n" "$(tr -d "[:space:]" < "$KANDOWN_TOKEN_FILE")"; }; f';
+  return {
+    args: ["-c", "credential.helper=", "-c", `credential.helper=${helper}`, "-c", "http.postBuffer=157286400", ...args],
+    env: { KANDOWN_TOKEN_FILE: tokenFile }
+  };
+}
+function firstError(r) {
+  const lines = (r.stderr || r.stdout).trim().split("\n");
+  return lines.find((l) => /^(error|fatal|remote: error)|rejected/.test(l.trim())) ?? lines[0];
+}
+var Github = class {
+  constructor(deps, tokenFile) {
+    this.deps = deps;
+    this.tokenFile = tokenFile;
+  }
+  deps;
+  tokenFile;
+  remote(args, repo) {
+    const call = this.tokenFile ? withToken(args, this.tokenFile) : { args, env: {} };
+    if (!this.deps.gitRemote) return Promise.resolve(this.deps.git(args, repo.path));
+    return this.deps.gitRemote(call.args, repo.path, { GIT_TERMINAL_PROMPT: "0", ...call.env });
+  }
+  /** Remote and branch the main branch belongs to; null when it has none. */
+  upstream(repo) {
+    const read = (key) => this.deps.git(["config", `branch.${repo.mainBranch}.${key}`], repo.path).stdout.trim();
+    const [name, branch] = [read("remote"), read("merge").replace(/^refs\/heads\//, "")];
+    return name && branch ? { name, branch } : null;
+  }
+  isAncestor(repo, commit, of) {
+    return this.deps.git(["merge-base", "--is-ancestor", commit, of], repo.path).status === 0;
+  }
+  /** The commit itself, or every one of its changes, is in the main branch as this Mac knows it. */
+  inMain(repo, commit) {
+    return [repo.mainBranch, `${repo.mainBranch}@{upstream}`].some((main2) => {
+      if (this.isAncestor(repo, commit, main2)) return true;
+      const merges = this.deps.git(["rev-list", "--merges", "--count", `${main2}..${commit}`], repo.path);
+      if (merges.status !== 0 || merges.stdout.trim() !== "0") return false;
+      const cherry = this.deps.git(["cherry", main2, commit], repo.path);
+      const lines = cherry.stdout.split("\n").filter(Boolean);
+      return cherry.status === 0 && lines.length > 0 && lines.every((line) => line.startsWith("- "));
+    });
+  }
+  /** t158: the main branch as GitHub has it now. Throws when GitHub does not answer. */
+  async fetchMain(repo) {
+    const upstream = this.upstream(repo);
+    if (!upstream) throw new Error(`${repo.mainBranch} hat keinen Zweig auf GitHub zugeordnet`);
+    const ref = `refs/remotes/${upstream.name}/${upstream.branch}`;
+    const fetched = await this.remote(["fetch", "-q", upstream.name, `+refs/heads/${upstream.branch}:${ref}`], repo);
+    if (fetched.status !== 0) throw new Error(`git fetch: ${firstError(fetched)}`);
+    return this.deps.git(["rev-parse", ref], repo.path).stdout.trim();
+  }
+  /** t158: moves a branch on GitHub forward to this commit, never forced; true when it moved. */
+  async advance(repo, branch, commit) {
+    const upstream = this.upstream(repo);
+    if (!upstream) throw new Error(`${repo.mainBranch} hat keinen Zweig auf GitHub zugeordnet`);
+    const heads = await this.remote(["ls-remote", upstream.name, `refs/heads/${branch}`], repo);
+    if (heads.status !== 0) throw new Error(firstError(heads));
+    if (heads.stdout.split("	")[0] === commit) return false;
+    const push = await this.remote(["push", "-q", upstream.name, `${commit}:refs/heads/${branch}`], repo);
+    if (push.status !== 0) throw new Error(firstError(push));
+    return true;
+  }
+  /** Is this commit in the main branch? Asks GitHub before it says no. */
+  async merged(repo, commit) {
+    if (this.inMain(repo, commit)) return "merged";
+    const upstream = this.upstream(repo);
+    if (!upstream) return "open";
+    if ((await this.remote(["fetch", "-q", upstream.name, upstream.branch], repo)).status !== 0) return "unclear";
+    if (this.inMain(repo, commit)) return "merged";
+    const main2 = `${repo.mainBranch}@{upstream}`;
+    const log2 = this.deps.git(["log", "--format=%s", `${commit}..${main2}`], repo.path);
+    if (log2.status !== 0) return "unclear";
+    const numbers = new Set([...log2.stdout.matchAll(/\(#(\d+)\)$/gm)].map((m) => m[1]));
+    if (!numbers.size) return "open";
+    const heads = await this.remote(["ls-remote", upstream.name, ...[...numbers].map((n2) => `refs/pull/${n2}/head`)], repo);
+    if (heads.status !== 0) return "unclear";
+    return this.holds(repo, heads.stdout, commit) ? "merged" : "open";
+  }
+  /** One of the listed branches (output of ls-remote) contains the commit. */
+  holds(repo, listed, commit) {
+    return listed.split("\n").map((line) => line.split("	")[0]).filter(Boolean).some((head) => head === commit || this.isAncestor(repo, commit, head));
+  }
+  /**
+   * The commit is on GitHub afterwards: in a branch there already, or uploaded
+   * to the ticket's branch. 📖 After a rebase that branch has another history;
+   * forcing would throw commits away, so it gets a branch of its own then.
+   * Returns the branch it was uploaded to, or null when it was there.
+   */
+  async upload(repo, commit, branch) {
+    const upstream = this.upstream(repo);
+    if (!upstream) throw new Error(`${repo.mainBranch} hat keinen Zweig auf GitHub zugeordnet`);
+    const heads = await this.remote(["ls-remote", "--heads", upstream.name], repo);
+    if (heads.status !== 0) throw new Error(firstError(heads));
+    if (this.holds(repo, heads.stdout, commit)) return null;
+    const push = (to) => this.remote(["push", "-q", upstream.name, `${commit}:refs/heads/${to}`], repo);
+    const first = await push(branch);
+    if (first.status === 0) return branch;
+    if (!/rejected/.test(first.stderr)) throw new Error(firstError(first));
+    const own = `${branch}-sicherung-${commit.slice(0, 7)}`;
+    const second = await push(own);
+    if (second.status !== 0) throw new Error(firstError(second));
+    return own;
+  }
+  /**
+   * The ticket's branch on GitHub, as this Mac last saw it, when it holds work
+   * that is not in the main branch. For a ticket that comes back from the archive.
+   */
+  openBranch(repo, id) {
+    const upstream = this.upstream(repo);
+    if (!upstream) return null;
+    const ref = `refs/remotes/${upstream.name}/${id}`;
+    if (this.deps.git(["rev-parse", "--verify", "--quiet", ref], repo.path).status !== 0 || this.inMain(repo, ref)) return null;
+    const log2 = this.deps.git(["log", "--format=%s", `${ref}..${repo.mainBranch}`], repo.path);
+    return new RegExp(`^${id}\\b.*\\(#\\d+\\)$`, "m").test(log2.stdout) ? null : ref;
+  }
+};
+
+// src/cli/lib/ki/backup.ts
+var BACKUP_MESSAGE = "updating organisational tickets and todos by ki-kandown-skript";
+var RETRY_MS = 10 * 6e4;
+function userLastName() {
+  const words = (spawnSync3("id", ["-F"], { encoding: "utf8" }).stdout ?? "").trim().split(/\s+/).filter(Boolean);
+  return words.length > 1 ? words[words.length - 1] : basename14(homedir17());
+}
+function realBackupDeps(now, log2, rewriteTicket) {
+  return {
+    now,
+    log: log2,
+    rewriteTicket,
+    home: homedir17(),
+    lastName: userLastName(),
+    git: spawnGit
+  };
+}
+function dayOf(date) {
+  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+}
+function backupDue(now, last, hour, minute) {
+  if (!last) return true;
+  if (dayOf(last) === dayOf(now)) return false;
+  const slot = new Date(now);
+  slot.setHours(hour, minute, 0, 0);
+  if (now < slot) slot.setDate(slot.getDate() - 1);
+  return last < slot;
+}
+function shortenHome(text, home) {
+  const escaped = home.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return text.replace(new RegExp(`${escaped}(?![\\w-]|\\.\\w)`, "g"), "~");
+}
+var DailyBackup = class {
+  constructor(projectRoot, settings, backup, deps) {
+    this.projectRoot = projectRoot;
+    this.settings = settings;
+    this.backup = backup;
+    this.deps = deps;
+    this.stateFile = join39(settings.stateDir, `${claudeProjectKey(projectRoot)}.sicherung.json`);
+    this.branch = settings.repos.find((r) => r.path === projectRoot)?.mainBranch ?? "main";
+  }
+  projectRoot;
+  settings;
+  backup;
+  deps;
+  stateFile;
+  branch;
+  notBefore = 0;
+  lastProblem = "";
+  last() {
+    try {
+      const at = new Date(JSON.parse(readFileSync30(this.stateFile, "utf8")).last);
+      return Number.isNaN(at.getTime()) ? null : at;
+    } catch {
+      return null;
+    }
+  }
+  markDone(at) {
+    mkdirSync17(this.settings.stateDir, { recursive: true });
+    writeFileSync12(this.stateFile, JSON.stringify({ last: at.toISOString() }));
+  }
+  /** Called on every pass; does something only when a backup is due. Never throws. */
+  async tick() {
+    const now = this.deps.now();
+    if (now.getTime() < this.notBefore || !backupDue(now, this.last(), this.backup.hour, this.backup.minute)) return;
+    try {
+      await this.run(now);
+      this.markDone(now);
+      this.lastProblem = "";
+    } catch (e) {
+      this.notBefore = now.getTime() + RETRY_MS;
+      const problem = e.message;
+      if (problem !== this.lastProblem) this.deps.log(`Sicherung der Tickets nicht m\xF6glich, neuer Versuch alle 10 Minuten: ${problem}`);
+      this.lastProblem = problem;
+    }
+  }
+  raw(args, env = {}) {
+    return this.deps.git(args, this.projectRoot, { GIT_TERMINAL_PROMPT: "0", ...env });
+  }
+  async git(args, env) {
+    const r = await this.raw(args, env);
+    if (r.status !== 0) {
+      const lines = (r.stderr || r.stdout).trim().split("\n");
+      const why = lines.find((l) => /^(error|fatal|remote: error)|rejected/.test(l.trim())) ?? lines[0];
+      throw new Error(`git ${args.find((a) => /^[a-z]+(-[a-z]+)*$/.test(a)) ?? ""}: ${why}`);
+    }
+    return r.stdout;
+  }
+  /** As the AI account (github.ts). */
+  remoteGit(args) {
+    const call = withToken(args, this.backup.tokenFile);
+    return this.git(call.args, call.env);
+  }
+  /** Moves the local main branch onto a pushed backup; the files in the folder stay, only their index entries follow. */
+  async adopt(commit, head) {
+    const paths = (await this.git(["diff", "--name-only", "--no-renames", "-z", head, commit])).split("\0").filter(Boolean);
+    await this.git(["update-ref", "-m", "kandown ki: Sicherung", `refs/heads/${this.branch}`, commit, head]);
+    const dir = mkdtempSync(join39(tmpdir2(), "ki-sicherung-"));
+    try {
+      const list = join39(dir, "pfade");
+      writeFileSync12(list, paths.join("\0"));
+      await this.git(["--literal-pathspecs", "reset", "-q", `--pathspec-from-file=${list}`, "--pathspec-file-nul", commit]);
+    } finally {
+      rmSync5(dir, { recursive: true, force: true });
+    }
+  }
+  /** Brings the local main branch to the state of GitHub, only forward. Returns its commit. */
+  async syncWithRemote(remote, remoteBranch) {
+    await this.remoteGit(["fetch", "-q", remote, `+refs/heads/${remoteBranch}:refs/remotes/${remote}/${remoteBranch}`]);
+    const upstream = (await this.git(["rev-parse", `refs/remotes/${remote}/${remoteBranch}`])).trim();
+    const head = (await this.git(["rev-parse", "HEAD"])).trim();
+    if ((await this.raw(["merge-base", "--is-ancestor", upstream, head])).status === 0) return head;
+    const [parent, subject] = (await this.git(["log", "-1", "--format=%P%n%s", upstream])).trim().split("\n");
+    if (parent === head && subject === BACKUP_MESSAGE) await this.adopt(upstream, head);
+    else await this.git(["merge", "-q", "--ff-only", upstream]);
+    return upstream;
+  }
+  /** Files of `tasks` and `.kandown` that differ from `head` in the backup's own index. */
+  async changed(head, env) {
+    return (await this.git(["diff", "--cached", "--name-only", "--no-renames", "-z", head, "--", ...BACKUP_PATHS], env)).split("\0").filter(Boolean);
+  }
+  async run(now) {
+    if (!existsSync31(this.backup.tokenFile)) throw new Error('Datei mit dem Token des KI-Kontos nicht gefunden (ki.json "sicherung", "tokenDatei")');
+    if ((await this.git(["rev-parse", "--show-prefix"])).trim()) throw new Error("der Projektordner ist nicht der oberste Ordner des Repos");
+    const current = (await this.raw(["symbolic-ref", "--short", "-q", "HEAD"])).stdout.trim();
+    if (current !== this.branch) throw new Error(`im Projektordner ist nicht ${this.branch} ausgecheckt`);
+    if ((await this.raw(["rev-parse", "-q", "--verify", "MERGE_HEAD"])).status === 0) throw new Error("im Projektordner ist ein Zusammenf\xFChren nicht abgeschlossen");
+    const remote = (await this.raw(["config", `branch.${this.branch}.remote`])).stdout.trim();
+    const remoteBranch = (await this.raw(["config", `branch.${this.branch}.merge`])).stdout.trim().replace(/^refs\/heads\//, "");
+    if (!remote || !remoteBranch) throw new Error(`${this.branch} hat keinen Zweig auf GitHub zugeordnet`);
+    const head = await this.syncWithRemote(remote, remoteBranch);
+    const latest = (await this.git(["log", "-1", "--format=%cI", "--fixed-strings", `--grep=${BACKUP_MESSAGE}`, head])).trim();
+    if (latest && !backupDue(now, new Date(latest), this.backup.hour, this.backup.minute)) return;
+    const dir = mkdtempSync(join39(tmpdir2(), "ki-sicherung-"));
+    try {
+      const env = { GIT_INDEX_FILE: join39(dir, "index") };
+      const skip = this.backup.skip.map((path) => `:(exclude,literal)${path}`);
+      const addAll = () => this.git(["add", "-A", "--", ...BACKUP_PATHS, ...skip], env);
+      await this.git(["read-tree", head], env);
+      await addAll();
+      let shortened = 0;
+      for (const path of await this.changed(head, env)) {
+        const file = join39(this.projectRoot, path);
+        if (!path.startsWith("tasks/") || !path.endsWith(".md") || !existsSync31(file)) continue;
+        if (this.deps.rewriteTicket(file, (text) => shortenHome(text, this.deps.home))) shortened++;
+      }
+      if (shortened) await addAll();
+      const changed = await this.changed(head, env);
+      const needle = this.deps.lastName.toLowerCase();
+      const grep = await this.raw(["grep", "--cached", "-l", "-z", "-i", "-a", "-F", "-e", this.deps.lastName, "--", ...BACKUP_PATHS], { ...env, LC_ALL: "C" });
+      if (grep.status !== 0 && grep.status !== 1) throw new Error("Suche nach dem Nachnamen fehlgeschlagen");
+      const hits = new Set(grep.stdout.split("\0").filter(Boolean));
+      const left = changed.filter((path) => hits.has(path) || path.toLowerCase().includes(needle));
+      if (left.length) {
+        const list = join39(dir, "pfade");
+        writeFileSync12(list, left.join("\0"));
+        await this.git(["--literal-pathspecs", "reset", "-q", `--pathspec-from-file=${list}`, "--pathspec-file-nul", head], env);
+        this.deps.log(`Sicherung: ausgelassen, weil dein Nachname darin steht: ${left.map((path) => basename14(path)).join(", ")}`);
+      }
+      const count = changed.length - left.length;
+      if (count === 0) {
+        this.deps.log("Sicherung der Tickets: nichts ge\xE4ndert, kein Commit");
+        return;
+      }
+      const tree = (await this.git(["write-tree"], env)).trim();
+      const { name, email } = this.backup;
+      const commit = (await this.git(["commit-tree", tree, "-p", head, "-m", BACKUP_MESSAGE], {
+        GIT_AUTHOR_NAME: name,
+        GIT_AUTHOR_EMAIL: email,
+        GIT_COMMITTER_NAME: name,
+        GIT_COMMITTER_EMAIL: email
+      })).trim();
+      await this.remoteGit(["push", "-q", remote, `${commit}:refs/heads/${remoteBranch}`]);
+      await this.adopt(commit, head);
+      this.deps.log(`Tickets gesichert: ${count} ${count === 1 ? "Datei" : "Dateien"}, Commit ${commit.slice(0, 7)} auf ${this.branch}, hochgeladen`);
+    } finally {
+      rmSync5(dir, { recursive: true, force: true });
+    }
+  }
+};
+
+// src/cli/lib/ki/vm.ts
+import { existsSync as existsSync32, mkdirSync as mkdirSync18, readFileSync as readFileSync31, renameSync as renameSync7, rmSync as rmSync6, writeFileSync as writeFileSync13 } from "fs";
+import { basename as basename15, join as join40 } from "path";
+var VM_SHARE_ROOT = "/Volumes/My Shared Files/ki";
+function vmFolder(path) {
+  return `${VM_SHARE_ROOT}/${basename15(path)}`;
+}
+function readServerEntry(projectRoot, name) {
+  const file = join40(projectRoot, ".mcp.json");
+  if (!existsSync32(file)) return null;
+  try {
+    const entry = (JSON.parse(readFileSync31(file, "utf8")).mcpServers ?? {})[name];
+    return entry && typeof entry.command === "string" ? entry : null;
+  } catch {
+    return null;
+  }
+}
+function usableVms(settings, projectRoot) {
+  return [...settings.vm ? [settings.vm] : [], ...settings.moreVms ?? []].filter((vm) => readServerEntry(projectRoot, vm.server));
+}
+var MAX_RUNNING_VMS = 2;
+function vmJunk(entries, isFinished) {
+  return entries.filter((entry) => {
+    const tickets = [...basename15(entry).matchAll(/(?<![a-z0-9])t\d+/gi)].map((m) => m[0].toLowerCase());
+    return tickets.length > 0 && tickets.every(isFinished);
+  });
+}
+var LIST_COMMAND = 'cd ~ && for d in . arbeit R; do [ -d "$d" ] && ls -1 "$d" | grep -E "[tT][0-9]" | sed "s|^|$d/|"; done; true';
+var MIN_FREE_GB = 10;
+var FREE_COMMAND = "df -k / | tail -1 | awk '{print $4}'";
+var BUILD_COMMAND = `cd ~ && find . arbeit R -mindepth 1 -maxdepth 1 -iname "*t[0-9]*" -exec find {} -maxdepth 5 -type d \\( -name ModuleCache.noindex -o -name .build \\) -prune -print \\; 2>/dev/null; true`;
+function buildFolders(marks, mayGo) {
+  const folders = new Set(marks.map((mark) => mark.replace(/\/ModuleCache\.noindex$/, "")));
+  return [...folders].filter((folder) => {
+    const parts = folder.replace(/^\.\//, "").split("/");
+    const top = parts[0] === "arbeit" || parts[0] === "R" ? parts.slice(0, 2) : parts.slice(0, 1);
+    if (parts[0] === "arbeit" && parts.length <= 2) return false;
+    return vmJunk([top[top.length - 1]], mayGo).length > 0;
+  });
+}
+async function vmBash(client, command, description) {
+  const result = await client.request("tools/call", { name: "Bash", arguments: { command, description } }, 12e4);
+  const text = result?.content?.[0]?.text ?? "";
+  if (result?.isError) throw new Error(text.trim().split("\n")[0]);
+  try {
+    return String(JSON.parse(text).stdout ?? "");
+  } catch {
+    return text;
+  }
+}
+async function connectVm(files, deps, input) {
+  const { vm } = files;
+  const entry = readServerEntry(input.projectRoot, vm.server);
+  if (!entry) return null;
+  let client = await deps.connect(entry, 2e4);
+  if (client) return client;
+  if (!deps.isVmRunning(vm.name)) {
+    const dirs = [`projekt:${input.projectRoot}`, `ki:${input.worktreeRoot}`, ...vm.dirs];
+    deps.log(`${input.who}: VM ${vm.name} wird gestartet`);
+    deps.startVm(vm.name, dirs);
+    files.markStartedByScript();
+  }
+  const until = deps.now().getTime() + (input.startWaitSeconds ?? 180) * 1e3;
+  while (!client && deps.now().getTime() < until) {
+    await deps.sleep(5e3);
+    client = await deps.connect(entry, 2e4);
+  }
+  return client;
+}
+function writeJson(path, value) {
+  const tmp = `${path}.${process.pid}.tmp`;
+  writeFileSync13(tmp, JSON.stringify(value));
+  renameSync7(tmp, path);
+}
+function readJson(path) {
+  try {
+    return JSON.parse(readFileSync31(path, "utf8"));
+  } catch {
+    return null;
+  }
+}
+var VmFiles = class {
+  constructor(stateDir, vm) {
+    this.stateDir = stateDir;
+    this.vm = vm;
+  }
+  stateDir;
+  vm;
+  get lockPath() {
+    return join40(this.stateDir, `vm-${this.vm.name}.json`);
+  }
+  get toolsPath() {
+    return join40(this.stateDir, `vm-${this.vm.name}-werkzeuge.json`);
+  }
+  /** t107 Q.39: a marker file the broker writes when it started the VM; without it the VM is treated as externally used. */
+  get startedByScriptPath() {
+    return join40(this.stateDir, `vm-${this.vm.name}-gestartet-von-skript.json`);
+  }
+  reportPath(project, ticket) {
+    return join40(this.stateDir, `vm-meldung-${project}-${ticket}.json`);
+  }
+  lock() {
+    const lock = readJson(this.lockPath);
+    return lock && typeof lock.ticket === "string" ? lock : null;
+  }
+  /** Takes the VM in one step; fails when the file exists. */
+  tryCreate(lock) {
+    mkdirSync18(this.stateDir, { recursive: true });
+    try {
+      writeFileSync13(this.lockPath, JSON.stringify(lock), { flag: "wx" });
+      return true;
+    } catch (e) {
+      if (e.code === "EEXIST") return false;
+      throw e;
+    }
+  }
+  update(lock) {
+    writeJson(this.lockPath, lock);
+  }
+  free() {
+    rmSync6(this.lockPath, { force: true });
+  }
+  markStartedByScript() {
+    mkdirSync18(this.stateDir, { recursive: true });
+    writeJson(this.startedByScriptPath, { since: (/* @__PURE__ */ new Date()).toISOString() });
+  }
+  forgetStartedByScript() {
+    rmSync6(this.startedByScriptPath, { force: true });
+  }
+  startedByScript() {
+    return existsSync32(this.startedByScriptPath);
+  }
+  /** t107 Q.39: the VM is on, but neither the script started it nor does a session have it. */
+  usedByOthers(deps) {
+    return !this.lock() && !this.startedByScript() && deps.isVmRunning(this.vm.name);
+  }
+  /** t215: the VM each ticket had last; its files are in there. */
+  lastPath(project) {
+    return join40(this.stateDir, `vm-zuletzt-${project}.json`);
+  }
+  lastVm(project, ticket) {
+    return readJson(this.lastPath(project))?.[ticket];
+  }
+  noteLastVm(project, ticket) {
+    const all = readJson(this.lastPath(project)) ?? {};
+    if (all[ticket] !== this.vm.name) writeJson(this.lastPath(project), { ...all, [ticket]: this.vm.name });
+  }
+};
+function inOrder(all, deps, last) {
+  const ranked = all.flatMap((files) => {
+    if (files.usedByOthers(deps)) return [];
+    const on = deps.isVmRunning(files.vm.name);
+    if (!on && !files.lock() && deps.runningCount() >= MAX_RUNNING_VMS) return [];
+    return [{ files, rank: files.vm.name === last ? 0 : on ? 1 : 2 }];
+  });
+  return ranked.sort((a, b) => a.rank - b.rank).map((r) => r.files);
+}
+var VmResource = class {
+  constructor(vm, stateDir, projectRoot, deps) {
+    this.vm = vm;
+    this.stateDir = stateDir;
+    this.projectRoot = projectRoot;
+    this.deps = deps;
+    this.files = new VmFiles(stateDir, vm);
+    this.project = claudeProjectKey(projectRoot);
+  }
+  vm;
+  stateDir;
+  projectRoot;
+  deps;
+  files;
+  project;
+  /** Tickets whose run the script stopped because the VM did not answer. */
+  crashed = /* @__PURE__ */ new Set();
+  idleSince = null;
+  lastCheck = 0;
+  /** The run whose VM was already tidied up (t123). */
+  tidiedFor = "";
+  owner() {
+    return this.files.lock();
+  }
+  /** True when the VM belongs to this ticket's run. */
+  owns(ticket) {
+    const lock = this.owner();
+    return !!lock && lock.ticket === ticket && lock.project === this.project;
+  }
+  /** The run has ended: frees the VM if the run had it. */
+  release(ticket) {
+    if (!this.owns(ticket)) return;
+    this.files.free();
+    this.idleSince = this.deps.now().getTime();
+    this.deps.log(`VM ${this.vm.name} wieder frei (Lauf von ${ticket} beendet)`);
+  }
+  /** Did the script stop this ticket's run because the VM did not answer? Asked once per run. */
+  hasCrashed(ticket) {
+    return this.crashed.delete(ticket);
+  }
+  /** 📖 Q.24 D: stopped now, started fresh by the resumed session's first VM call. Q.39: only a VM the script started. */
+  stopCrashed() {
+    if (!this.files.startedByScript()) return;
+    this.deps.stopVm(this.vm.name);
+    this.files.forgetStartedByScript();
+    this.idleSince = null;
+  }
+  /**
+   * Once per pass of the control block: frees a VM whose session of this
+   * project no longer runs, checks the owner's VM (Q.24 D) and shuts an
+   * unowned VM down after the idle time (Q.26 A). `stopRun` ends a run of this script.
+   */
+  async tick(liveTickets, stopRun, isFinished = () => false, isPaused = () => false) {
+    const now = this.deps.now().getTime();
+    let lock = this.owner();
+    if (lock && lock.project === this.project && !liveTickets.has(lock.ticket) && !this.deps.isProcessAlive(lock.pid)) {
+      this.files.free();
+      this.deps.log(`VM ${this.vm.name} freigegeben (Session von ${lock.ticket} l\xE4uft nicht mehr)`);
+      lock = null;
+      this.idleSince = now;
+    }
+    if (lock) {
+      this.idleSince = null;
+      const mine = lock.project === this.project && liveTickets.has(lock.ticket);
+      if (mine && lock.ready && !this.crashed.has(lock.ticket) && now - this.lastCheck >= this.vm.checkSeconds * 1e3) {
+        this.lastCheck = now;
+        if (!await this.answers()) {
+          this.deps.log(`${lock.ticket}: VM ${this.vm.name} antwortet nicht, Lauf wird angehalten und sp\xE4ter fortgesetzt`);
+          this.crashed.add(lock.ticket);
+          stopRun(lock.ticket);
+        } else if (this.files.startedByScript() && this.tidiedFor !== `${lock.sessionId} ${lock.since}`) {
+          this.tidiedFor = `${lock.sessionId} ${lock.since}`;
+          await this.tidy(isFinished, isPaused);
+        }
+      }
+      return;
+    }
+    if (!this.deps.isVmRunning(this.vm.name)) {
+      this.idleSince = null;
+      this.files.forgetStartedByScript();
+      return;
+    }
+    if (!this.files.startedByScript()) {
+      this.idleSince = null;
+      return;
+    }
+    if (this.idleSince === null) {
+      this.idleSince = now;
+      return;
+    }
+    if (now - this.idleSince >= this.vm.idleMinutes * 6e4) {
+      this.deps.log(`VM ${this.vm.name} seit ${this.vm.idleMinutes} Minuten ohne Lauf, wird heruntergefahren`);
+      this.deps.stopVm(this.vm.name);
+      this.files.forgetStartedByScript();
+      this.idleSince = null;
+    }
+  }
+  /** t123: deletes the files of finished tickets in the VM; short of space also build folders of tickets without a run (t159). Never throws: tidying up must not disturb a run. */
+  async tidy(isFinished, isPaused = () => false) {
+    const entry = readServerEntry(this.projectRoot, this.vm.server);
+    const client = entry ? await this.deps.connect(entry, 2e4) : null;
+    if (!client) return;
+    const bash = (command) => vmBash(client, command, "Aufr\xE4umen");
+    try {
+      const lines = async (command) => (await bash(command)).split("\n").filter(Boolean);
+      const inGb = (kb) => `${(kb / 1024 ** 2).toFixed(1).replace(".", ",")} GB frei`;
+      const remove = async (entries, what) => {
+        const names = entries.map((name) => `'${name.replace(/'/g, `'\\''`)}'`).join(" ");
+        const kb = Number((await bash(`cd ~ && rm -rf -- ${names} && sync && sleep 2 && ${FREE_COMMAND}`)).trim());
+        this.deps.log(`VM ${this.vm.name} aufger\xE4umt: ${what}${entries.map((name) => name.replace(/^\.\//, "")).join(", ")} gel\xF6scht${kb ? `, ${inGb(kb)}` : ""}`);
+        return kb;
+      };
+      const junk = vmJunk(await lines(LIST_COMMAND), isFinished);
+      const free = junk.length ? await remove(junk, "") : Number((await bash(FREE_COMMAND)).trim());
+      if (!free || free >= MIN_FREE_GB * 1024 ** 2) return;
+      const builds = buildFolders(await lines(BUILD_COMMAND), isPaused);
+      const after = builds.length ? await remove(builds, `nur ${inGb(free)}, Bauordner offener Tickets: `) : free;
+      if (after && after < MIN_FREE_GB * 1024 ** 2) this.deps.log(`VM ${this.vm.name}: weiter nur ${inGb(after)}, mehr l\xF6scht das Skript nicht`);
+    } catch (e) {
+      this.deps.log(`VM ${this.vm.name} nicht aufger\xE4umt: ${e.message}`);
+    } finally {
+      client.close();
+    }
+  }
+  /**
+   * t123 Q.3: tidies up and shuts the VM down, after a finished run or when the
+   * script ends. Only a VM the script started (Q.39) and nobody has. The lock is
+   * held meanwhile, so no other run gets a VM that is going down.
+   */
+  async tidyAndClose(isFinished, isPaused = () => false) {
+    if (!this.files.startedByScript() || this.owner() || !this.deps.isVmRunning(this.vm.name)) return;
+    const since = this.deps.now().toISOString();
+    if (!this.files.tryCreate({ ticket: "Aufr\xE4umen", sessionId: "", project: this.project, pid: process.pid, since, ready: false })) return;
+    try {
+      await this.tidy(isFinished, isPaused);
+      this.deps.log(`VM ${this.vm.name} wird heruntergefahren`);
+      this.deps.stopVm(this.vm.name);
+      this.files.forgetStartedByScript();
+      this.idleSince = null;
+    } finally {
+      this.files.free();
+    }
+  }
+  /**
+   * t158: the script takes this VM for itself, as a run would. 'busy': a ticket or somebody else has it.
+   * `who` stands in for the ticket in the lock, so a run that wants the VM meanwhile reads "VM belegt durch …".
+   */
+  async borrow(who, worktreeRoot) {
+    if (this.files.usedByOthers(this.deps)) return "busy";
+    const since = this.deps.now().toISOString();
+    if (!this.files.tryCreate({ ticket: who, sessionId: "", project: this.project, pid: process.pid, since, ready: false })) return "busy";
+    const free = () => {
+      this.files.free();
+      this.idleSince = this.deps.now().getTime();
+    };
+    let client = null;
+    try {
+      client = await connectVm(this.files, this.deps, { projectRoot: this.projectRoot, worktreeRoot, who });
+    } catch (e) {
+      free();
+      throw e;
+    }
+    if (!client) {
+      free();
+      throw new Error(`VM ${this.vm.name} antwortet nicht`);
+    }
+    const connected = client;
+    return {
+      name: this.vm.name,
+      bash: (command, description) => vmBash(connected, command, description),
+      release: () => {
+        connected.close();
+        free();
+      }
+    };
+  }
+  /** One `initialize` to the VM's own server. */
+  async answers() {
+    const entry = readServerEntry(this.projectRoot, this.vm.server);
+    if (!entry) return false;
+    const client = await this.deps.connect(entry, 2e4);
+    if (!client) return false;
+    client.close();
+    return true;
+  }
+};
+var VmPool = class {
+  constructor(vms, stateDir, projectRoot, deps) {
+    this.stateDir = stateDir;
+    this.projectRoot = projectRoot;
+    this.deps = deps;
+    this.vms = vms.map((vm) => new VmResource(vm, stateDir, projectRoot, deps));
+    this.project = claudeProjectKey(projectRoot);
+  }
+  stateDir;
+  projectRoot;
+  deps;
+  vms;
+  project;
+  /** The name under which every run sees its VM, whichever it gets. */
+  get server() {
+    return this.vms[0].vm.server;
+  }
+  get checkSeconds() {
+    return Math.min(...this.vms.map((v) => v.vm.checkSeconds));
+  }
+  /** The VM this ticket's run has right now. */
+  nameFor(ticket) {
+    return this.vms.find((v) => v.owns(ticket))?.vm.name ?? null;
+  }
+  /**
+   * Q.25 D, t171 Q.1 A: a ticket paused with "VM belegt" or "VM in Benutzung" waits while
+   * every VM belongs to another ticket, was started by hand or may not be started now.
+   */
+  busyFor(ticket) {
+    if (this.nameFor(ticket)) return false;
+    return !inOrder(this.vms.map((v) => v.files), this.deps).some((files) => !files.lock());
+  }
+  /** The go-between as the run's VM server (same name, so the AI sees the same tools). */
+  brokerEntry(input) {
+    return {
+      command: process.execPath,
+      // 📖 The names go along: with a VM added to ki.json meanwhile, the go-between would take one this script never frees.
+      args: [process.argv[1] ?? "kandown", "ki", "vermittler", "--vms", this.vms.map((v) => v.vm.name).join(","), "--ticket", input.ticket, "--session", input.sessionId, "--path", input.kandownDir],
+      env: { KANDOWN_NO_UPDATE: "1" }
+    };
+  }
+  /** Lines for the prompt: where the run's folders are in the VM and what to do when the VM is busy. */
+  promptLines(folders, ticket) {
+    const working = folders.filter((f) => !f.readOnly);
+    const shown = (working.length ? working : folders).map((f) => vmFolder(f.path));
+    return [
+      `VM (Werkzeuge des Servers \u201E${this.server}\u201C): ${shown.length ? `deine Ordner in der VM: ${shown.join("; ")}. ` : ""}Beim ersten Aufruf geh\xF6rt die VM dir bis zum Ende dieses Laufs; ist sie aus, wird sie gestartet (das dauert etwa eine Minute). Antwortet ein VM-Werkzeug \u201EVM belegt\u201C, \u201EVM in Benutzung\u201C oder \u201EVM antwortet nicht\u201C, beende den Lauf sofort, ohne das Ticket zu verschieben; das Skript setzt ihn sp\xE4ter fort.`,
+      ...this.vms.length > 1 ? [
+        `Es gibt ${this.vms.length} VMs, das Skript gibt dir eine freie; die Werkzeuge hei\xDFen immer gleich. Nach einer Pause kann es die andere sein: Pr\xFCf dann zuerst, ob deine Dateien unter ~/arbeit/${ticket}/ da und aktuell sind, und leg sie sonst neu an.`
+      ] : [],
+      // 📖 t123: the script deletes by ticket number, so everything the AI creates there has to carry it.
+      `Alles, was du in der VM anlegst (Testergebnisse, Bauordner, Kopien, Videos, Skripte), kommt nach ~/arbeit/${ticket}/; Auftr\xE4ge der Wache hei\xDFen \u201E${ticket}-\u2026\u201C. Ist das Ticket in \u201EDone\u201C und zusammengef\xFChrt, l\xF6scht das Skript in der VM alles mit dieser Ticketnummer. Fotos und Videos, die bleiben sollen, h\xE4ngst du vorher mit add_attachment ans Ticket.`
+    ];
+  }
+  /** At the end of a run: what the VM block noted for it; frees the VM if the run had one. */
+  endOfRun(ticket) {
+    const reportPath = this.vms[0].files.reportPath(this.project, ticket);
+    const report = readJson(reportPath);
+    rmSync6(reportPath, { force: true });
+    let end = report && (report.kind === "busy" || report.kind === "crashed" || report.kind === "inUse") ? report : null;
+    const had = this.vms.find((v) => v.owns(ticket)) ?? (this.vms.length === 1 ? this.vms[0] : void 0);
+    if (this.vms.filter((v) => v.hasCrashed(ticket)).length) end = { kind: "crashed" };
+    had?.release(ticket);
+    if (end?.kind === "crashed") had?.stopCrashed();
+    return end;
+  }
+  async tick(...args) {
+    for (const vm of this.vms) await vm.tick(...args);
+  }
+  /** Without a name: all of them (the script ends). */
+  async tidyAndClose(isFinished, isPaused, name) {
+    for (const vm of this.vms) if (!name || vm.vm.name === name) await vm.tidyAndClose(isFinished, isPaused);
+  }
+  /** t158: a free VM for the script itself; 'busy' when there is none. */
+  async borrow(who, worktreeRoot) {
+    for (const files of inOrder(this.vms.map((v) => v.files), this.deps)) {
+      const borrowed = await this.vms.find((v) => v.files === files).borrow(who, worktreeRoot);
+      if (borrowed !== "busy") return borrowed;
+    }
+    return "busy";
+  }
+};
+var BOOTSTRAP_TOOL = {
+  name: "vm_belegen",
+  description: "Belegt die VM f\xFCr dieses Ticket (startet sie, falls sie aus ist). Danach stehen die Werkzeuge der VM bereit.",
+  inputSchema: { type: "object", properties: {} }
+};
+function textResult(text, isError = true) {
+  return { content: [{ type: "text", text }], isError };
+}
+var VmBroker = class {
+  constructor(vms, stateDir, input, deps, send) {
+    this.stateDir = stateDir;
+    this.input = input;
+    this.deps = deps;
+    this.send = send;
+    this.all = [vms].flat().map((vm) => new VmFiles(stateDir, vm));
+    this.files = this.all[0];
+  }
+  stateDir;
+  input;
+  deps;
+  send;
+  all;
+  /** The VM this session has; before the first call the first one. */
+  files;
+  /** t215: for the AI, when it got another VM than last time; goes out with the next answer. */
+  hint = "";
+  client = null;
+  /** One connection attempt at a time (Claude Code may call two VM tools at once). */
+  connecting = null;
+  clientProtocol = "2025-06-18";
+  offered = [];
+  get project() {
+    return claudeProjectKey(this.input.projectRoot);
+  }
+  cachedTools() {
+    for (const files of this.all) {
+      const tools = readJson(files.toolsPath);
+      if (Array.isArray(tools) && tools.length) return tools;
+    }
+    return null;
+  }
+  report(end) {
+    mkdirSync18(this.stateDir, { recursive: true });
+    writeJson(this.files.reportPath(this.project, this.input.ticket), end);
+  }
+  /** Takes this VM for this session. Returns the ticket that has it when that is another one. */
+  take(files) {
+    const mine = {
+      ticket: this.input.ticket,
+      sessionId: this.input.sessionId,
+      project: this.project,
+      pid: this.input.pid,
+      since: this.deps.now().toISOString(),
+      ready: false
+    };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (files.tryCreate(mine)) return null;
+      const lock = files.lock();
+      if (!lock) continue;
+      if (lock.ticket === this.input.ticket && lock.project === this.project) {
+        if (lock.pid !== this.input.pid) files.update({ ...lock, pid: this.input.pid, sessionId: this.input.sessionId });
+        return null;
+      }
+      if (this.deps.isProcessAlive(lock.pid)) return lock.ticket;
+      files.free();
+    }
+    return files.lock()?.ticket ?? "?";
+  }
+  /** Takes the VM this session has already, otherwise the best free one (t215). Null: it has one now. */
+  choose() {
+    const { ticket } = this.input;
+    const own = this.all.find((files) => {
+      const lock = files.lock();
+      return lock?.ticket === ticket && lock.project === this.project;
+    });
+    const last = this.files.lastVm(this.project, ticket);
+    const holders = [];
+    for (const files of own ? [own] : inOrder(this.all, this.deps, last)) {
+      const holder = this.take(files);
+      if (holder) {
+        holders.push(holder);
+        continue;
+      }
+      if (files !== this.files) {
+        this.client?.close();
+        this.client = null;
+        this.files = files;
+      }
+      if (last && last !== files.vm.name) {
+        this.hint = `Hinweis des Skripts: Du hast jetzt die VM \u201E${files.vm.name}\u201C, beim letzten Mal war es \u201E${last}\u201C. Was dort unter ~/arbeit/${ticket}/ lag, fehlt hier oder ist veraltet; leg es neu an.`;
+      }
+      files.noteLastVm(this.project, ticket);
+      return null;
+    }
+    return holders.length ? { kind: "busy", holder: holders.join(", ") } : { kind: "inUse" };
+  }
+  ensureClient() {
+    if (this.client?.alive()) return Promise.resolve(true);
+    this.connecting ??= this.connect().finally(() => {
+      this.connecting = null;
+    });
+    return this.connecting;
+  }
+  /** Connects to the VM's own server, starting the VM when it does not answer. */
+  async connect() {
+    this.client = null;
+    const { projectRoot, worktreeRoot, ticket, startWaitSeconds } = this.input;
+    const client = await connectVm(this.files, this.deps, { projectRoot, worktreeRoot, who: ticket, startWaitSeconds });
+    if (!client) return false;
+    this.client = client;
+    const lock = this.files.lock();
+    if (lock && lock.ticket === this.input.ticket) this.files.update({ ...lock, ready: true });
+    try {
+      const listed = await client.request("tools/list", {}, 2e4);
+      const tools = Array.isArray(listed?.tools) ? listed.tools : [];
+      if (tools.length) {
+        writeJson(this.files.toolsPath, tools);
+        const names = tools.map((t) => String(t.name)).sort();
+        if (names.join("\n") !== [...this.offered].sort().join("\n")) {
+          this.offered = names;
+          this.send({ jsonrpc: "2.0", method: "notifications/tools/list_changed" });
+        }
+      }
+    } catch {
+    }
+    return true;
+  }
+  /** Answers one message from Claude Code; null for notifications. */
+  async handle(message) {
+    const id = message.id;
+    if (id === void 0 || id === null) return null;
+    const reply = (result) => ({ jsonrpc: "2.0", id, result });
+    switch (message.method) {
+      case "initialize": {
+        const asked = message.params?.protocolVersion;
+        if (typeof asked === "string") this.clientProtocol = asked;
+        return reply({
+          protocolVersion: this.clientProtocol,
+          capabilities: { tools: { listChanged: true } },
+          serverInfo: { name: `kandown-vm-vermittler (${this.all[0].vm.server})`, version: "1" }
+        });
+      }
+      case "ping":
+        return reply({});
+      case "tools/list": {
+        const tools = this.cachedTools() ?? [BOOTSTRAP_TOOL];
+        this.offered = tools.map((t) => String(t.name));
+        return reply({ tools });
+      }
+      case "resources/list":
+        return reply({ resources: [] });
+      case "prompts/list":
+        return reply({ prompts: [] });
+      case "tools/call":
+        return reply(await this.call(message.params ?? {}));
+      default:
+        return { jsonrpc: "2.0", id, error: { code: -32601, message: `Unbekannt: ${message.method}` } };
+    }
+  }
+  async call(params) {
+    const refused = this.choose();
+    if (refused) this.report(refused);
+    if (refused?.kind === "inUse") {
+      return textResult("VM in Benutzung (von Hand oder einem anderen Skript gestartet). Beende diesen Lauf jetzt, ohne das Ticket zu verschieben; das Skript setzt ihn fort, sobald die VM wieder frei ist.");
+    }
+    if (refused?.kind === "busy") {
+      return textResult(`VM belegt durch ${refused.holder}. Beende diesen Lauf jetzt, ohne das Ticket zu verschieben; das Skript setzt ihn fort, sobald die VM frei ist.`);
+    }
+    if (!await this.ensureClient()) {
+      this.report({ kind: "crashed" });
+      return textResult("VM antwortet nicht. Beende diesen Lauf jetzt, ohne das Ticket zu verschieben; das Skript startet die VM neu und setzt den Lauf fort.");
+    }
+    if (params.name === BOOTSTRAP_TOOL.name) {
+      return this.withHint(textResult(`Die VM geh\xF6rt jetzt ${this.input.ticket}. Ihre Werkzeuge: ${this.offered.join(", ")}.`, false));
+    }
+    try {
+      return this.withHint(await this.client.request("tools/call", params, 24 * 36e5));
+    } catch (e) {
+      if (this.client?.alive()) return textResult(`Fehler der VM: ${e.message}`);
+      this.report({ kind: "crashed" });
+      return textResult("VM antwortet nicht. Beende diesen Lauf jetzt, ohne das Ticket zu verschieben; das Skript startet die VM neu und setzt den Lauf fort.");
+    }
+  }
+  withHint(result) {
+    const { hint } = this;
+    if (!hint) return result;
+    this.hint = "";
+    return { ...result, content: [{ type: "text", text: hint }, ...Array.isArray(result.content) ? result.content : []] };
+  }
+  close() {
+    this.client?.close();
+    this.client = null;
+  }
+};
+
+// src/cli/lib/ki/fulltest.ts
+var RC_BRANCH = "release-candidate";
+var FAILURE_TITLE = "Test rot:";
+var WHO = "volle Tests";
+var RETRY_MS2 = 10 * 6e4;
+var MAX_TRIES = 2;
+var POLL_MS = 2e4;
+var TIME_LIMIT_MS = 60 * 6e4;
+var VM_DIR = "$HOME/arbeit/volltest";
+var KILL_COMMAND = "pkill -f 'arbeit/[v]olltest'; true";
+function parseResults(text) {
+  return text.split("\n").flatMap((line) => {
+    const [mark, name, ...message] = line.split("	");
+    return (mark === "ok" || mark === "rot") && name?.trim() ? [{ name: name.trim(), ok: mark === "ok", message: message.join(" ").trim() }] : [];
+  });
+}
+function lastSaturday(now) {
+  const at = new Date(now);
+  at.setHours(9, 0, 0, 0);
+  at.setDate(at.getDate() - (at.getDay() + 1) % 7);
+  if (at > now) at.setDate(at.getDate() - 7);
+  return at;
+}
+function ticketsIn(subjects) {
+  return [...new Set([...subjects.matchAll(/^(?:Merge pull request #\d+ from \S+\/)?(t\d+)\b/gm)].map((m) => m[1]))];
+}
+var quote = (text) => `'${text.replace(/'/g, `'\\''`)}'`;
+var Stopped = class extends Error {
+};
+var FullTests = class {
+  constructor(projectRoot, settings, tests, deps, github, vm, tickets, onVmFree = async () => {
+  }) {
+    this.projectRoot = projectRoot;
+    this.settings = settings;
+    this.tests = tests;
+    this.deps = deps;
+    this.github = github;
+    this.vm = vm;
+    this.tickets = tickets;
+    this.onVmFree = onVmFree;
+    this.stateFile = join41(settings.stateDir, `${claudeProjectKey(projectRoot)}.volltests.json`);
+  }
+  projectRoot;
+  settings;
+  tests;
+  deps;
+  github;
+  vm;
+  tickets;
+  onVmFree;
+  stateFile;
+  work = null;
+  stopping = false;
+  notBefore = 0;
+  tries = 0;
+  lastProblem = "";
+  saidBusy = false;
+  read() {
+    try {
+      return JSON.parse(readFileSync32(this.stateFile, "utf8"));
+    } catch {
+      return {};
+    }
+  }
+  write(change) {
+    mkdirSync19(this.settings.stateDir, { recursive: true });
+    writeFileSync14(this.stateFile, JSON.stringify({ ...this.read(), ...change }));
+  }
+  /** Called on every pass; works in the background, so the runs of the tickets go on meanwhile. */
+  tick() {
+    if (this.work || this.stopping || this.deps.now().getTime() < this.notBefore) return;
+    this.work = this.pass().finally(() => {
+      this.work = null;
+    });
+  }
+  /** Something is on right now; a restart of the script (t173) waits for it. */
+  get running() {
+    return this.work !== null;
+  }
+  /** The end of what is on right now (for the tests). */
+  async idle() {
+    await this.work;
+  }
+  /** The script ends: gives the VM back; the full tests start again next time. */
+  async stop() {
+    this.stopping = true;
+    await this.work;
+  }
+  async pass() {
+    try {
+      const { last } = this.read();
+      if (backupDue(this.deps.now(), last ? new Date(last) : null, this.tests.hour, this.tests.minute) && !await this.daily()) return;
+      await this.candidate();
+      this.lastProblem = "";
+    } catch (e) {
+      if (e instanceof Stopped) return;
+      this.notBefore = this.deps.now().getTime() + RETRY_MS2;
+      const problem = e.message;
+      if (problem !== this.lastProblem) this.deps.log(`Volle Tests: ${problem}, neuer Versuch in 10 Minuten`);
+      this.lastProblem = problem;
+    }
+  }
+  git(args) {
+    return this.deps.git(args, this.tests.repo.path);
+  }
+  /** Every file in git is the same; tickets and settings of the board do not count (Q.7 A). */
+  sameCode(a, b) {
+    const without = this.tests.repo.path === this.projectRoot ? BACKUP_PATHS.map((p) => `:(exclude,top)${p}`) : [];
+    return a === b || this.git(["diff", "--quiet", a, b, "--", ":/", ...without]).status === 0;
+  }
+  /** The full tests of the day; false while they wait for the VM. */
+  async daily() {
+    const start2 = this.deps.now();
+    const commit = await this.github.fetchMain(this.tests.repo);
+    const { green, red } = this.read();
+    const main2 = this.tests.repo.mainBranch;
+    if (green && this.sameCode(green.commit, commit)) {
+      this.write({ last: start2.toISOString(), green: { ...green, commit } });
+      this.deps.log(`Volle Tests nicht wiederholt: ${main2} hat denselben Stand wie beim gr\xFCnen Lauf vom ${this.when(green.at)}`);
+      return true;
+    }
+    if (red && this.sameCode(red.commit, commit)) {
+      this.write({ last: start2.toISOString() });
+      this.deps.log(`Volle Tests nicht wiederholt: ${main2} ist unver\xE4ndert seit dem roten Lauf vom ${this.when(red.at)}`);
+      return true;
+    }
+    let vm;
+    let results;
+    try {
+      vm = await this.vm.borrow(WHO, this.settings.worktreeRoot);
+      if (vm === "busy") {
+        if (!this.saidBusy) this.deps.log("Volle Tests warten, bis die VM frei ist");
+        this.saidBusy = true;
+        return false;
+      }
+      this.saidBusy = false;
+      this.deps.log(`Volle Tests von ${main2} (${commit.slice(0, 7)}) laufen in der VM ${vm.name}`);
+      try {
+        results = await this.runAll(vm, commit);
+      } finally {
+        vm.release();
+        await this.onVmFree(vm.name);
+      }
+      this.tries = 0;
+    } catch (e) {
+      if (e instanceof Stopped || ++this.tries < MAX_TRIES) throw e;
+      this.tries = 0;
+      this.write({ last: start2.toISOString() });
+      this.deps.log(`Volle Tests heute nicht m\xF6glich, weiter am n\xE4chsten Tag: ${e.message}`);
+      return true;
+    }
+    await this.finish(commit, start2, results);
+    return true;
+  }
+  when(iso) {
+    const at = new Date(iso);
+    return `${String(at.getDate()).padStart(2, "0")}.${String(at.getMonth() + 1).padStart(2, "0")}. ${hhmm(at)} Uhr`;
+  }
+  async runAll(vm, commit) {
+    const archive = join41(this.settings.worktreeRoot, `volltest-${commit}.tar`);
+    try {
+      const made = this.git(["archive", "--format=tar", "-o", archive, commit]);
+      if (made.status !== 0 || !existsSync33(archive)) throw new Error(`git archive: ${made.stderr.trim().split("\n")[0]}`);
+      await vm.bash(KILL_COMMAND, "Reste eines fr\xFCheren Laufs beenden");
+      await vm.bash(`mkdir -p "${VM_DIR}" && cd "${VM_DIR}" && rm -rf code && mkdir code && tar -xf ${quote(`${VM_SHARE_ROOT}/${basename16(archive)}`)} -C code`, "Stand des Hauptzweigs entpacken");
+    } finally {
+      rmSync7(archive, { force: true });
+    }
+    const results = new Map((await this.runOnce(vm, [])).map((r) => [r.name, r]));
+    if (!results.size) throw new Error("das Testskript hat kein Ergebnis geliefert");
+    const repeated = /* @__PURE__ */ new Set();
+    for (; ; ) {
+      const red = [...results.values()].filter((r) => !r.ok && !repeated.has(r.name)).map((r) => r.name);
+      if (!red.length) return [...results.values()];
+      this.deps.log(`Volle Tests: ${red.length} rot, werden einmal einzeln wiederholt: ${red.join(", ")}`);
+      for (const name of red) repeated.add(name);
+      for (const r of await this.runOnce(vm, red)) results.set(r.name, r);
+    }
+  }
+  /** Starts the test script in the background and asks for its end; one long call would lose the connection. */
+  async runOnce(vm, names) {
+    const args = [`"${VM_DIR}/code"`, `"${VM_DIR}/ergebnis.txt"`, ...names.map(quote)].join(" ");
+    const script = `"${VM_DIR}/code/"${quote(this.tests.command)}`;
+    await vm.bash(`cd "${VM_DIR}" && rm -f fertig ergebnis.txt && (nohup sh -c '"$@" > lauf.log 2>&1; echo $? > fertig' sh ${script} ${args} > /dev/null 2>&1 &)`, "Volle Tests starten");
+    const until = this.deps.now().getTime() + TIME_LIMIT_MS;
+    for (; ; ) {
+      await this.deps.sleep(POLL_MS);
+      if (this.stopping) {
+        await vm.bash(KILL_COMMAND, "Volle Tests beenden").catch(() => "");
+        throw new Stopped();
+      }
+      const code = (await vm.bash(`cat "${VM_DIR}/fertig" 2>/dev/null; true`, "Sind die vollen Tests fertig?")).trim();
+      if (code === "0") return parseResults(await vm.bash(`cat "${VM_DIR}/ergebnis.txt"`, "Ergebnis lesen"));
+      if (code) {
+        const tail = (await vm.bash(`tail -n 3 "${VM_DIR}/lauf.log"`, "Fehler lesen")).trim().replace(/\s*\n\s*/g, " | ");
+        throw new Error(`das Testskript ist abgebrochen (${code}): ${tail}`);
+      }
+      if (this.deps.now().getTime() >= until) {
+        await vm.bash(KILL_COMMAND, "Volle Tests beenden");
+        throw new Error("nach 60 Minuten nicht fertig, beendet");
+      }
+    }
+  }
+  async finish(commit, start2, results) {
+    const { green, tickets = {} } = this.read();
+    const at = start2.toISOString();
+    const red = results.filter((r) => !r.ok);
+    if (!red.length) {
+      this.write({ last: at, green: { commit, at, count: results.length }, red: void 0, tickets: {} });
+      this.deps.log(`Volle Tests gr\xFCn: ${results.length} Tests, ${this.tests.repo.mainBranch} (${commit.slice(0, 7)})`);
+      return;
+    }
+    const passed = new Set(results.filter((r) => r.ok).map((r) => r.name));
+    const known = Object.fromEntries(Object.entries(tickets).filter(([name]) => !passed.has(name)));
+    this.write({ last: at, red: { commit, at }, tickets: known });
+    this.deps.log(`Volle Tests: ${red.length} von ${results.length} zweimal rot: ${red.map((r) => r.name).join(", ")}`);
+    const fresh = [];
+    const back = /* @__PURE__ */ new Map();
+    for (const test of red) {
+      const id = known[test.name] ?? this.tickets.find(test.name);
+      if (!id) {
+        fresh.push(test);
+        continue;
+      }
+      known[test.name] = id;
+      const state = this.tickets.state(id);
+      if (state === "finished") back.set(id, [...back.get(id) ?? [], test.name]);
+      else this.deps.log(`${test.name}: ${state === "open" ? `Fehler-Ticket ${id} ist noch offen` : `Fehler-Ticket ${id} hast du archiviert`}, kein neues`);
+    }
+    for (const [id, names] of back) {
+      await this.tickets.giveBack(id, `Nach dem Zusammenf\xFChren ist der Test im vollen Lauf auf ${this.tests.repo.mainBranch} (${commit.slice(0, 7)}) wieder zweimal rot: ${names.join(", ")}. Damit keine Endlosschleife entsteht, legt das Skript kein neues Ticket an. Soll die KI es noch einmal versuchen, schieb das Ticket nach \u201EIn Progress\u201C.`);
+      this.deps.log(`${id}: Test nach der Behebung wieder rot, zur\xFCck an dich`);
+    }
+    if (fresh.length) {
+      const id = await this.tickets.create(this.title(fresh), this.body(fresh, commit, green?.commit), this.tests.repo.elements === "*" ? [] : this.tests.repo.elements.slice(0, 1));
+      for (const test of fresh) known[test.name] = id;
+      this.deps.log(`${id}: Fehler-Ticket f\xFCr ${fresh.length === 1 ? "einen roten Test" : `${fresh.length} rote Tests`} angelegt`);
+    }
+    this.write({ tickets: known });
+  }
+  title(red) {
+    return `${FAILURE_TITLE} ${red[0].name}${red.length > 1 ? ` und ${red.length - 1} weitere` : ""}`;
+  }
+  body(red, commit, green) {
+    const main2 = this.tests.repo.mainBranch;
+    const subjects = green ? this.git(["log", "--format=%s", `${green}..${commit}`]).stdout : "";
+    const suspects = ticketsIn(subjects);
+    return [
+      `Im vollen Testlauf auf ${main2} (${commit.slice(0, 7)}) zweimal rot, beim zweiten Mal einzeln:`,
+      "",
+      ...red.map((r) => `- ${r.name}${r.message ? `: ${r.message.slice(0, 500)}` : ""}`),
+      "",
+      green ? `Letzter gr\xFCner Stand: ${green.slice(0, 7)}. Seitdem auf ${main2}: ${suspects.length ? suspects.join(", ") : "keine Tickets, nur andere Commits"}.` : "Einen fr\xFCheren gr\xFCnen vollen Lauf gibt es nicht.",
+      "",
+      "Dies ist ein Fehler-Ticket: Lege daf\xFCr kein weiteres Fehler-Ticket an. Gelingt die Behebung nicht, Kommentar und nach \u201ETodo\u201C.",
+      "",
+      "## Subtasks",
+      "",
+      `- [ ] ${red.length === 1 ? "Der Test ist" : "Die Tests sind"} wieder gr\xFCn, die Ursache ist behoben (nicht der Test abgeschw\xE4cht)`,
+      "  [ASSIGNEE] ki"
+    ].join("\n");
+  }
+  /** Saturday 9:00, or later when the full tests of the day are not through before. */
+  async candidate() {
+    const now = this.deps.now();
+    const { rc, green } = this.read();
+    if (!rc) {
+      this.write({ rc: now.toISOString() });
+      return;
+    }
+    if (new Date(rc) >= lastSaturday(now)) return;
+    if (!green) {
+      this.write({ rc: now.toISOString() });
+      this.deps.log(`Kein ${RC_BRANCH}: Es gibt noch keinen Stand, auf dem alle Tests gr\xFCn waren`);
+      return;
+    }
+    const moved = await this.github.advance(this.tests.repo, RC_BRANCH, green.commit);
+    this.write({ rc: now.toISOString() });
+    this.deps.log(moved ? `${RC_BRANCH} steht jetzt auf ${green.commit.slice(0, 7)}, alle ${green.count} Tests gr\xFCn am ${this.when(green.at)}` : `${RC_BRANCH} bleibt auf ${green.commit.slice(0, 7)}: seitdem kein neuer gr\xFCner Stand`);
+  }
+};
+
+// src/cli/lib/ki/states.ts
+init_ki_limit();
+init_sessions();
+var NOTES = {
+  running: SESSION_RUNNING_NOTE,
+  offline: SESSION_OFFLINE_NOTE,
+  aborted: "abgebrochen",
+  questions: "beendet: R\xFCckfragen \u2192 Todo",
+  review: "beendet: fertig \u2192 Review",
+  // 📖 t150 Q.1 A: the AI could not prove one of its DODs and handed it to the user.
+  waitsForHuman: "beendet: wartet auf Human \u2192 Review",
+  notMerged: "beendet: nicht zusammengef\xFChrt \u2192 Todo",
+  // 📖 t143: both notes of a Backlog check start the same way, see isBacklogCheckNote.
+  checked: "beendet: gepr\xFCft",
+  checkedQuestions: "beendet: gepr\xFCft, R\xFCckfragen \u2192 Todo",
+  limit: LIMIT_NOTE,
+  noMove: "beendet: ohne Spaltenwechsel",
+  vmCrashed: `${SESSION_PAUSED_PREFIX}: VM abgest\xFCrzt`,
+  vmInUse: `${SESSION_PAUSED_PREFIX}: VM in Benutzung`
+};
+function isBacklogCheckNote(note) {
+  return (note ?? "").startsWith(NOTES.checked);
+}
+function modeMismatchNote(expected, actual) {
+  return `abgebrochen: Modus \u201E${expected}\u201C nicht \xFCbernommen (Claude Code meldet \u201E${actual}\u201C)`;
+}
+function vmBusyNote(holder) {
+  return `${SESSION_PAUSED_PREFIX}: VM belegt (${holder})`;
+}
+function isVmWaitNote(note) {
+  return note === NOTES.vmInUse || (note ?? "").startsWith(`${SESSION_PAUSED_PREFIX}: VM belegt`);
+}
+var FALLBACK_PAUSE_MINUTES = 30;
+function pausedNote(until) {
+  return until ? `${SESSION_PAUSED_PREFIX}: Nutzungslimit bis ${hhmm(until)}` : `${SESSION_PAUSED_PREFIX}: Nutzungslimit`;
+}
+var STATES = {
+  questions: { assignee: "Human", toReady: "never", again: "byChoice", colour: "green" },
+  review: { assignee: "Human", toReady: "never", again: "byChoice", colour: "green" },
+  moved: { assignee: "Human", toReady: "never", again: "byChoice", colour: "green" },
+  noMove: { assignee: "Human", toReady: "fromActive", again: "byChoice", colour: "green" },
+  // 📖 t143 Q.4 B: checked without a finding, it stays in the Backlog.
+  checked: { assignee: "Human", toReady: "never", again: "byChoice", colour: "green" },
+  limit: { assignee: "Money", toReady: "always", again: "byChoice", colour: "green" },
+  // 📖 t127 Q.2: a finished ticket stays in Review; the selection takes it again once its limit is raised.
+  limitReview: { assignee: "Money", toReady: "never", again: "byChoice", colour: "green" },
+  error: { assignee: "Human", toReady: "never", again: "afterRestart", colour: "green" },
+  paused: { assignee: null, toReady: "never", again: "afterWait", colour: "yellow" },
+  aborted: { assignee: null, toReady: "never", again: "afterPoll", colour: "yellow" },
+  vmBusy: { assignee: null, toReady: "never", again: "afterVmFree", colour: "yellow" },
+  vmCrashed: { assignee: null, toReady: "never", again: "afterPoll", colour: "yellow" },
+  vmInUse: { assignee: null, toReady: "never", again: "afterVmFree", colour: "yellow" }
+};
+function endState(end, statusBefore, statusAfter, roleOf, now) {
+  if (end.modeMismatch) return { kind: "error", note: modeMismatchNote(end.modeMismatch.expected, end.modeMismatch.actual) };
+  if (end.limitStop) return { kind: "limit", note: NOTES.limit };
+  if (end.vm?.kind === "crashed") return { kind: "vmCrashed", note: NOTES.vmCrashed };
+  const sameColumn = statusAfter.toLowerCase() === statusBefore.toLowerCase();
+  if (end.limitHang && sameColumn) return { kind: "paused", note: pausedNote(end.limitHang), waitUntil: end.limitHang };
+  const failed = !end.limitHang && (end.resultError || end.code !== 0);
+  if (failed && end.usageLimit) {
+    const until = end.usageLimit.until;
+    const waitUntil = until ?? new Date(now.getTime() + FALLBACK_PAUSE_MINUTES * 6e4);
+    return { kind: "paused", note: pausedNote(until), waitUntil };
+  }
+  if (end.vm?.kind === "busy" && sameColumn) return { kind: "vmBusy", note: vmBusyNote(end.vm.holder), holder: end.vm.holder };
+  if (end.vm?.kind === "inUse" && sameColumn) return { kind: "vmInUse", note: NOTES.vmInUse };
+  if (failed) return { kind: "aborted", note: NOTES.aborted };
+  if (sameColumn) return { kind: "noMove", note: NOTES.noMove };
+  const role = roleOf(statusAfter);
+  if (role === "ready") return { kind: "questions", note: NOTES.questions };
+  if (role === "review") return { kind: "review", note: NOTES.review };
+  return { kind: "moved", note: `beendet: \u2192 ${statusAfter}` };
+}
+
+// src/cli/lib/ki/board.ts
+function rowOfRun(whole, rows, key, eurPerUsd) {
+  const share = runShare(whole, rows.filter((r) => r.id === key.id && !isSameRun(r, key)), eurPerUsd);
+  if (!key.run) return share;
+  return { ...share, run: key.run, last: share.last > key.run ? share.last : key.run };
+}
+function rewriteTicketText(path, change) {
+  const text = readFileSync33(path, "utf8");
+  const next = change(text);
+  if (next === text) return false;
+  atomicWriteFileSync(path, next);
+  return true;
+}
+var Board = class {
+  constructor(kandownDir, claudeProjectsDir, deps) {
+    this.kandownDir = kandownDir;
+    this.claudeProjectsDir = claudeProjectsDir;
+    this.deps = deps;
+  }
+  kandownDir;
+  claudeProjectsDir;
+  deps;
+  config() {
+    return loadConfig(this.kandownDir);
+  }
+  roleOf(column) {
+    return resolveColumnRole(this.config(), column);
+  }
+  readTasks() {
+    const config = this.config();
+    const out = [];
+    for (const id of listTaskIds(this.kandownDir)) {
+      try {
+        const t = readTask(this.kandownDir, id, config.board.columns[0]);
+        const fm = t.frontmatter;
+        out.push({
+          id,
+          status: fm.status || config.board.columns[0] || "Backlog",
+          rank: typeof fm.rank === "string" ? fm.rank : void 0,
+          assignee: typeof fm.assignee === "string" ? fm.assignee : void 0,
+          archived: fm.archived === true,
+          elements: taskElements(fm.element),
+          dependsOn: normalizeDeps({ id, depends_on: fm.depends_on }, id),
+          sessions: typeof fm.sessions === "string" ? fm.sessions : void 0,
+          eurLimit: parseEurLimit(fm.eur_limit),
+          model: typeof fm.model === "string" && fm.model.trim() ? fm.model.trim() : void 0,
+          effort: parseEffort(fm.effort),
+          checklist: checklistState(t.body),
+          openForHuman: openForHuman(t.body),
+          created: typeof fm.created === "string" ? fm.created.trim() : void 0,
+          changedAt: this.changedAt(id, fm),
+          backlogChecked: typeof fm.backlog_checked === "string" && fm.backlog_checked.trim() !== ""
+        });
+      } catch {
+      }
+    }
+    return out;
+  }
+  /** 📖 t143: the file's own time counts too, an editor outside the board does not write `updated`. */
+  changedAt(id, fm) {
+    const path = findTaskPath(this.kandownDir, id);
+    return Math.max(taskTimestamp(fm) ?? 0, path ? statSync11(path).mtimeMs : 0);
+  }
+  /** t143: the Backlog check has looked at the ticket; it is not taken for a check again. */
+  async markBacklogChecked(id) {
+    await this.changeTask(id, (fm) => {
+      fm.backlog_checked = this.deps.now().toISOString();
+    });
+  }
+  readTask(id) {
+    return this.readTasks().find((t) => t.id === id);
+  }
+  /** Read, change and write the frontmatter of one ticket; retried, the board may write at the same moment. */
+  async changeTask(id, change) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const file = readTaskFile(this.kandownDir, id);
+        if (!file) return false;
+        const fm = { ...file.frontmatter, id };
+        change(fm);
+        atomicWriteFileSync(file.path, serializeTaskFile(stampUpdated(withDoneDate(fm, fm.status, this.config())), file.body));
+        return true;
+      } catch (e) {
+        this.deps.log(`${id}: Schreiben ins Ticket fehlgeschlagen (${e.message}), neuer Versuch`);
+        await this.deps.sleep(1e3);
+      }
+    }
+    return false;
+  }
+  async writeSession(id, record, assignee) {
+    await this.changeTask(id, (fm) => {
+      fm.sessions = upsertSession(fm.sessions, record);
+      if (assignee) fm.assignee = assignee;
+    });
+  }
+  /**
+   * The row of a run with fresh numbers: the session's log minus the rows of its
+   * earlier runs (Q.38 B). Without a log the old row, or an empty one.
+   */
+  sessionRecord(ticket, key, note) {
+    const rows = parseSessions(this.readTask(ticket)?.sessions);
+    const eurPerUsd = this.config().agent?.eurPerUsd;
+    const whole = readSessionRecord(this.claudeProjectsDir, key.id, { eurPerUsd, source: "claude-code", note });
+    if (!whole) return { ...rows.find((r) => isSameRun(r, key)) ?? this.emptyRow(key), note };
+    return rowOfRun(whole, rows, key, eurPerUsd);
+  }
+  emptyRow(key) {
+    return { ...key, last: this.deps.now().toISOString(), input: 0, cacheWrite: 0, cacheRead: 0, output: 0, source: "claude-code" };
+  }
+  /** State "läuft": assignee KI, a new row for this run with the note. */
+  async markRunning(id, key) {
+    await this.writeSession(id, { ...this.emptyRow(key), note: NOTES.running }, ASSIGNEE_KI);
+  }
+  /** Only the note of a run's row changes (usage-limit pause during a run); numbers from the log. */
+  async noteSession(id, key, note) {
+    await this.writeSession(id, this.sessionRecord(id, key, note));
+  }
+  /**
+   * Claude Code goes on under its own session id: the rows of the planned id
+   * belong to the new one. A row the new id already has for the same run stays.
+   */
+  async renameSession(id, from, to) {
+    await this.changeTask(id, (fm) => {
+      const rows = parseSessions(fm.sessions);
+      fm.sessions = serializeSessions(rows.filter((r) => r.id !== from || !rows.some((other) => isSameRun(other, { id: to, run: r.run }))).map((r) => r.id === from ? { ...r, id: to } : r));
+    });
+  }
+  /**
+   * t107 Q.34: a comment on the ticket (t149: before, a line in its report).
+   * Used when the AI stopped without moving the ticket, so the user sees why.
+   */
+  async addComment(id, text) {
+    await this.changeTask(id, (fm) => {
+      fm.comments = serializeComments([...parseComments(fm.comments), newComment(COMMENT_KI, text, this.deps.now())]);
+    });
+  }
+  /**
+   * t159: a ticket in Done whose code is not in the main branch goes back to Todo, to the user.
+   * 📖 First the move: refused, it would otherwise get the same comment on every pass.
+   */
+  async giveBack(id, missing) {
+    const ready = resolveColumnNameByRole(this.config(), "ready");
+    const moved = ready ? moveTaskToColumnDetailed(this.kandownDir, id, ready) : null;
+    if (!moved?.ok) return;
+    await this.changeTask(id, (fm) => {
+      fm.assignee = ASSIGNEE_HUMAN;
+    });
+    await this.addComment(id, `Zur\xFCck nach \u201E${ready}\u201C: Das Ticket stand auf \u201EDone\u201C, aber sein Code ist nicht im Hauptzweig. Gel\xF6scht wurde nichts.
+
+${missing.map((line) => `- ${line}`).join("\n")}
+
+Zum Zusammenf\xFChren nach \u201EIn Progress\u201C schieben. Wird der Code nicht mehr gebraucht: Ticket archivieren, dann sichert das Skript ihn auf GitHub und r\xE4umt auf.`);
+    this.deps.log(`${id}: in Done, aber nicht zusammengef\xFChrt, zur\xFCck nach ${ready}`);
+  }
+  /** t158: the failure tickets of the full tests (block 9). */
+  failureTickets() {
+    const isLast = (task) => this.roleOf(task.status) === "terminal";
+    return {
+      state: (id) => {
+        const task = this.readTask(id);
+        return !task || task.archived ? "gone" : isLast(task) ? "finished" : "open";
+      },
+      find: (test) => this.readTasks().find((task) => {
+        if (task.archived || isLast(task)) return false;
+        const { frontmatter, body } = readTask(this.kandownDir, task.id);
+        const name = new RegExp(`(?<![\\w])${test.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w])`);
+        return String(frontmatter.title ?? "").startsWith(FAILURE_TITLE) && name.test(`${frontmatter.title}
+${body}`);
+      })?.id ?? null,
+      create: async (title2, text, elements) => {
+        const id = createTaskInBoard(this.kandownDir, title2, resolveColumnNameByRole(this.config(), "active"));
+        const file = readTaskFile(this.kandownDir, id);
+        if (!file) throw new Error(`Fehler-Ticket ${id} nicht lesbar`);
+        const element = elementsValue(elements);
+        const fm = { ...file.frontmatter, id, category: "BUG", ...element === void 0 ? {} : { element } };
+        atomicWriteFileSync(file.path, serializeTaskFile(fm, text));
+        return id;
+      },
+      giveBack: async (id, text) => {
+        const ready = resolveColumnNameByRole(this.config(), "ready");
+        if (ready) moveTaskToColumnDetailed(this.kandownDir, id, ready);
+        await this.changeTask(id, (fm) => {
+          fm.assignee = ASSIGNEE_HUMAN;
+        });
+        await this.addComment(id, text);
+      }
+    };
+  }
+  /**
+   * Writes a state of the table (states.ts): the session row with the note,
+   * the assignee and, in the script's own cases, the move to Todo.
+   * `row` null = no session row (the ticket has none yet): only the assignee.
+   */
+  async applyState(id, outcome, row, fromActiveColumn) {
+    const rule = STATES[outcome.kind];
+    const names = { KI: ASSIGNEE_KI, Human: ASSIGNEE_HUMAN, Money: ASSIGNEE_MONEY };
+    const assignee = rule.assignee ? names[rule.assignee] : void 0;
+    if (row) await this.writeSession(id, { ...row, note: outcome.note }, assignee);
+    else if (assignee) await this.changeTask(id, (fm) => {
+      fm.assignee = assignee;
+    });
+    const move = rule.toReady === "always" || rule.toReady === "fromActive" && fromActiveColumn;
+    if (move) {
+      const ready = resolveColumnNameByRole(this.config(), "ready");
+      if (ready) moveTaskToColumnDetailed(this.kandownDir, id, ready);
+    }
+  }
+};
+
+// src/cli/lib/ki/instance.ts
+init_atomic_write();
+import { existsSync as existsSync34, mkdirSync as mkdirSync20, readFileSync as readFileSync34, rmSync as rmSync8, writeFileSync as writeFileSync15 } from "fs";
+import { join as join42 } from "path";
+var Instance = class {
+  constructor(stateDir, projectRoot, deps) {
+    this.deps = deps;
+    this.path = join42(stateDir, `instanz-${claudeProjectKey(projectRoot)}.json`);
+  }
+  deps;
+  path;
+  read() {
+    try {
+      const parsed = JSON.parse(readFileSync34(this.path, "utf8"));
+      return typeof parsed.pid === "number" ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+  record(mode, status) {
+    const now = this.deps.now().toISOString();
+    return { pid: this.deps.pid, started: now, mode, status, updated: now };
+  }
+  acquire(mode) {
+    mkdirSync20(join42(this.path, ".."), { recursive: true });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        writeFileSync15(this.path, JSON.stringify(this.record(mode, { activity: "startet" })), { flag: "wx" });
+        return { ok: true };
+      } catch (e) {
+        if (e.code !== "EEXIST") throw e;
+      }
+      const other2 = this.read();
+      if (other2 && other2.pid !== this.deps.pid && this.deps.isScriptAlive(other2.pid)) return { ok: false, other: other2 };
+      rmSync8(this.path, { force: true });
+    }
+    const other = this.read();
+    return other ? { ok: false, other } : { ok: false, other: this.record(mode, { activity: "unbekannt" }) };
+  }
+  /** Ends the running script and takes its place. Fails when it has not ended within `timeoutMs`. */
+  async replace(mode, timeoutMs = 12e4) {
+    const first = this.acquire(mode);
+    if (first.ok) return first;
+    this.deps.sendStop(first.other.pid);
+    for (let waited = 0; waited < timeoutMs; waited += 500) {
+      await this.deps.sleep(500);
+      if (!existsSync34(this.path) || !this.deps.isScriptAlive(first.other.pid)) {
+        const next = this.acquire(mode);
+        if (next.ok) return next;
+      }
+    }
+    return this.acquire(mode);
+  }
+  update(status) {
+    const current = this.read();
+    if (!current || current.pid !== this.deps.pid) return;
+    atomicWriteFileSync(this.path, JSON.stringify({ ...current, status, updated: this.deps.now().toISOString() }));
+  }
+  release() {
+    const current = this.read();
+    if (current && current.pid === this.deps.pid) rmSync8(this.path, { force: true });
+  }
+};
+function dayTime(iso) {
+  if (!iso) return "?";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "?";
+  return `${d.getDate()}.${d.getMonth() + 1}. ${hhmm(d)}`;
+}
+function describeInstance(other, requestedMode = other.mode) {
+  const s = other.status ?? { activity: "?" };
+  const one = (ticket, sessionId, since) => `${ticket}${sessionId ? ` (Session ${sessionId.slice(0, 8)}\u2026, seit ${dayTime(since)})` : ""}`;
+  const runs = s.runs?.length ? s.runs : s.ticket ? [{ ticket: s.ticket, sessionId: s.sessionId, since: s.since }] : [];
+  const now = runs.length === 0 ? [`  Jetzt: ${s.activity}`] : runs.length === 1 ? [`  Jetzt: ${s.activity} ${one(runs[0].ticket, runs[0].sessionId, runs[0].since)}`] : [`  Jetzt: ${runs.length} L\xE4ufe`, ...runs.map((r) => `    ${one(r.ticket, r.sessionId, r.since)}`)];
+  return [
+    `kandown ki l\xE4uft schon f\xFCr dieses Projekt (Prozess ${other.pid}, seit ${dayTime(other.started)}, Modus \u201E${other.mode}\u201C).`,
+    ...now,
+    `  Stand von ${dayTime(other.updated)}`,
+    `Die laufende Instanz beenden und neu starten: kandown ki --modus ${requestedMode} --ersetzen`
+  ];
+}
+
+// src/cli/lib/ki/live.ts
+var logs = /* @__PURE__ */ new Map();
+function sessionNumbers(claudeProjectsDir, sessionId, eurPerUsd) {
+  const { main: main2, subagents } = findSessionLogFiles(claudeProjectsDir, sessionId);
+  if (!main2) return null;
+  const stamp = [String(eurPerUsd), ...[main2, ...subagents].map((file) => `${file} ${statSync12(file).size}`)].join("\n");
+  const known = logs.get(sessionId);
+  if (known?.stamp === stamp) return known.record;
+  const record = readSessionRecord(claudeProjectsDir, sessionId, { eurPerUsd, source: "claude-code", note: NOTES.running });
+  logs.set(sessionId, { stamp, record });
+  return record;
+}
+function processCommands(pids) {
+  const commands = /* @__PURE__ */ new Map();
+  const valid = pids.filter((pid) => Number.isInteger(pid) && pid > 0);
+  if (!valid.length) return commands;
+  const r = spawnSync4("ps", ["-p", valid.join(","), "-o", "pid=,command="], { encoding: "utf8" });
+  for (const line of (r.stdout ?? "").split("\n")) {
+    const m = line.match(/^\s*(\d+)\s+(.*)$/);
+    if (m) commands.set(Number(m[1]), m[2] ?? "");
+  }
+  return commands;
+}
+function readKiLive(kandownDir, commandsOf = processCommands, settings = loadKiSettings(kandownDir)) {
+  const projectRoot = resolve14(kandownDir, "..");
+  const runs = new RunRegistry(settings.stateDir, claudeProjectKey(projectRoot)).all();
+  const script = new Instance(settings.stateDir, projectRoot, {
+    pid: -1,
+    now: () => /* @__PURE__ */ new Date(),
+    isScriptAlive: () => false,
+    sendStop: () => void 0,
+    sleep: () => Promise.resolve()
+  }).read();
+  const commands = commandsOf([...runs.map((r) => r.pid), ...script ? [script.pid] : []]);
+  const alive = runs.filter((r) => /claude/i.test(commands.get(r.pid) ?? ""));
+  const rows = {};
+  if (alive.length) {
+    const eurPerUsd = loadConfig(kandownDir).agent?.eurPerUsd;
+    for (const id of logs.keys()) if (!alive.some((r) => r.sessionId === id)) logs.delete(id);
+    for (const r of alive) {
+      try {
+        const whole = sessionNumbers(settings.claudeProjectsDir, r.sessionId, eurPerUsd);
+        if (!whole) continue;
+        const written = parseSessions(readTaskFile(kandownDir, r.ticket)?.frontmatter.sessions);
+        rows[r.ticket] = rowOfRun(whole, written, { id: r.sessionId, run: r.started }, eurPerUsd);
+      } catch {
+      }
+    }
+  }
+  return {
+    script: !!script && /\bki\b/.test(commands.get(script.pid) ?? ""),
+    tickets: alive.map((r) => r.ticket),
+    rows
+  };
+}
+
 // src/cli/lib/agent/model-catalog.ts
-import { spawn as spawn8 } from "child_process";
+import { spawn as spawn10 } from "child_process";
 var BASELINE_MODELS = {
   claude: ["opus", "sonnet", "haiku"],
   codex: ["gpt-5.6", "gpt-5.5"],
@@ -12068,8 +16306,8 @@ function mergeModels(baseline, discovered) {
   return { models: [...merged.values()], source: "discovered" };
 }
 async function discoverAcpModels(binPath, protocolArgs) {
-  return new Promise((resolve12) => {
-    const child = spawn8(binPath, [...protocolArgs], {
+  return new Promise((resolve18) => {
+    const child = spawn10(binPath, [...protocolArgs], {
       cwd: process.cwd(),
       stdio: ["pipe", "pipe", "ignore"]
     });
@@ -12082,7 +16320,7 @@ async function discoverAcpModels(binPath, protocolArgs) {
       clearTimeout(timer);
       child.removeAllListeners();
       if (!child.killed) child.kill();
-      resolve12(result);
+      resolve18(result);
     };
     const timer = setTimeout(() => finish(null), DISCOVERY_TIMEOUT_MS);
     const send = (message) => {
@@ -12139,11 +16377,11 @@ async function discoverAcpModels(binPath, protocolArgs) {
 init_workflows_store();
 
 // src/cli/lib/daemon-auth.ts
-import { randomBytes, timingSafeEqual } from "crypto";
+import { randomBytes as randomBytes2, timingSafeEqual } from "crypto";
 var TOKEN_HEADER = "X-Kandown-Token";
 var TOKEN_QUERY = "token";
 function generateToken() {
-  return randomBytes(32).toString("hex");
+  return randomBytes2(32).toString("hex");
 }
 function extractToken(req, url) {
   const headerValue = req.headers[TOKEN_HEADER.toLowerCase()];
@@ -12199,7 +16437,7 @@ function buildMentionSections(kandownDir, mentionedTaskIds) {
     const taskPath = findTaskPath(kandownDir, id);
     if (!taskPath) continue;
     try {
-      const content = readFileSync24(taskPath, "utf8");
+      const content = readFileSync35(taskPath, "utf8");
       const title2 = parseTaskFile(content).frontmatter.title || `Task ${id}`;
       sections += `## Task ${id}: ${title2}
 
@@ -12289,11 +16527,11 @@ function getAutopilotOrchestrator(kandownDir) {
   return autopilotOrchestrator;
 }
 var gitWorkTreeCache = /* @__PURE__ */ new Map();
-var execFileAsync2 = promisify2(execFile2);
+var execFileAsync2 = promisify3(execFile3);
 async function isGitWorkTree(projectRoot) {
   const cached2 = gitWorkTreeCache.get(projectRoot);
   if (cached2 !== void 0) return cached2;
-  let inside = existsSync25(join33(projectRoot, ".git"));
+  let inside = existsSync35(join43(projectRoot, ".git"));
   if (!inside) {
     try {
       const { stdout } = await execFileAsync2("git", ["rev-parse", "--is-inside-work-tree"], {
@@ -12316,7 +16554,7 @@ function handleCors(res) {
   res.writeHead(204, corsHeaders(localPort(res)));
   res.end();
 }
-function writeJson(res, status, data) {
+function writeJson2(res, status, data) {
   res.writeHead(status, {
     "Content-Type": "application/json",
     ...corsHeaders(localPort(res))
@@ -12343,15 +16581,15 @@ function readRequestBody(req) {
 }
 function syncProjectKandownHtml(kandownDir) {
   try {
-    const projectHtml = join33(kandownDir, "kandown.html");
-    const distHtml = join33(PKG_ROOT, "dist", "index.html");
-    if (!existsSync25(distHtml)) return false;
-    if (!existsSync25(projectHtml)) {
+    const projectHtml = join43(kandownDir, "kandown.html");
+    const distHtml = join43(PKG_ROOT, "dist", "index.html");
+    if (!existsSync35(distHtml)) return false;
+    if (!existsSync35(projectHtml)) {
       copyFileSync3(distHtml, projectHtml);
       return true;
     }
-    const currentContent = readFileSync24(projectHtml, "utf8");
-    const newContent = readFileSync24(distHtml, "utf8");
+    const currentContent = readFileSync35(projectHtml, "utf8");
+    const newContent = readFileSync35(distHtml, "utf8");
     if (currentContent !== newContent) {
       atomicWriteFileSync(projectHtml, newContent);
       return true;
@@ -12362,7 +16600,7 @@ function syncProjectKandownHtml(kandownDir) {
 }
 function readDaemonPort(kandownDir) {
   try {
-    const raw = JSON.parse(readFileSync24(join33(kandownDir, "daemon.json"), "utf8"));
+    const raw = JSON.parse(readFileSync35(join43(kandownDir, "daemon.json"), "utf8"));
     return typeof raw.port === "number" && Number.isInteger(raw.port) ? raw.port : null;
   } catch {
     return null;
@@ -12387,7 +16625,7 @@ setTimeout(() => {
 }, 350);
 `;
   res.on("finish", () => {
-    const child = spawn9(process.execPath, ["-e", launcher, process.execPath, cliPath, ...args], {
+    const child = spawn11(process.execPath, ["-e", launcher, process.execPath, cliPath, ...args], {
       detached: true,
       stdio: "ignore",
       env: { ...process.env, KANDOWN_DAEMON: "1" }
@@ -12400,7 +16638,7 @@ async function handleApi(req, res, url, kandownDir) {
   const path = url.pathname;
   const method = req.method || "GET";
   if (path === "/api/daemon" && method === "GET") {
-    return writeJson(res, 200, {
+    return writeJson2(res, 200, {
       ok: true,
       pid: process.pid,
       kandownDir,
@@ -12411,14 +16649,14 @@ async function handleApi(req, res, url, kandownDir) {
   }
   if (!authenticateHttp(req, url, res)) return;
   if (path === "/api/version" && method === "GET") {
-    return writeJson(res, 200, {
+    return writeJson2(res, 200, {
       version: getCurrentVersion()
     });
   }
   if (path === "/api/git" && method === "GET") {
     const projectRoot = getProjectRoot(kandownDir);
     const inside = await isGitWorkTree(projectRoot);
-    if (!inside) return writeJson(res, 200, { branch: null, worktree: false });
+    if (!inside) return writeJson2(res, 200, { branch: null, worktree: false });
     let branch = null;
     let worktree = false;
     try {
@@ -12432,16 +16670,16 @@ async function handleApi(req, res, url, kandownDir) {
       branch = null;
     }
     try {
-      worktree = statSync8(join33(projectRoot, ".git")).isFile();
+      worktree = statSync13(join43(projectRoot, ".git")).isFile();
     } catch {
       worktree = false;
     }
-    return writeJson(res, 200, { branch, worktree });
+    return writeJson2(res, 200, { branch, worktree });
   }
   if (path === "/api/update/check" && method === "GET") {
     const current = getCurrentVersion();
-    const latest = await new Promise((resolve12) => {
-      const child = spawn9("npm", ["view", "kandown", "version"], {
+    const latest = await new Promise((resolve18) => {
+      const child = spawn11("npm", ["view", "kandown", "version"], {
         timeout: 4e3,
         stdio: ["pipe", "pipe", "pipe"],
         env: { ...process.env },
@@ -12453,16 +16691,16 @@ async function handleApi(req, res, url, kandownDir) {
       });
       child.stderr.on("data", () => {
       });
-      child.on("error", () => resolve12(null));
+      child.on("error", () => resolve18(null));
       child.on("close", (code) => {
-        if (code !== 0) return resolve12(null);
-        resolve12(stdout.trim().replace(/^"|"$/g, "") || null);
+        if (code !== 0) return resolve18(null);
+        resolve18(stdout.trim().replace(/^"|"$/g, "") || null);
       });
     });
     const installed = getInstalledVersion() ?? current;
     const updateAvailable = latest ? semverGt(latest, installed) > 0 : false;
     const restartRequired = semverGt(installed, current) > 0;
-    return writeJson(res, 200, {
+    return writeJson2(res, 200, {
       current: installed,
       running: current,
       latest: latest || installed,
@@ -12472,8 +16710,8 @@ async function handleApi(req, res, url, kandownDir) {
   }
   if (path === "/api/update/apply" && method === "POST") {
     const current = getCurrentVersion();
-    const latest = await new Promise((resolve12) => {
-      const child = spawn9("npm", ["view", "kandown", "version"], {
+    const latest = await new Promise((resolve18) => {
+      const child = spawn11("npm", ["view", "kandown", "version"], {
         timeout: 4e3,
         stdio: ["pipe", "pipe", "pipe"],
         env: { ...process.env },
@@ -12483,18 +16721,18 @@ async function handleApi(req, res, url, kandownDir) {
       child.stdout.on("data", (d) => {
         stdout += d;
       });
-      child.on("error", () => resolve12(null));
-      child.on("close", (code) => resolve12(code === 0 ? stdout.trim() : null));
+      child.on("error", () => resolve18(null));
+      child.on("close", (code) => resolve18(code === 0 ? stdout.trim() : null));
     });
     const targetVersion = latest || current;
     const ok = await performGlobalPackageUpdate(`kandown@${targetVersion}`);
     syncProjectKandownHtml(kandownDir);
     if (ok) {
       restartDaemonAfterUpdateResponse(res, kandownDir);
-      writeJson(res, 200, { ok: true, version: targetVersion, message: "Update installed successfully; daemon is restarting" });
+      writeJson2(res, 200, { ok: true, version: targetVersion, message: "Update installed successfully; daemon is restarting" });
       broadcastSseEvent({ type: "update", version: targetVersion });
     } else {
-      writeJson(res, 500, { ok: false, message: "Global package installation failed" });
+      writeJson2(res, 500, { ok: false, message: "Global package installation failed" });
     }
     return;
   }
@@ -12516,8 +16754,8 @@ async function handleApi(req, res, url, kandownDir) {
   if (path === "/api/board") {
     if (method === "GET") {
       const tasksDir = getTasksDir(kandownDir);
-      const boardPath = join33(tasksDir, "board.md");
-      const text = existsSync25(boardPath) ? readFileSync24(boardPath, "utf8") : "";
+      const boardPath = join43(tasksDir, "board.md");
+      const text = existsSync35(boardPath) ? readFileSync35(boardPath, "utf8") : "";
       return writeText(res, 200, text);
     }
     if (method === "PUT") {
@@ -12527,17 +16765,17 @@ async function handleApi(req, res, url, kandownDir) {
       });
       req.on("end", () => {
         const tasksDir = getTasksDir(kandownDir);
-        if (!existsSync25(tasksDir)) mkdirSync13(tasksDir, { recursive: true });
-        atomicWriteFileSync(join33(tasksDir, "board.md"), body);
+        if (!existsSync35(tasksDir)) mkdirSync21(tasksDir, { recursive: true });
+        atomicWriteFileSync(join43(tasksDir, "board.md"), body);
         broadcastSseEvent({ type: "board" });
-        writeJson(res, 200, { ok: true });
+        writeJson2(res, 200, { ok: true });
       });
       return;
     }
   }
   if (path === "/api/config") {
     if (method === "GET") {
-      return writeJson(res, 200, loadConfig(kandownDir));
+      return writeJson2(res, 200, loadConfig(kandownDir));
     }
     if (method === "PUT") {
       let body = "";
@@ -12553,24 +16791,31 @@ async function handleApi(req, res, url, kandownDir) {
             extensionHostDir = null;
           }
           broadcastSseEvent({ type: "config" });
-          writeJson(res, 200, { ok: true });
+          writeJson2(res, 200, { ok: true });
         } catch (error) {
-          writeJson(res, 400, { error: error instanceof Error ? error.message : String(error) });
+          writeJson2(res, 400, { error: error instanceof Error ? error.message : String(error) });
         }
       });
       return;
     }
   }
+  if (path === "/api/ki/limit" && method === "GET") {
+    try {
+      return writeJson2(res, 200, { eur: loadKiSettings(kandownDir).eurLimit });
+    } catch (error) {
+      return writeJson2(res, 500, { error: error instanceof Error ? error.message : String(error) });
+    }
+  }
   if (path === "/api/instructions") {
-    const instructionsPath = join33(kandownDir, "kandown_work.md");
-    if (method === "GET") return writeText(res, 200, existsSync25(instructionsPath) ? readFileSync24(instructionsPath, "utf8") : "");
+    const instructionsPath = join43(kandownDir, "kandown_work.md");
+    if (method === "GET") return writeText(res, 200, existsSync35(instructionsPath) ? readFileSync35(instructionsPath, "utf8") : "");
     if (method === "PUT") {
       try {
         atomicWriteFileSync(instructionsPath, await readRequestBody(req));
         broadcastSseEvent({ type: "instructions" });
-        return writeJson(res, 200, { ok: true });
+        return writeJson2(res, 200, { ok: true });
       } catch (error) {
-        return writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) });
+        return writeJson2(res, 500, { error: error instanceof Error ? error.message : String(error) });
       }
     }
   }
@@ -12584,14 +16829,14 @@ async function handleApi(req, res, url, kandownDir) {
       const reason = !skill.valid ? skill.errors.join("; ") : wrongWorkflow ? `Compatible with: ${skill.compatibleWorkflows?.join(", ")}` : missingRole ? `Requires column role: ${missingRole}` : void 0;
       return { ...skill, active: active.has(skill.id), compatible: !reason, ...reason ? { compatibilityReason: reason } : {} };
     });
-    return writeJson(res, 200, { skills });
+    return writeJson2(res, 200, { skills });
   }
   if (path === "/api/workflows" && method === "GET") {
     try {
       const config = loadConfig(kandownDir);
       const selected = loadWorkflowById(kandownDir, config.workflow.active);
       const compiled = compileProjectKandownWork(kandownDir);
-      return writeJson(res, 200, {
+      return writeJson2(res, 200, {
         workflows: listWorkflowPackages(kandownDir),
         selected,
         preview: compiled.markdown,
@@ -12600,33 +16845,33 @@ async function handleApi(req, res, url, kandownDir) {
         boardPresetPreview: selected.boardPreset ? previewBoardPreset(kandownDir, selected.manifest.id) : null
       });
     } catch (error) {
-      return writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) });
+      return writeJson2(res, 500, { error: error instanceof Error ? error.message : String(error) });
     }
   }
   if (path === "/api/workflows/registry" && method === "GET") {
-    return writeJson(res, 200, await fetchWorkflowRegistry());
+    return writeJson2(res, 200, await fetchWorkflowRegistry());
   }
   if (path === "/api/workflows/install" && method === "POST") {
     try {
       const body = JSON.parse(await readRequestBody(req));
-      if (!body.entry) return writeJson(res, 400, { ok: false, error: "Registry entry is required." });
+      if (!body.entry) return writeJson2(res, 400, { ok: false, error: "Registry entry is required." });
       const result = await installStoreWorkflow(kandownDir, body.entry);
       broadcastSseEvent({ type: "workflows" });
-      return writeJson(res, result.ok ? 200 : 400, result);
+      return writeJson2(res, result.ok ? 200 : 400, result);
     } catch (error) {
-      return writeJson(res, 400, { ok: false, error: error instanceof Error ? error.message : String(error) });
+      return writeJson2(res, 400, { ok: false, error: error instanceof Error ? error.message : String(error) });
     }
   }
   if (path === "/api/workflows/update" && method === "POST") {
     try {
       const body = JSON.parse(await readRequestBody(req));
-      if (!body.entry) return writeJson(res, 400, { ok: false, error: "Registry entry is required." });
-      if (body.confirm !== true) return writeJson(res, 200, { ok: true, preview: await previewWorkflowUpdate(kandownDir, body.entry) });
+      if (!body.entry) return writeJson2(res, 400, { ok: false, error: "Registry entry is required." });
+      if (body.confirm !== true) return writeJson2(res, 200, { ok: true, preview: await previewWorkflowUpdate(kandownDir, body.entry) });
       const result = await applyWorkflowUpdate(kandownDir, body.entry, true);
       broadcastSseEvent({ type: "workflows" });
-      return writeJson(res, result.ok ? 200 : 400, result);
+      return writeJson2(res, result.ok ? 200 : 400, result);
     } catch (error) {
-      return writeJson(res, 400, { ok: false, error: error instanceof Error ? error.message : String(error) });
+      return writeJson2(res, 400, { ok: false, error: error instanceof Error ? error.message : String(error) });
     }
   }
   if (path.startsWith("/api/workflows/") && method === "POST") {
@@ -12635,80 +16880,80 @@ async function handleApi(req, res, url, kandownDir) {
     try {
       body = JSON.parse(await readRequestBody(req));
     } catch (error) {
-      return writeJson(res, 400, { error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}` });
+      return writeJson2(res, 400, { error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}` });
     }
-    if (typeof body.id !== "string") return writeJson(res, 400, { error: "Workflow id is required." });
+    if (typeof body.id !== "string") return writeJson2(res, 400, { error: "Workflow id is required." });
     try {
       if (action === "use") {
         const workflow = loadWorkflowById(kandownDir, body.id);
         const missing = missingWorkflowRoles(kandownDir, workflow);
-        if (missing.length > 0) return writeJson(res, 409, { error: `Missing required column roles: ${missing.join(", ")}.`, missing, boardPresetPreview: workflow.boardPreset ? previewBoardPreset(kandownDir, body.id) : null });
+        if (missing.length > 0) return writeJson2(res, 409, { error: `Missing required column roles: ${missing.join(", ")}.`, missing, boardPresetPreview: workflow.boardPreset ? previewBoardPreset(kandownDir, body.id) : null });
         const config = loadConfig(kandownDir);
         config.workflow.active = workflow.manifest.id;
         saveConfig(kandownDir, config);
         broadcastSseEvent({ type: "config" });
-        return writeJson(res, 200, { ok: true });
+        return writeJson2(res, 200, { ok: true });
       }
       if (action === "fork") {
         const workflow = forkWorkflow(kandownDir, body.id);
         broadcastSseEvent({ type: "workflows" });
-        return writeJson(res, 200, { ok: true, workflow });
+        return writeJson2(res, 200, { ok: true, workflow });
       }
       if (action === "edit") {
-        if (typeof body.path !== "string" || typeof body.content !== "string") return writeJson(res, 400, { error: "path and content are required." });
+        if (typeof body.path !== "string" || typeof body.content !== "string") return writeJson2(res, 400, { error: "path and content are required." });
         const workflow = updateLocalWorkflowFile(kandownDir, body.id, body.path, body.content);
         broadcastSseEvent({ type: "workflows" });
-        return writeJson(res, 200, { ok: true, workflow });
+        return writeJson2(res, 200, { ok: true, workflow });
       }
       if (action === "apply-preset") {
         const preview = previewBoardPreset(kandownDir, body.id);
-        if (body.confirm !== true) return writeJson(res, 409, { error: "Explicit confirmation is required.", preview });
+        if (body.confirm !== true) return writeJson2(res, 409, { error: "Explicit confirmation is required.", preview });
         const applied = applyBoardPreset(kandownDir, body.id);
         broadcastSseEvent({ type: "config" });
         broadcastSseEvent({ type: "board" });
-        return writeJson(res, 200, { ok: true, preview: applied });
+        return writeJson2(res, 200, { ok: true, preview: applied });
       }
-      return writeJson(res, 404, { error: "Unknown workflow action." });
+      return writeJson2(res, 404, { error: "Unknown workflow action." });
     } catch (error) {
-      return writeJson(res, 400, { error: error instanceof Error ? error.message : String(error) });
+      return writeJson2(res, 400, { error: error instanceof Error ? error.message : String(error) });
     }
   }
   if (path === "/api/tasks" && method === "GET") {
-    return writeJson(res, 200, listTaskIds(kandownDir));
+    return writeJson2(res, 200, listTaskIds(kandownDir));
   }
   if (path === "/api/agents" && method === "GET") {
-    return writeJson(res, 200, detectCatalogJSON(kandownDir));
+    return writeJson2(res, 200, detectCatalogJSON(kandownDir));
   }
   if (path === "/api/agent/harnesses" && method === "GET") {
-    return writeJson(res, 200, detectHarnessesJSON());
+    return writeJson2(res, 200, detectHarnessesJSON());
   }
   if (path === "/api/agent/runners" && method === "GET") {
-    return writeJson(res, 200, { runners: getRunnerRegistry(kandownDir).describe() });
+    return writeJson2(res, 200, { runners: getRunnerRegistry(kandownDir).describe() });
   }
   if (path === "/api/agent/runs" && method === "GET") {
-    return writeJson(res, 200, { runs: await getRunnerRegistry(kandownDir).runs() });
+    return writeJson2(res, 200, { runs: await getRunnerRegistry(kandownDir).runs() });
   }
   if (path === "/api/agent/runs" && method === "POST") {
     let body;
     try {
       body = JSON.parse(await readRequestBody(req));
     } catch (error) {
-      return writeJson(res, 400, { error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}` });
+      return writeJson2(res, 400, { error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}` });
     }
     if (typeof body.taskId !== "string" || !body.taskId.trim()) {
-      return writeJson(res, 400, { error: "taskId is required" });
+      return writeJson2(res, 400, { error: "taskId is required" });
     }
     if (typeof body.agentId !== "string" || !body.agentId.trim()) {
-      return writeJson(res, 400, { error: "agentId is required" });
+      return writeJson2(res, 400, { error: "agentId is required" });
     }
     const runnerId = typeof body.runner === "string" && body.runner.trim() ? body.runner.trim() : "default";
     const runner = getRunnerRegistry(kandownDir).get(runnerId);
-    if (!runner) return writeJson(res, 400, { error: `Unknown runner: ${runnerId}` });
+    if (!runner) return writeJson2(res, 400, { error: `Unknown runner: ${runnerId}` });
     try {
-      const run = await runner.start({ taskId: body.taskId.trim(), agentId: body.agentId.trim() });
-      return writeJson(res, 200, { run });
+      const run2 = await runner.start({ taskId: body.taskId.trim(), agentId: body.agentId.trim() });
+      return writeJson2(res, 200, { run: run2 });
     } catch (error) {
-      return writeJson(res, 400, { error: error instanceof Error ? error.message : String(error) });
+      return writeJson2(res, 400, { error: error instanceof Error ? error.message : String(error) });
     }
   }
   if (path === "/api/agent/runs/output" && method === "GET") {
@@ -12716,12 +16961,12 @@ async function handleApi(req, res, url, kandownDir) {
     const runId = url.searchParams.get("runId") ?? "";
     const lines = Math.min(Math.max(Number.parseInt(url.searchParams.get("lines") ?? "400", 10) || 400, 1), 2e3);
     const runner = getRunnerRegistry(kandownDir).get(runnerId);
-    if (!runner) return writeJson(res, 400, { error: `Unknown runner: ${runnerId}` });
-    if (!runId) return writeJson(res, 400, { error: "runId is required" });
+    if (!runner) return writeJson2(res, 400, { error: `Unknown runner: ${runnerId}` });
+    if (!runId) return writeJson2(res, 400, { error: "runId is required" });
     try {
-      return writeJson(res, 200, { output: await runner.read(runId, lines) });
+      return writeJson2(res, 200, { output: await runner.read(runId, lines) });
     } catch (error) {
-      return writeJson(res, 400, { error: error instanceof Error ? error.message : String(error) });
+      return writeJson2(res, 400, { error: error instanceof Error ? error.message : String(error) });
     }
   }
   if (path === "/api/agent/runs/stop" && method === "POST") {
@@ -12729,43 +16974,43 @@ async function handleApi(req, res, url, kandownDir) {
     try {
       body = JSON.parse(await readRequestBody(req));
     } catch (error) {
-      return writeJson(res, 400, { error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}` });
+      return writeJson2(res, 400, { error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}` });
     }
     const runnerId = typeof body.runner === "string" && body.runner.trim() ? body.runner.trim() : "default";
     if (typeof body.runId !== "string" || !body.runId.trim()) {
-      return writeJson(res, 400, { error: "runId is required" });
+      return writeJson2(res, 400, { error: "runId is required" });
     }
     const runner = getRunnerRegistry(kandownDir).get(runnerId);
-    if (!runner) return writeJson(res, 400, { error: `Unknown runner: ${runnerId}` });
+    if (!runner) return writeJson2(res, 400, { error: `Unknown runner: ${runnerId}` });
     try {
       await runner.stop(body.runId.trim());
-      return writeJson(res, 200, { ok: true });
+      return writeJson2(res, 200, { ok: true });
     } catch (error) {
-      return writeJson(res, 400, { error: error instanceof Error ? error.message : String(error) });
+      return writeJson2(res, 400, { error: error instanceof Error ? error.message : String(error) });
     }
   }
   if (path === "/api/agent/models" && method === "GET") {
     const harnessId = url.searchParams.get("harness") ?? "";
-    return writeJson(res, 200, await listHarnessModels(harnessId));
+    return writeJson2(res, 200, await listHarnessModels(harnessId));
   }
   if (path === "/api/agent/sessions" && method === "GET") {
-    return writeJson(res, 200, { sessions: listAgentSessions() });
+    return writeJson2(res, 200, { sessions: listAgentSessions() });
   }
   if (path === "/api/agent/sessions" && method === "POST") {
     let body;
     try {
       body = JSON.parse(await readRequestBody(req));
     } catch (error) {
-      return writeJson(res, 400, { error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}` });
+      return writeJson2(res, 400, { error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}` });
     }
     if (typeof body.harnessId !== "string" || !body.harnessId.trim()) {
-      return writeJson(res, 400, { error: "harnessId is required" });
+      return writeJson2(res, 400, { error: "harnessId is required" });
     }
     let model;
     if (typeof body.model === "string" && body.model.trim()) {
       model = body.model.trim();
       if (model.length > 80 || !/^[A-Za-z0-9._:\/-]+$/.test(model)) {
-        return writeJson(res, 400, { error: "Invalid model: use at most 80 characters of letters, digits, dot, underscore, colon, slash or dash" });
+        return writeJson2(res, 400, { error: "Invalid model: use at most 80 characters of letters, digits, dot, underscore, colon, slash or dash" });
       }
     }
     const taskId = typeof body.taskId === "string" && body.taskId.trim() ? body.taskId.trim() : void 0;
@@ -12774,14 +17019,14 @@ async function handleApi(req, res, url, kandownDir) {
     try {
       compiled = compileProjectKandownWork(kandownDir, taskId);
     } catch {
-      return writeJson(res, 404, { error: `Task not found: ${taskId}` });
+      return writeJson2(res, 404, { error: `Task not found: ${taskId}` });
     }
     const config = loadConfig(kandownDir);
     let prompt = compiled.markdown;
     let skillAutoApply = false;
     if (skillId) {
       const skill = findSessionSkill(kandownDir, skillId, config.workflow.skills);
-      if (!skill) return writeJson(res, 400, { error: `Unknown or inactive skill: ${skillId}` });
+      if (!skill) return writeJson2(res, 400, { error: `Unknown or inactive skill: ${skillId}` });
       prompt = buildSkillSessionPrompt(prompt, skill);
       skillAutoApply = skill.chat?.autoApply === true;
     }
@@ -12817,6 +17062,9 @@ ${message}`;
         harnessId: session.harnessId,
         title: titleOverride ?? indexEntryForPrompt(message ?? compiled.markdown),
         ...taskId ? { taskId } : {},
+        // 📖 t337 round 5: keep the user's opening prompt (capped) so a
+        // harness that dies before registering never eats the typed text.
+        ...message ? { promptPreview: message.slice(0, 400) } : {},
         createdAt: now,
         updatedAt: now
       };
@@ -12861,29 +17109,29 @@ ${message}`;
       });
       const responseBody = { session };
       if (!await isGitWorkTree(projectRoot)) responseBody.gitWarning = "not-a-git-repo";
-      return writeJson(res, 201, responseBody);
+      return writeJson2(res, 201, responseBody);
     } catch (error) {
-      return writeJson(res, 400, { error: error instanceof Error ? error.message : String(error) });
+      return writeJson2(res, 400, { error: error instanceof Error ? error.message : String(error) });
     }
   }
   if (path === "/api/agent/sessions-index" && method === "GET") {
-    return writeJson(res, 200, { sessions: listSessionIndexEntries(getProjectRoot(kandownDir)) });
+    return writeJson2(res, 200, { sessions: listSessionIndexEntries(getProjectRoot(kandownDir)) });
   }
   if (path.startsWith("/api/agent/sessions-index/") && method === "DELETE") {
     let entryId;
     try {
       entryId = decodeURIComponent(path.slice("/api/agent/sessions-index/".length).split("?")[0] ?? "");
     } catch {
-      return writeJson(res, 400, { error: "Invalid session id" });
+      return writeJson2(res, 400, { error: "Invalid session id" });
     }
     const projectRoot = getProjectRoot(kandownDir);
     const known = listSessionIndexEntries(projectRoot).some((entry) => entry.id === entryId);
-    if (!known) return writeJson(res, 404, { error: "Session not found" });
+    if (!known) return writeJson2(res, 404, { error: "Session not found" });
     forgetSessionIndexEntry(projectRoot, entryId);
-    return writeJson(res, 200, { ok: true });
+    return writeJson2(res, 200, { ok: true });
   }
   if (path === "/api/agent/autopilot" && method === "GET") {
-    return writeJson(res, 200, getAutopilotOrchestrator(kandownDir).snapshot());
+    return writeJson2(res, 200, getAutopilotOrchestrator(kandownDir).snapshot());
   }
   if (path === "/api/agent/autopilot/start" && method === "POST") {
     let body = {};
@@ -12893,36 +17141,43 @@ ${message}`;
     }
     const override = typeof body.harnessId === "string" && body.harnessId.trim() ? body.harnessId.trim() : void 0;
     try {
-      return writeJson(res, 200, getAutopilotOrchestrator(kandownDir).start(override));
+      return writeJson2(res, 200, getAutopilotOrchestrator(kandownDir).start(override));
     } catch (error) {
-      return writeJson(res, 400, { error: error instanceof Error ? error.message : String(error) });
+      return writeJson2(res, 400, { error: error instanceof Error ? error.message : String(error) });
     }
   }
   if (path === "/api/agent/autopilot/stop" && method === "POST") {
-    return writeJson(res, 200, getAutopilotOrchestrator(kandownDir).stop());
+    return writeJson2(res, 200, getAutopilotOrchestrator(kandownDir).stop());
   }
   if (path === "/api/agent/active-edits" && method === "GET") {
     const edits = agentEditRuntime && agentEditRuntimeDir === kandownDir ? agentEditRuntime.tracker.pendingPairs() : [];
-    return writeJson(res, 200, { edits });
+    return writeJson2(res, 200, { edits });
+  }
+  if (path === "/api/agent/ki-live" && method === "GET") {
+    try {
+      return writeJson2(res, 200, readKiLive(kandownDir));
+    } catch (error) {
+      return writeJson2(res, 500, { error: error instanceof Error ? error.message : String(error) });
+    }
   }
   const pendingMatch = path.match(/^\/api\/agent\/sessions\/([^/]+)\/pending$/);
   if (pendingMatch && method === "GET") {
     const sessionId = decodeURIComponent(pendingMatch[1]);
-    if (!getAgentSession(sessionId)) return writeJson(res, 404, { error: "Session not found" });
-    return writeJson(res, 200, { permissions: permissionQueue.listPending(sessionId) });
+    if (!getAgentSession(sessionId)) return writeJson2(res, 404, { error: "Session not found" });
+    return writeJson2(res, 200, { permissions: permissionQueue.listPending(sessionId) });
   }
   const resolveMatch = path.match(/^\/api\/agent\/sessions\/([^/]+)\/permissions\/([^/]+)\/resolve$/);
   if (resolveMatch && method === "POST") {
     const sessionId = decodeURIComponent(resolveMatch[1]);
     const permissionId = decodeURIComponent(resolveMatch[2]);
-    if (!getAgentSession(sessionId)) return writeJson(res, 404, { error: "Session not found" });
+    if (!getAgentSession(sessionId)) return writeJson2(res, 404, { error: "Session not found" });
     let body = {};
     try {
       body = JSON.parse(await readRequestBody(req));
     } catch {
     }
     const resolved = permissionQueue.resolve(sessionId, permissionId, body.approve === true);
-    return resolved ? writeJson(res, 200, { ok: true }) : writeJson(res, 404, { error: "Permission not found" });
+    return resolved ? writeJson2(res, 200, { ok: true }) : writeJson2(res, 404, { error: "Permission not found" });
   }
   const agentSessionMatch = path.match(/^\/api\/agent\/sessions\/([^/]+)(\/events|\/stop|\/send)?$/);
   if (agentSessionMatch) {
@@ -12930,7 +17185,7 @@ ${message}`;
     const sub = agentSessionMatch[2];
     if (!sub && method === "GET") {
       const session = listAgentSessions().find((entry) => entry.id === sessionId);
-      return session ? writeJson(res, 200, { session }) : writeJson(res, 404, { error: "Session not found" });
+      return session ? writeJson2(res, 200, { session }) : writeJson2(res, 404, { error: "Session not found" });
     }
     if (sub === "/events" && method === "GET") {
       const unsubscribe = subscribeAgentSession(sessionId, (event) => {
@@ -12938,7 +17193,7 @@ ${message}`;
 
 `);
       });
-      if (!unsubscribe) return writeJson(res, 404, { error: "Session not found" });
+      if (!unsubscribe) return writeJson2(res, 404, { error: "Session not found" });
       res.writeHead(200, {
         "Content-Type": "text/event-stream",
         "Cache-Control": "no-cache",
@@ -12952,17 +17207,17 @@ ${message}`;
     if (sub === "/stop" && method === "POST") {
       const stopped = stopAgentSession(sessionId);
       if (stopped) patchSessionIndexEntry(getProjectRoot(kandownDir), sessionId, { updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
-      return stopped ? writeJson(res, 200, { ok: true }) : writeJson(res, 404, { error: "Session not found" });
+      return stopped ? writeJson2(res, 200, { ok: true }) : writeJson2(res, 404, { error: "Session not found" });
     }
     if (sub === "/send" && method === "POST") {
       let body;
       try {
         body = JSON.parse(await readRequestBody(req));
       } catch (error) {
-        return writeJson(res, 400, { error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}` });
+        return writeJson2(res, 400, { error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}` });
       }
       if (typeof body.message !== "string" || !body.message.trim()) {
-        return writeJson(res, 400, { error: "message is required" });
+        return writeJson2(res, 400, { error: "message is required" });
       }
       const deliveryMode = body.deliveryMode === "steer" || body.deliveryMode === "queue" ? body.deliveryMode : void 0;
       const mentionSections = buildMentionSections(kandownDir, body.mentionedTaskIds);
@@ -12970,20 +17225,20 @@ ${message}`;
 
 ${body.message}` : body.message;
       const result = sendToSession(sessionId, delivered, deliveryMode);
-      return result.ok ? writeJson(res, 200, { ok: true }) : writeJson(res, 400, { ok: false, error: result.error ?? "Send failed" });
+      return result.ok ? writeJson2(res, 200, { ok: true }) : writeJson2(res, 400, { ok: false, error: result.error ?? "Send failed" });
     }
   }
   if (path === "/api/extensions" && method === "GET") {
     const host = await getExtensionHost(kandownDir);
     const badges = await host.renderBadges();
-    return writeJson(res, 200, { extensions: host.installedSummary(), badges });
+    return writeJson2(res, 200, { extensions: host.installedSummary(), badges });
   }
   if (path === "/api/extensions/reload" && method === "POST") {
     extensionHost = null;
     extensionHostDir = null;
     await getExtensionHost(kandownDir);
     broadcastSseEvent({ type: "extensions" });
-    return writeJson(res, 200, { ok: true });
+    return writeJson2(res, 200, { ok: true });
   }
   if (path.startsWith("/api/extensions/")) {
     const parts = path.slice("/api/extensions/".length).split("/").filter(Boolean);
@@ -12991,34 +17246,34 @@ ${body.message}` : body.message;
     try {
       id = decodeURIComponent(parts[0] ?? "");
     } catch {
-      return writeJson(res, 400, { error: "Invalid extension id" });
+      return writeJson2(res, 400, { error: "Invalid extension id" });
     }
-    if (!/^[a-z][a-z0-9-]{0,63}$/.test(id)) return writeJson(res, 400, { error: "Invalid extension id" });
+    if (!/^[a-z][a-z0-9-]{0,63}$/.test(id)) return writeJson2(res, 400, { error: "Invalid extension id" });
     const host = await getExtensionHost(kandownDir);
     if (parts.length === 2 && parts[1] === "enable" && method === "POST") {
       const ok = await host.enable(id);
       broadcastSseEvent({ type: "extensions" });
-      return writeJson(res, 200, { ok, summary: host.installedSummary() });
+      return writeJson2(res, 200, { ok, summary: host.installedSummary() });
     }
     if (parts.length === 2 && parts[1] === "disable" && method === "POST") {
       const ok = host.disable(id);
       broadcastSseEvent({ type: "extensions" });
-      return writeJson(res, 200, { ok });
+      return writeJson2(res, 200, { ok });
     }
     if (parts.length === 2 && parts[1] === "health" && method === "POST") {
       let body;
       try {
         body = JSON.parse(await readRequestBody(req));
       } catch (error) {
-        return writeJson(res, 400, { error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}` });
+        return writeJson2(res, 400, { error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}` });
       }
       if (body.outcome !== "success" && body.outcome !== "failure") {
-        return writeJson(res, 400, { error: "outcome must be success or failure" });
+        return writeJson2(res, 400, { error: "outcome must be success or failure" });
       }
       const ext = body.outcome === "success" ? host.reportSuccess(id) : host.reportFailure(id, typeof body.message === "string" ? body.message : "web panel failed");
-      if (!ext) return writeJson(res, 404, { error: "Extension not found" });
+      if (!ext) return writeJson2(res, 404, { error: "Extension not found" });
       if (ext.health === "quarantined") broadcastSseEvent({ type: "extensions" });
-      return writeJson(res, 200, {
+      return writeJson2(res, 200, {
         health: ext.health,
         failures: ext.failures,
         error: ext.error
@@ -13029,14 +17284,14 @@ ${body.message}` : body.message;
       if (!ext) return writeText(res, 404, "Extension not found");
       const rel = parts.slice(2).join("/");
       if (!/^[a-zA-Z0-9._\/-]+$/.test(rel) || rel.includes("..")) return writeText(res, 400, "Bad path");
-      const file = join33(ext.dir, rel);
-      if (!existsSync25(file)) return writeText(res, 404, "File not found");
-      return writeText(res, 200, readFileSync24(file, "utf8"));
+      const file = join43(ext.dir, rel);
+      if (!existsSync35(file)) return writeText(res, 404, "File not found");
+      return writeText(res, 200, readFileSync35(file, "utf8"));
     }
   }
   if (path === "/api/extensions/registry" && method === "GET") {
     const result = await fetchRegistry();
-    return writeJson(res, 200, result);
+    return writeJson2(res, 200, result);
   }
   if (path === "/api/extensions/install" && method === "POST") {
     try {
@@ -13045,19 +17300,19 @@ ${body.message}` : body.message;
       const result = await installExtension2(projectDir, { entry: body.entry, url: body.url });
       if (result.ok) await (await getExtensionHost(kandownDir)).loadAll();
       broadcastSseEvent({ type: "extensions" });
-      return writeJson(res, result.ok ? 200 : 400, result);
+      return writeJson2(res, result.ok ? 200 : 400, result);
     } catch (e) {
-      return writeJson(res, 500, { ok: false, error: e instanceof Error ? e.message : String(e) });
+      return writeJson2(res, 500, { ok: false, error: e instanceof Error ? e.message : String(e) });
     }
   }
   if (path === "/api/themes" && method === "GET") {
     const projectDir = getProjectRoot(kandownDir);
     const themes = listInstalledThemes(projectDir);
-    return writeJson(res, 200, { themes });
+    return writeJson2(res, 200, { themes });
   }
   if (path === "/api/themes/registry" && method === "GET") {
     const result = await fetchRegistry2();
-    return writeJson(res, 200, result);
+    return writeJson2(res, 200, result);
   }
   if (path === "/api/themes/install" && method === "POST") {
     try {
@@ -13065,24 +17320,24 @@ ${body.message}` : body.message;
       const projectDir = getProjectRoot(kandownDir);
       const result = await installTheme(projectDir, { entry: body.entry, url: body.url });
       broadcastSseEvent({ type: "themes" });
-      return writeJson(res, result.ok ? 200 : 400, result);
+      return writeJson2(res, result.ok ? 200 : 400, result);
     } catch (e) {
-      return writeJson(res, 500, { ok: false, error: e instanceof Error ? e.message : String(e) });
+      return writeJson2(res, 500, { ok: false, error: e instanceof Error ? e.message : String(e) });
     }
   }
   if (path.startsWith("/api/themes/") && method === "DELETE") {
     const rawId = decodeURIComponent(path.slice("/api/themes/".length).split("?")[0] ?? "");
-    if (!/^[a-z][a-z0-9-]{0,63}$/.test(rawId)) return writeJson(res, 400, { error: "Invalid theme id" });
-    const { unlinkSync: unlinkSync9, existsSync: existsSync34 } = await import("fs");
-    const { join: join43 } = await import("path");
-    const file = join43(getProjectRoot(kandownDir), ".kandown", "themes", `${rawId}.json`);
-    if (!existsSync34(file)) return writeJson(res, 404, { error: "Theme not installed" });
+    if (!/^[a-z][a-z0-9-]{0,63}$/.test(rawId)) return writeJson2(res, 400, { error: "Invalid theme id" });
+    const { unlinkSync: unlinkSync10, existsSync: existsSync46 } = await import("fs");
+    const { join: join54 } = await import("path");
+    const file = join54(getProjectRoot(kandownDir), ".kandown", "themes", `${rawId}.json`);
+    if (!existsSync46(file)) return writeJson2(res, 404, { error: "Theme not installed" });
     try {
-      unlinkSync9(file);
+      unlinkSync10(file);
       broadcastSseEvent({ type: "themes" });
-      return writeJson(res, 200, { ok: true, id: rawId });
+      return writeJson2(res, 200, { ok: true, id: rawId });
     } catch (e) {
-      return writeJson(res, 500, { ok: false, error: e instanceof Error ? e.message : String(e) });
+      return writeJson2(res, 500, { ok: false, error: e instanceof Error ? e.message : String(e) });
     }
   }
   if (path.startsWith("/api/tasks/") && path.endsWith("/field") && method === "POST") {
@@ -13094,24 +17349,53 @@ ${body.message}` : body.message;
     try {
       body = JSON.parse(await readRequestBody(req));
     } catch (error) {
-      return writeJson(res, 400, { error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}` });
+      return writeJson2(res, 400, { error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}` });
     }
     if (typeof body.extId !== "string" || typeof body.key !== "string") {
-      return writeJson(res, 400, { error: "extId and key required" });
+      return writeJson2(res, 400, { error: "extId and key required" });
     }
     try {
       const host = await getExtensionHost(kandownDir);
       await host.setFieldValue(taskId, body.extId, body.key, body.value);
       const updated = readTask(kandownDir, taskId).frontmatter;
       broadcastSseEvent({ type: "task", id: taskId });
-      return writeJson(res, 200, {
+      return writeJson2(res, 200, {
         ok: true,
         plugins: updated.plugins && typeof updated.plugins === "object" ? updated.plugins : void 0
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       const status = message.startsWith("permission denied") ? 403 : message.startsWith("extension is not enabled") ? 409 : 400;
-      return writeJson(res, status, { error: message });
+      return writeJson2(res, status, { error: message });
+    }
+  }
+  const projectRoute = path.match(/^\/api\/tasks\/([a-zA-Z0-9_-]+)\/projects$/);
+  if (projectRoute && (method === "GET" || method === "POST")) {
+    try {
+      const projects = ticketProjects(kandownDir, projectRoute[1]);
+      if (method === "GET") {
+        return writeJson2(res, 200, { projects: projects.map(({ key, name, testBoard }) => ({ key, name, ...testBoard ? { testBoard } : {} })) });
+      }
+      let input;
+      try {
+        input = JSON.parse(await readRequestBody(req));
+      } catch {
+        return writeJson2(res, 400, { ok: false, error: "Invalid JSON" });
+      }
+      const project = projects.find((entry) => entry.key === input?.key);
+      if (!project) return writeJson2(res, 404, { ok: false, error: "No project to open" });
+      await openTicketProject(project);
+      return writeJson2(res, 200, { ok: true });
+    } catch (error) {
+      return writeJson2(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  const runRoute = path.match(/^\/api\/tasks\/([a-zA-Z0-9_-]+)\/run$/);
+  if (runRoute && method === "GET") {
+    try {
+      return writeJson2(res, 200, { run: liveRun(kandownDir, runRoute[1]) });
+    } catch (error) {
+      return writeJson2(res, 500, { run: null, error: error instanceof Error ? error.message : String(error) });
     }
   }
   if (path.startsWith("/api/tasks/") && path.endsWith("/agent") && method === "POST") {
@@ -13121,9 +17405,9 @@ ${body.message}` : body.message;
     if (!taskPath) return writeText(res, 404, "Task not found");
     const hookUrl = process.env.KANDOWN_AGENT_HOOK_URL?.trim();
     if (!hookUrl) {
-      return writeJson(res, 400, { ok: false, error: "No agent hook is configured on this daemon (KANDOWN_AGENT_HOOK_URL is not set)." });
+      return writeJson2(res, 400, { ok: false, error: "No agent hook is configured on this daemon (KANDOWN_AGENT_HOOK_URL is not set)." });
     }
-    const content = readFileSync24(taskPath, "utf8");
+    const content = readFileSync35(taskPath, "utf8");
     const parsed = parseTaskFile(content);
     const fm = parsed.frontmatter;
     const payload = {
@@ -13151,12 +17435,75 @@ ${body.message}` : body.message;
       }
       if (!hookResponse.ok) {
         const message = forwarded !== null && typeof forwarded === "object" && "error" in forwarded ? String(forwarded.error) : raw.slice(0, 500);
-        return writeJson(res, 502, { ok: false, error: message || `Agent hook responded ${hookResponse.status}` });
+        return writeJson2(res, 502, { ok: false, error: message || `Agent hook responded ${hookResponse.status}` });
       }
-      return writeJson(res, 200, typeof forwarded === "object" && forwarded !== null ? { ok: true, ...forwarded } : { ok: true, forwarded: raw });
+      return writeJson2(res, 200, typeof forwarded === "object" && forwarded !== null ? { ok: true, ...forwarded } : { ok: true, forwarded: raw });
     } catch (error) {
-      return writeJson(res, 502, { ok: false, error: `Agent hook unreachable: ${error instanceof Error ? error.message : String(error)}` });
+      return writeJson2(res, 502, { ok: false, error: `Agent hook unreachable: ${error instanceof Error ? error.message : String(error)}` });
     }
+  }
+  if (path === "/api/attachments" && method === "POST") {
+    const name = url.searchParams.get("name") ?? "";
+    if (!name.trim()) return writeJson2(res, 400, { ok: false, error: "name is required" });
+    try {
+      const stored = await storeAttachment(getTasksDir(kandownDir), name, req);
+      return writeJson2(res, 200, { ok: true, path: stored });
+    } catch (error) {
+      return writeJson2(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  if (path === "/api/attachments/cleanup" && method === "POST") {
+    let input;
+    try {
+      input = JSON.parse(await readRequestBody(req));
+    } catch {
+      return writeJson2(res, 400, { ok: false, error: "Invalid JSON" });
+    }
+    const paths = Array.isArray(input.paths) ? input.paths : [];
+    const deleted = cleanupAttachments(getTasksDir(kandownDir), paths);
+    return writeJson2(res, 200, { ok: true, deleted });
+  }
+  if (path === "/api/attachments/from-downloads" && method === "POST") {
+    const file = latestDownload(process.env.KANDOWN_DOWNLOADS_DIR || void 0);
+    if (!file) return writeJson2(res, 404, { ok: false, error: "No file in Downloads" });
+    try {
+      const stored = await storeAttachment(getTasksDir(kandownDir), basename17(file), createReadStream4(file));
+      return writeJson2(res, 200, { ok: true, path: stored, source: basename17(file) });
+    } catch (error) {
+      return writeJson2(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  if (path === "/api/attachments/open" && method === "POST") {
+    let input;
+    try {
+      input = JSON.parse(await readRequestBody(req));
+    } catch {
+      return writeJson2(res, 400, { ok: false, error: "Invalid JSON" });
+    }
+    const file = typeof input.path === "string" ? attachmentFile(getTasksDir(kandownDir), input.path) : null;
+    if (!file) return writeJson2(res, 404, { ok: false, error: "Attachment not found" });
+    if (process.env.KANDOWN_NO_OPEN === "1") return writeJson2(res, 200, { ok: true, revealed: isRunnableFile(file), skipped: true });
+    return writeJson2(res, 200, { ok: true, ...openAttachment(file) });
+  }
+  if (path.startsWith("/api/attachments/") && method === "GET") {
+    let name;
+    try {
+      name = decodeURIComponent(path.slice("/api/attachments/".length));
+    } catch {
+      return writeText(res, 400, "Invalid name");
+    }
+    const file = attachmentFile(getTasksDir(kandownDir), attachmentPath(name));
+    if (!file) return writeText(res, 404, "Attachment not found");
+    res.writeHead(200, {
+      "Content-Type": contentTypeFor(name),
+      "Content-Length": statSync13(file).size,
+      "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(name)}`,
+      // 📖 No scripts from attachments (HTML/SVG) with the board's rights.
+      "Content-Security-Policy": "sandbox",
+      "X-Content-Type-Options": "nosniff"
+    });
+    createReadStream4(file).pipe(res);
+    return;
   }
   if (path.startsWith("/api/tasks/")) {
     const routeParts = path.slice("/api/tasks/".length).split("/").filter(Boolean);
@@ -13168,10 +17515,10 @@ ${body.message}` : body.message;
     }
     if (!/^[a-zA-Z0-9_-]+$/.test(taskId)) return writeText(res, 400, "Invalid task id");
     const tasksDir = getTasksDir(kandownDir);
-    const archiveDir = join33(tasksDir, "archive");
+    const archiveDir = join43(tasksDir, "archive");
     const resolveIn = (directory) => {
       const match = resolveTaskFilename(taskId, listTaskFilenames(directory));
-      return match ? join33(directory, match.filename) : null;
+      return match ? join43(directory, match.filename) : null;
     };
     const activePath = resolveIn(tasksDir);
     const archivedPath = resolveIn(archiveDir);
@@ -13182,21 +17529,21 @@ ${body.message}` : body.message;
       try {
         input = JSON.parse(await readRequestBody(req));
       } catch (error) {
-        return writeJson(res, 400, {
+        return writeJson2(res, 400, {
           ok: false,
           kind: "invalid-target",
           reason: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}`
         });
       }
       if (typeof input.to !== "string" || !input.to.trim()) {
-        return writeJson(res, 400, {
+        return writeJson2(res, 400, {
           ok: false,
           kind: "invalid-target",
           reason: "Move target is required"
         });
       }
       if (input.toIndex !== void 0 && (typeof input.toIndex !== "number" || !Number.isFinite(input.toIndex))) {
-        return writeJson(res, 400, {
+        return writeJson2(res, 400, {
           ok: false,
           kind: "invalid-target",
           reason: "Move target index must be a finite number"
@@ -13212,10 +17559,10 @@ ${body.message}` : body.message;
           input.toIndex
         );
         const status = result.ok ? 200 : result.kind === "not-found" ? 404 : result.kind === "invalid-target" ? 400 : result.kind === "write" ? 500 : 409;
-        if (result.ok) broadcastSseEvent({ type: "task", id: taskId });
-        return writeJson(res, status, result);
+        if (result.ok || result.returnedTo) broadcastSseEvent({ type: "task", id: taskId });
+        return writeJson2(res, status, result);
       } catch (error) {
-        return writeJson(res, 500, {
+        return writeJson2(res, 500, {
           ok: false,
           kind: "write",
           reason: `Move failed: ${error instanceof Error ? error.message : String(error)}`
@@ -13231,17 +17578,17 @@ ${body.message}` : body.message;
         return writeText(res, 404, "Task not found");
       }
       const destinationDir = archiving ? archiveDir : tasksDir;
-      const destination = existingDestination ?? join33(destinationDir, basename11(source));
+      const destination = existingDestination ?? join43(destinationDir, basename17(source));
       try {
-        if (!existsSync25(tasksDir)) mkdirSync13(tasksDir, { recursive: true });
-        if (!existsSync25(archiveDir)) mkdirSync13(archiveDir, { recursive: true });
+        if (!existsSync35(tasksDir)) mkdirSync21(tasksDir, { recursive: true });
+        if (!existsSync35(archiveDir)) mkdirSync21(archiveDir, { recursive: true });
         const body = await readRequestBody(req);
         atomicWriteFileSync(destination, body);
-        if (source && source !== destination && existsSync25(source)) unlinkSync8(source);
+        if (source && source !== destination && existsSync35(source)) unlinkSync9(source);
         broadcastSseEvent({ type: "task", id: taskId });
-        return writeJson(res, 200, { ok: true });
+        return writeJson2(res, 200, { ok: true });
       } catch (error) {
-        return writeJson(res, 500, {
+        return writeJson2(res, 500, {
           error: `Failed to ${action} task: ${error instanceof Error ? error.message : String(error)}`
         });
       }
@@ -13250,53 +17597,53 @@ ${body.message}` : body.message;
     if (method === "GET") {
       const taskPath = findTaskPath(kandownDir, taskId);
       if (!taskPath) return writeText(res, 404, "Task not found");
-      return writeText(res, 200, readFileSync24(taskPath, "utf8"));
+      return writeText(res, 200, readFileSync35(taskPath, "utf8"));
     }
     if (method === "PUT") {
       try {
-        if (!existsSync25(tasksDir)) mkdirSync13(tasksDir, { recursive: true });
+        if (!existsSync35(tasksDir)) mkdirSync21(tasksDir, { recursive: true });
         const body = await readRequestBody(req);
         const rawBaseHash = req.headers["x-kandown-base-hash"];
         const baseHash = Array.isArray(rawBaseHash) ? rawBaseHash[0] : rawBaseHash;
         if (typeof baseHash === "string" && baseHash.trim()) {
           const currentPath = activePath ?? archivedPath;
-          if (currentPath && existsSync25(currentPath)) {
+          if (currentPath && existsSync35(currentPath)) {
             let currentContent = "";
             try {
-              currentContent = readFileSync24(currentPath, "utf8");
+              currentContent = readFileSync35(currentPath, "utf8");
             } catch (readError) {
-              return writeJson(res, 500, {
+              return writeJson2(res, 500, {
                 error: `Failed to read current task before write: ${readError instanceof Error ? readError.message : String(readError)}`
               });
             }
             if (contentHash(currentContent) !== baseHash.trim()) {
-              return writeJson(res, 409, { error: "conflict", currentContent });
+              return writeJson2(res, 409, { error: "conflict", currentContent });
             }
           }
         }
         writeTaskContent(kandownDir, taskId, body, { useGit: false });
         broadcastSseEvent({ type: "task", id: taskId });
-        return writeJson(res, 200, { ok: true });
+        return writeJson2(res, 200, { ok: true });
       } catch (error) {
-        return writeJson(res, 500, {
+        return writeJson2(res, 500, {
           error: `Failed to write task: ${error instanceof Error ? error.message : String(error)}`
         });
       }
     }
     if (method === "DELETE") {
       try {
-        if (activePath && existsSync25(activePath)) unlinkSync8(activePath);
-        if (archivedPath && existsSync25(archivedPath)) unlinkSync8(archivedPath);
+        if (activePath && existsSync35(activePath)) unlinkSync9(activePath);
+        if (archivedPath && existsSync35(archivedPath)) unlinkSync9(archivedPath);
         broadcastSseEvent({ type: "task_delete", id: taskId });
-        return writeJson(res, 200, { ok: true });
+        return writeJson2(res, 200, { ok: true });
       } catch (error) {
-        return writeJson(res, 500, {
+        return writeJson2(res, 500, {
           error: `Failed to delete task: ${error instanceof Error ? error.message : String(error)}`
         });
       }
     }
   }
-  writeJson(res, 404, { error: "Route not found" });
+  writeJson2(res, 404, { error: "Route not found" });
 }
 function injectServerRoot(html, kandownDir) {
   const marker = "</head>";
@@ -13311,9 +17658,9 @@ window.__KANDOWN_TOKEN__ = ${tokenLiteral};</script>
 }
 function serveApp(res, kandownDir) {
   syncProjectKandownHtml(kandownDir);
-  const htmlPath = join33(kandownDir, "kandown.html");
-  if (existsSync25(htmlPath)) {
-    const html = readFileSync24(htmlPath, "utf8");
+  const htmlPath = join43(kandownDir, "kandown.html");
+  if (existsSync35(htmlPath)) {
+    const html = readFileSync35(htmlPath, "utf8");
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
     res.end(injectServerRoot(html, kandownDir));
   } else {
@@ -13368,6 +17715,7 @@ async function listenOnAvailablePort(kandownDir, preferredPort) {
 init_atomic_write();
 init_updater();
 init_cli_shared();
+init_board_reader();
 async function cmdDaemon(rest) {
   const parsedDaemonArgs = parseArgs(rest);
   const subcommand = parsedDaemonArgs.positional[0] || "status";
@@ -13376,11 +17724,15 @@ async function cmdDaemon(rest) {
   if (subcommand === "run") {
     const daemonOptions = parseArgs(daemonArgs);
     const preferredPort = typeof daemonOptions.flags.port === "string" ? Number(daemonOptions.flags.port) : null;
+    try {
+      assignMissingRanks(kandownDir);
+    } catch {
+    }
     const token = generateToken();
     setActiveToken(token);
     const { port } = await listenOnAvailablePort(kandownDir, Number.isInteger(preferredPort) ? preferredPort : null);
     const url = `http://localhost:${port}`;
-    const metadataPath2 = join34(kandownDir, "daemon.json");
+    const metadataPath2 = join44(kandownDir, "daemon.json");
     atomicWriteFileSync(metadataPath2, JSON.stringify({
       pid: process.pid,
       port,
@@ -13780,16 +18132,16 @@ async function cmdRun(rawArgs) {
 
 // src/cli/commands/agents.ts
 init_cli_shared();
-import { existsSync as existsSync26 } from "fs";
-import { join as join35 } from "path";
+import { existsSync as existsSync36 } from "fs";
+import { join as join45 } from "path";
 init_agents_config();
 function cmdAgents(rawArgs) {
   const args = parseArgs(rawArgs);
   const kandownDir = resolveKandownDir(args.path, process.cwd());
   const sub = args.positional[0];
   if (sub === "init") {
-    const target = join35(kandownDir, "agents.json");
-    if (existsSync26(target)) {
+    const target = join45(kandownDir, "agents.json");
+    if (existsSync36(target)) {
       info(`${c.bold}agents.json${c.reset} already exists at ${target}`);
       return;
     }
@@ -13802,10 +18154,10 @@ function cmdAgents(rawArgs) {
   const catalog = loadCatalog(kandownDir);
   const installed = detectInstalledAgents(kandownDir);
   const cascade = getCascadeConfig(kandownDir);
-  const agentsFile = join35(kandownDir, "agents.json");
+  const agentsFile = join45(kandownDir, "agents.json");
   log("");
   log(`${c.bold}Agent catalog${c.reset} ${c.dim}(${installed.length}/${catalog.length} installed)${c.reset}`);
-  log(`${c.dim}catalog: ${existsSync26(agentsFile) ? agentsFile : "built-in defaults (run `kandown agents init` to commit one)"}${c.reset}`);
+  log(`${c.dim}catalog: ${existsSync36(agentsFile) ? agentsFile : "built-in defaults (run `kandown agents init` to commit one)"}${c.reset}`);
   log("");
   for (const a of catalog) {
     const ok = isAgentInstalled(a.bin);
@@ -13824,22 +18176,1405 @@ function cmdAgents(rawArgs) {
   log("");
 }
 
+// src/cli/commands/ki.ts
+import { spawn as spawn12, spawnSync as spawnSync6 } from "child_process";
+import { existsSync as existsSync38 } from "fs";
+import { randomUUID as randomUUID3 } from "crypto";
+import { resolve as resolve16 } from "path";
+import { createInterface } from "readline";
+init_cli_shared();
+init_config2();
+
+// src/cli/lib/ki/activity.ts
+function formatDuration(ms) {
+  const seconds = Math.max(0, Math.floor(ms / 1e3));
+  const two = (n2) => String(n2).padStart(2, "0");
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor(seconds / 60) % 60;
+  return h ? `${h}:${two(m)}:${two(seconds % 60)}` : `${m}:${two(seconds % 60)}`;
+}
+function runStatusLine(run2, now) {
+  const duration = formatDuration(now.getTime() - new Date(run2.since).getTime());
+  const last = run2.lastStep ? `, zuletzt: ${run2.lastStep}` : "";
+  return `\u23F3 ${run2.ticket} l\xE4uft seit ${duration}, ${run2.output.toLocaleString("de-DE")} Output-Tokens${last}`;
+}
+var StatusLine = class {
+  constructor(out) {
+    this.out = out;
+  }
+  out;
+  lines = [];
+  /** Lines on the screen right now. */
+  drawn = 0;
+  /** Shows these lines at the bottom in place of the ones before. */
+  update(lines) {
+    this.clear();
+    this.lines = lines;
+    this.draw();
+  }
+  /** Other output: above the status lines. */
+  print(write) {
+    this.clear();
+    write();
+    this.draw();
+  }
+  clear() {
+    if (!this.drawn) return;
+    this.out.write(`\r\x1B[2K${"\x1B[1A\x1B[2K".repeat(this.drawn - 1)}`);
+    this.drawn = 0;
+  }
+  draw() {
+    if (!this.out.isTTY || !this.lines.length) return;
+    const width = Math.max(10, (this.out.columns || 80) - 2);
+    this.out.write(this.lines.map((l) => l.length > width ? `${l.slice(0, width - 1)}\u2026` : l).join("\n"));
+    this.drawn = this.lines.length;
+  }
+};
+
+// src/cli/lib/ki/control.ts
+import { resolve as resolve15 } from "path";
+init_ki_limit();
+init_sessions();
+
+// src/cli/lib/ki/checks.ts
+init_ki_limit();
+init_sessions();
+function checkStart(task, generalLimit, eurPerUsd) {
+  const used = usedEur(parseSessions(task.sessions), eurPerUsd);
+  const limit = task.eurLimit ?? generalLimit;
+  if (used >= limit) return { ok: false, outcome: { kind: "limit", note: NOTES.limit }, used, limit };
+  return { ok: true, used, limit, stopAt: 2 * limit };
+}
+
+// src/cli/lib/ki/folders.ts
+import { existsSync as existsSync37, lstatSync, mkdirSync as mkdirSync22, readdirSync as readdirSync15, readFileSync as readFileSync36, realpathSync as realpathSync3, renameSync as renameSync8, rmdirSync, rmSync as rmSync9, symlinkSync, writeFileSync as writeFileSync16 } from "fs";
+import { join as join46, sep as sep3 } from "path";
+var RETRY_MS3 = 10 * 6e4;
+var Folders = class {
+  constructor(projectRoot, settings, deps) {
+    this.projectRoot = projectRoot;
+    this.settings = settings;
+    this.deps = deps;
+    this.github = new Github(deps, settings.backup?.tokenFile);
+  }
+  projectRoot;
+  settings;
+  deps;
+  logged = /* @__PURE__ */ new Set();
+  retryAfter = /* @__PURE__ */ new Map();
+  github;
+  cleaning = Promise.resolve();
+  worktreePath(repo, id) {
+    return join46(this.settings.worktreeRoot, `${repo.key}-${id}`);
+  }
+  gitIdentity() {
+    const args = [];
+    if (this.settings.gitName) args.push("-c", `user.name=${this.settings.gitName}`);
+    if (this.settings.gitEmail) args.push("-c", `user.email=${this.settings.gitEmail}`);
+    return args;
+  }
+  /** t107 Q.17 A: the folder's memory points to the project's memory folder. */
+  linkMemory(folder) {
+    const projects = this.settings.claudeProjectsDir;
+    const target = join46(projects, claudeProjectKey(this.projectRoot), "memory");
+    const link = join46(projects, claudeProjectKey(folder), "memory");
+    if (!existsSync37(target)) mkdirSync22(target, { recursive: true });
+    let stat4 = null;
+    try {
+      stat4 = lstatSync(link);
+    } catch {
+      stat4 = null;
+    }
+    if (stat4?.isSymbolicLink()) return;
+    if (stat4?.isDirectory()) {
+      if (readdirSync15(link).length > 0) {
+        this.deps.log(`Ged\xE4chtnis von ${folder} hat eigene Notizen; nicht verkn\xFCpft`);
+        return;
+      }
+      rmdirSync(link);
+    }
+    mkdirSync22(join46(projects, claudeProjectKey(folder)), { recursive: true });
+    symlinkSync(target, link);
+  }
+  /**
+   * t137: ticket branches do not commit build output, so it lies changed in the
+   * folder and would block rebase, merge and the clean-up. A repo that works
+   * this way lists the files in `.githooks/generated-files`; only those are reset.
+   */
+  dropGenerated(path) {
+    const list = join46(path, ".githooks", "generated-files");
+    if (!existsSync37(list)) return;
+    const files = readFileSync36(list, "utf8").split("\n").map((l) => l.trim()).filter(Boolean);
+    if (!files.length) return;
+    const tracked = this.deps.git(["ls-files", "--", ...files], path).stdout.split("\n").filter(Boolean);
+    if (tracked.length) this.deps.git(["checkout", "HEAD", "--", ...tracked], path);
+  }
+  /**
+   * The folders of a run: worktrees in the active column, reading folders elsewhere. Throws when one cannot be created.
+   * `slot` is the number of the run among the runs at the same time (t107 Q.31); each has its own reading folder.
+   */
+  prepare(task, active, slot = 1) {
+    return active ? this.prepareWorktrees(task) : this.prepareReadFolders(task, slot);
+  }
+  /**
+   * t152: true when the main branch has only gone on by tickets and settings (the daily backup).
+   * 📖 Then no rebase: it would rewrite commits that are already in an open PR, every day,
+   * and the ticket branch does not need these files.
+   */
+  onlyBackupsSince(repo, path) {
+    if (repo.path !== this.projectRoot) return false;
+    const diff = this.deps.git(["diff", "--name-only", "--no-renames", "-z", `HEAD...${repo.mainBranch}`], path);
+    const files = diff.stdout.split("\0").filter(Boolean);
+    return diff.status === 0 && files.length > 0 && files.every((f) => BACKUP_PATHS.some((p) => f.startsWith(`${p}/`)));
+  }
+  /**
+   * Worktree per repo, created on first use and rebased before every run.
+   * 📖 `rebase` false for the merge run (t127): the reviewed and pushed commits stay
+   * as they are; a rebase would need a force push onto the open PR.
+   */
+  prepareWorktrees(task, rebase = true) {
+    const out = [];
+    for (const repo of reposForElements(this.settings.repos, task.elements)) {
+      const path = this.worktreePath(repo, task.id);
+      if (existsSync37(path) && !this.isWorktree(path)) {
+        const rest = `${path}-rest-${Date.now()}`;
+        renameSync8(path, rest);
+        this.deps.log(`${task.id}: Ordner ${path} war nur noch ein Rest ohne Git, verschoben nach ${rest}`);
+        this.deps.git(["worktree", "prune"], repo.path);
+      }
+      if (!existsSync37(path)) {
+        mkdirSync22(this.settings.worktreeRoot, { recursive: true });
+        const branchExists = this.deps.git(["rev-parse", "--verify", "--quiet", `refs/heads/${task.id}`], repo.path).status === 0;
+        const start2 = branchExists ? null : this.github.openBranch(repo, task.id);
+        if (start2) this.deps.log(`${task.id}: Zweig ${task.id} in ${repo.key} vom gesicherten Stand auf GitHub geholt`);
+        const add = this.deps.git(
+          branchExists ? ["worktree", "add", path, task.id] : ["worktree", "add", "--no-track", "-b", task.id, path, start2 ?? repo.mainBranch],
+          repo.path
+        );
+        if (add.status !== 0) {
+          throw new Error(`Ordner ${repo.key}-${task.id} nicht angelegt: ${(add.stderr || add.stdout).trim().split("\n")[0]}`);
+        }
+        this.deps.log(`${task.id}: Ordner ${path} angelegt (Zweig ${task.id})`);
+      }
+      this.dropGenerated(path);
+      const conflict = rebase && !this.onlyBackupsSince(repo, path) && this.deps.git([...this.gitIdentity(), "rebase", "--autostash", repo.mainBranch], path).status !== 0;
+      this.linkMemory(path);
+      out.push({ key: repo.key, path, mainBranch: repo.mainBranch, conflict });
+    }
+    return out;
+  }
+  /**
+   * t107 Q.19 A: one reading folder per repo on the main branch, e.g. ki/beatcut-main; changes are dropped before every run.
+   * A second run at the same time reads in ki/beatcut-main-2 and so on (t107 Q.31), so one run never resets the folder of another.
+   */
+  prepareReadFolders(task, slot = 1) {
+    const out = [];
+    for (const repo of reposForElements(this.settings.repos, task.elements)) {
+      const name = slot > 1 ? `${repo.key}-main-${slot}` : `${repo.key}-main`;
+      const path = join46(this.settings.worktreeRoot, name);
+      if (!existsSync37(path)) {
+        mkdirSync22(this.settings.worktreeRoot, { recursive: true });
+        const add = this.deps.git(["worktree", "add", "--detach", path, repo.mainBranch], repo.path);
+        if (add.status !== 0) {
+          throw new Error(`Lese-Ordner ${name} nicht angelegt: ${(add.stderr || add.stdout).trim().split("\n")[0]}`);
+        }
+      } else {
+        this.deps.git(["reset", "--hard", "-q"], path);
+        this.deps.git(["clean", "-fdq"], path);
+        this.deps.git(["checkout", "--detach", "--force", "-q", repo.mainBranch], path);
+      }
+      this.linkMemory(path);
+      out.push({ key: repo.key, path, mainBranch: repo.mainBranch, conflict: false, readOnly: true });
+    }
+    return out;
+  }
+  /**
+   * t127: moves the local main branch of the ticket's repos forward to its
+   * upstream, which the merge run has fetched (worktrees share the remote
+   * branches, so no network and no token here). 📖 Only forward: own commits or
+   * changed files of the user in the way stop git, nothing is overwritten.
+   * Returns one line per repo that could not be moved.
+   */
+  updateMain(task) {
+    const problems = [];
+    for (const repo of reposForElements(this.settings.repos, task.elements)) {
+      const upstream = this.deps.git(["rev-parse", "--abbrev-ref", `${repo.mainBranch}@{upstream}`], repo.path);
+      if (upstream.status !== 0) {
+        problems.push(`${repo.key}: ${repo.mainBranch} hat keinen Zweig auf GitHub zugeordnet`);
+        continue;
+      }
+      const remote = upstream.stdout.trim();
+      if (this.deps.git(["merge-base", "--is-ancestor", remote, repo.mainBranch], repo.path).status === 0) continue;
+      const head = this.deps.git(["rev-parse", "--abbrev-ref", "HEAD"], repo.path).stdout.trim();
+      const moved = head === repo.mainBranch ? this.deps.git(["merge", "--ff-only", remote], repo.path) : this.deps.git(["fetch", ".", `${remote}:${repo.mainBranch}`], repo.path);
+      if (moved.status === 0) this.deps.log(`${task.id}: ${repo.mainBranch} in ${repo.path} nachgezogen auf ${remote}`);
+      else problems.push(`${repo.key}: ${repo.mainBranch} nicht auf ${remote} nachgezogen: ${(moved.stderr || moved.stdout).trim().split("\n")[0]}`);
+    }
+    return problems;
+  }
+  /**
+   * Its files in the VM may go: the ticket is in Done or archived and the
+   * clean-up on the Mac is through with it, or only waits (t123 Q.1, Q.2 D, t159).
+   * 📖 Code is never only in the VM, but as long as it is not safe nothing goes (t159).
+   */
+  isFinished(task, roleOf) {
+    const done = roleOf(task.status) === "terminal" && !task.archived;
+    if (!task.archived && (!done || (task.checklist?.open ?? 0) > 0)) return false;
+    return this.settings.repos.every((repo) => {
+      const tip = this.branchTip(repo, task.id);
+      if (!tip) return done || !existsSync37(this.worktreePath(repo, task.id));
+      return done && [repo.mainBranch, `${repo.mainBranch}@{upstream}`].some((main2) => this.deps.git(["merge-base", "--is-ancestor", tip, main2], repo.path).status === 0);
+    });
+  }
+  branchTip(repo, id) {
+    const ref = this.deps.git(["rev-parse", "--verify", "--quiet", `refs/heads/${id}`], repo.path);
+    return ref.status === 0 ? ref.stdout.trim() : null;
+  }
+  /** The clean-up runs on every pass: the same message only once per start of the script (t123). */
+  logOnce(message) {
+    if (this.logged.has(message)) return;
+    this.logged.add(message);
+    this.deps.log(message);
+  }
+  /** False when git no longer knows the folder: its entry under .git/worktrees is gone. */
+  isWorktree(path) {
+    return existsSync37(join46(path, ".git")) && this.deps.git(["rev-parse", "--git-dir"], path).status === 0;
+  }
+  /**
+   * t123: the script was started from this ticket folder (28.12.2026: kandown-t152).
+   * 📖 Every run starts the VM's go-between from the same program file; with the
+   * folder gone, no run gets the VM any more.
+   */
+  holdsScript(path) {
+    try {
+      return realpathSync3(process.argv[1]).startsWith(realpathSync3(path) + sep3);
+    } catch {
+      return (process.argv[1] ?? "").startsWith(path + sep3);
+    }
+  }
+  /**
+   * Files that would be lost with the folder. 📖 The main branch's .gitignore
+   * decides what is junk (.DS_Store, xcuserdata, log.txt): an old ticket
+   * branch may not have one yet, and then git calls all of that a change.
+   * .vm-austausch only hands photos from the VM to the Mac; what is to stay is
+   * attached to the ticket (Q.1).
+   */
+  uncommitted(repo, path) {
+    const status = this.deps.git([...this.ignoring(repo), "status", "--porcelain", "--untracked-files=all"], path);
+    if (status.status !== 0) throw new Error("git status antwortet nicht");
+    return status.stdout.split("\n").filter(Boolean).map((line) => line.slice(3));
+  }
+  ignoring(repo) {
+    const ignore = this.deps.git(["show", `${repo.mainBranch}:.gitignore`], repo.path);
+    const file = join46(this.settings.stateDir, `ignoriert-${repo.key}`);
+    mkdirSync22(this.settings.stateDir, { recursive: true });
+    writeFileSync16(file, `${ignore.status === 0 ? ignore.stdout : ""}
+.DS_Store
+.vm-austausch/
+`);
+    return ["-c", `core.excludesFile=${file}`];
+  }
+  /** t159: the work lying in an archived ticket's folder becomes a commit, so it can be uploaded. */
+  commitRest(repo, path, id) {
+    const run2 = (args) => {
+      const r = this.deps.git(args, path);
+      if (r.status !== 0) throw new Error((r.stderr || r.stdout).trim().split("\n")[0]);
+      return r.stdout;
+    };
+    run2([...this.ignoring(repo), "add", "-A"]);
+    const name = this.deps.lastName;
+    if (name) {
+      const changed = run2(["diff", "--cached", "--name-only", "--no-renames", "-z", "HEAD"]).split("\0").filter(Boolean);
+      const grep = this.deps.git(["grep", "--cached", "--full-name", "-l", "-z", "-i", "-a", "-F", "-e", name], path);
+      const hits = new Set(grep.stdout.split("\0").filter(Boolean));
+      const named = changed.filter((file) => hits.has(file) || file.toLowerCase().includes(name.toLowerCase()));
+      if (named.length || grep.status !== 0 && grep.status !== 1) {
+        run2(["reset", "-q"]);
+        throw new Error(named.length ? `dein Nachname steht in ${named.slice(0, 3).join(", ")}` : "Suche nach dem Nachnamen fehlgeschlagen");
+      }
+    }
+    const { backup } = this.settings;
+    const identity = backup ? ["-c", `user.name=${backup.name}`, "-c", `user.email=${backup.email}`] : this.gitIdentity();
+    run2([...identity, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", `${id}: Stand beim Archivieren gesichert`]);
+  }
+  /**
+   * Removes a folder. 📖 The Finder writes a new .DS_Store while git deletes; git
+   * then stops half way ("Directory not empty") but has already forgotten the
+   * worktree, and no later `worktree remove` works. The rest is deleted here.
+   */
+  removeFolder(repo, path, force) {
+    if (this.isWorktree(path)) {
+      const removed = this.deps.git(["worktree", "remove", ...force ? ["--force"] : [], path], repo.path);
+      if (removed.status === 0) return true;
+      if (this.isWorktree(path)) return false;
+    } else if (!force) return false;
+    try {
+      rmSync9(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  /**
+   * t123, t159: tickets in Done and archived ones lose folder and branch on the Mac.
+   *  - Done: only with everything in the main branch. Otherwise the ticket goes
+   *    back to Todo with a comment, and nothing is deleted.
+   *  - Archived: what is not merged is committed and uploaded first. When that
+   *    does not work, nothing is deleted.
+   *  - Back in Backlog: only the folder, and only when git finds nothing in it (t107 Q.9 A).
+   * 📖 One pass at a time: the end of a run and the next pass may ask at the same moment.
+   */
+  cleanup(tasks, roleOf, tickets) {
+    const pass = this.cleaning.then(() => this.cleanupPass(tasks, roleOf, tickets));
+    this.cleaning = pass.catch(() => void 0);
+    return pass;
+  }
+  async cleanupPass(tasks, roleOf, tickets) {
+    const branches = this.settings.repos.map((repo) => new Set(this.deps.git(["for-each-ref", "--format=%(refname:short)", "refs/heads/"], repo.path).stdout.split("\n")));
+    for (const task of tasks) {
+      const places = this.settings.repos.map((repo, i) => ({ repo, path: this.worktreePath(repo, task.id), branch: branches[i].has(task.id) })).map((p) => ({ ...p, folder: existsSync37(p.path) })).filter((p) => p.folder || p.branch);
+      if (!places.length) continue;
+      const terminal = roleOf(task.status) === "terminal";
+      if (!task.archived && !terminal) {
+        if (roleOf(task.status) === "backlog") {
+          for (const { repo, path, folder } of places) if (folder) this.dropCleanFolder(repo, path, task.id);
+        }
+        continue;
+      }
+      if ((this.retryAfter.get(task.id) ?? 0) > Date.now()) continue;
+      try {
+        if (task.archived) for (const place of places) await this.secure(place, task.id, tickets);
+        else {
+          const missing = [];
+          for (const place of places) missing.push(...await this.missingInMain(place, task.id));
+          if (missing.length) {
+            if (tickets.unchanged(task)) await tickets.giveBack(task.id, missing);
+            continue;
+          }
+          if ((task.checklist?.open ?? 0) > 0) {
+            this.logOnce(`${task.id}: ${places[0].folder ? `Ordner ${places[0].path}` : `Zweig ${task.id} in ${places[0].repo.key}`} bleibt (DODs oder Fragen offen)`);
+            continue;
+          }
+        }
+      } catch (e) {
+        this.retryAfter.set(task.id, Date.now() + RETRY_MS3);
+        this.logOnce(`${task.id}: nichts gel\xF6scht, neuer Versuch alle 10 Minuten: ${e.message}`);
+        continue;
+      }
+      if (!tickets.unchanged(task)) continue;
+      for (const { repo, path, folder, branch } of places) {
+        if (folder) {
+          if (this.holdsScript(path)) {
+            this.logOnce(`${task.id}: Ordner ${path} bleibt, das Skript l\xE4uft gerade aus diesem Ordner (nach einem Neustart aus dem Hauptordner wird er gel\xF6scht)`);
+            continue;
+          }
+          if (!this.removeFolder(repo, path, true)) {
+            this.logOnce(`${task.id}: Ordner ${path} nicht gel\xF6scht`);
+            continue;
+          }
+          this.deps.log(`${task.id}: Ordner ${path} gel\xF6scht`);
+        }
+        if (branch) {
+          const gone = this.deps.git(["branch", "-D", task.id], repo.path);
+          if (gone.status === 0) this.deps.log(`${task.id}: Zweig ${task.id} in ${repo.key} gel\xF6scht`);
+          else this.logOnce(`${task.id}: Zweig ${task.id} in ${repo.key} nicht gel\xF6scht: ${(gone.stderr || gone.stdout).trim().split("\n")[0]}`);
+        }
+      }
+    }
+  }
+  /** Backlog: the branch stays, the folder goes when git finds nothing in it. */
+  dropCleanFolder(repo, path, id) {
+    if (this.holdsScript(path)) {
+      this.logOnce(`${id}: Ordner ${path} bleibt, das Skript l\xE4uft gerade aus diesem Ordner (nach einem Neustart aus dem Hauptordner wird er gel\xF6scht)`);
+      return;
+    }
+    if (this.isWorktree(path)) this.dropGenerated(path);
+    if (this.removeFolder(repo, path, false)) this.deps.log(`${id}: Ordner ${path} gel\xF6scht`);
+    else this.logOnce(`${id}: Ordner ${path} nicht gel\xF6scht (nicht committete \xC4nderungen?)`);
+  }
+  /** The commits a ticket has in a repo: its branch and what its folder is on (differs in a stopped rebase). */
+  tips({ repo, path, folder }, id) {
+    const tips = [this.branchTip(repo, id)];
+    if (folder && this.isWorktree(path)) {
+      const head = this.deps.git(["rev-parse", "--verify", "HEAD"], path);
+      if (head.status !== 0) throw new Error(`${path}: Stand nicht lesbar`);
+      tips.push(head.stdout.trim());
+    }
+    return [...new Set(tips.filter((tip) => !!tip))];
+  }
+  uncommittedIn({ repo, path, folder }) {
+    if (!folder || !this.isWorktree(path)) return [];
+    this.dropGenerated(path);
+    return this.uncommitted(repo, path);
+  }
+  /** t159: what a ticket in Done has that the main branch does not, one line each. Throws when GitHub does not answer. */
+  async missingInMain(place, id) {
+    const { repo } = place;
+    const missing = [];
+    for (const tip of this.tips(place, id)) {
+      const state = await this.github.merged(repo, tip);
+      if (state === "unclear") throw new Error(`GitHub antwortet nicht, unklar, ob der Zweig in ${repo.key} zusammengef\xFChrt ist`);
+      if (state === "open") missing.push(`${repo.key}: ${this.deps.git(["log", "-1", "--format=Commit %h \u201E%s\u201C", tip], repo.path).stdout.trim()} fehlt in ${repo.mainBranch}`);
+    }
+    const files = this.uncommittedIn(place);
+    if (files.length) missing.push(`${repo.key}: nicht committet in ${place.path}: ${files.slice(0, 5).join(", ")}${files.length > 5 ? ` und ${files.length - 5} weitere` : ""}`);
+    return missing;
+  }
+  /** t159: afterwards everything an archived ticket has in a repo is in the main branch or on GitHub; otherwise throws. */
+  async secure(place, id, tickets) {
+    const { repo, path, folder } = place;
+    if (folder && !this.isWorktree(path)) throw new Error(`Ordner ${path} ist nur noch ein Rest ohne Git, bitte ansehen und selbst l\xF6schen`);
+    if (this.uncommittedIn(place).length) this.commitRest(repo, path, id);
+    for (const tip of this.tips(place, id)) {
+      if (await this.github.merged(repo, tip) === "merged") continue;
+      const branch = await this.github.upload(repo, tip, id);
+      if (!branch) continue;
+      this.deps.log(`${id}: Code in ${repo.key} auf GitHub gesichert (Zweig ${branch})`);
+      if (branch !== id) await tickets.comment(id, `Beim Archivieren gesichert: Der letzte Stand liegt auf GitHub im Zweig ${branch} (${repo.key}). Der Zweig ${id} dort hat einen anderen Verlauf und ist unver\xE4ndert.`);
+    }
+    if (this.uncommittedIn(place).length) throw new Error(`${path} wird gerade ge\xE4ndert`);
+  }
+};
+
+// src/cli/lib/ki/selection.ts
+init_config();
+init_dependencies();
+init_rank();
+function taskNumber(id) {
+  const n2 = Number(id.replace(/^\D+/, ""));
+  return Number.isFinite(n2) ? n2 : Number.MAX_SAFE_INTEGER;
+}
+function byRank(a, b) {
+  const ra = isValidRank(a.rank) ? a.rank : null;
+  const rb = isValidRank(b.rank) ? b.rank : null;
+  if (ra && rb && ra !== rb) return compareRanks(ra, rb);
+  if (ra && !rb) return -1;
+  if (!ra && rb) return 1;
+  return taskNumber(a.id) - taskNumber(b.id);
+}
+function isMoney(assignee) {
+  return (assignee ?? "").trim().toLowerCase() === ASSIGNEE_MONEY.toLowerCase();
+}
+function isUsersTicket(assignee) {
+  const name = (assignee ?? "").trim().toLowerCase();
+  return name === ASSIGNEE_HUMAN.toLowerCase() || isMoney(assignee);
+}
+var BACKLOG_QUIET_MINUTES = 10;
+function readyForBacklogCheck(task, since, now) {
+  if (task.backlogChecked) return false;
+  if (task.created && task.created.slice(0, 10) < since) return false;
+  return now - (task.changedAt ?? 0) >= BACKLOG_QUIET_MINUTES * 6e4;
+}
+function readyInReview(task) {
+  const list = task.checklist;
+  return !!list && (list.open > (task.openForHuman ?? 0) || isChecklistComplete(list));
+}
+function pickNext(tasks, config, skip) {
+  const columns = [...config.board.columns].reverse();
+  for (const column of columns) {
+    const meta2 = config.board.columnMeta?.[column];
+    if (!meta2?.aiWorks) continue;
+    const role = resolveColumnRole(config, column);
+    const candidates = tasks.filter((t) => !t.archived && t.status.toLowerCase() === column.toLowerCase()).filter((t) => !skip(t.id)).sort(byRank);
+    for (const task of candidates) {
+      if (role === "review") {
+        if (!readyInReview(task)) continue;
+      } else if (isUsersTicket(task.assignee) && role !== "active") continue;
+      return { task, column };
+    }
+  }
+  return { task: null };
+}
+function withDependencies(id, byId) {
+  const seen = /* @__PURE__ */ new Set([id]);
+  for (const current of seen) for (const dep of byId.get(current)?.dependsOn ?? []) seen.add(dep);
+  return seen;
+}
+function crossingRun(id, running2, tasks, config) {
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  const status = resolveDependencyStatus(tasks.map((t) => ({ id: t.id, status: t.status, archived: t.archived, depends_on: t.dependsOn })), config);
+  const own = withDependencies(id, byId);
+  for (const other of running2) {
+    for (const shared of withDependencies(other, byId)) {
+      if (own.has(shared) && (shared === other || shared === id || status.get(shared)?.resolved === false)) return other;
+    }
+  }
+  return null;
+}
+
+// src/cli/lib/ki/control.ts
+var LIMIT_GRACE_MS = 2 * 6e4;
+var KiRunner = class {
+  constructor(kandownDir, mode, settings, deps, vmDeps, backup, upgrade) {
+    this.kandownDir = kandownDir;
+    this.mode = mode;
+    this.settings = settings;
+    this.deps = deps;
+    this.backup = backup;
+    this.upgrade = upgrade;
+    this.projectRoot = resolve15(kandownDir, "..");
+    this.board = new Board(kandownDir, settings.claudeProjectsDir, deps);
+    this.folders = new Folders(this.projectRoot, settings, deps);
+    this.registry = new RunRegistry(settings.stateDir, claudeProjectKey(this.projectRoot));
+    this.progress = new ProgressFile(settings.stateDir, claudeProjectKey(this.projectRoot));
+    this.vm = settings.vm && vmDeps ? new VmPool([settings.vm, ...settings.moreVms ?? []], settings.stateDir, this.projectRoot, vmDeps) : null;
+    this.fullTests = settings.fullTests && this.vm ? new FullTests(this.projectRoot, settings, settings.fullTests, deps, new Github(deps, settings.backup?.tokenFile), this.vm, this.board.failureTickets(), (name) => this.closeVm(name)) : null;
+    this.sources = settings.sources ?? { claude: 1 };
+    this.maxParallel = settings.maxParallelSessions ?? Object.values(this.sources).reduce((sum, n2) => sum + n2, 0);
+  }
+  kandownDir;
+  mode;
+  settings;
+  deps;
+  backup;
+  upgrade;
+  projectRoot;
+  board;
+  folders;
+  registry;
+  progress;
+  /** The VMs of ki.json, one or two (t215). */
+  vm;
+  /** t158: null = off (no "volltests" in ki.json or no VM). */
+  fullTests;
+  /** Runs at the same time per source (t107 Q.31). */
+  sources;
+  /** Runs at the same time over all sources (t130 Q.1). */
+  maxParallel;
+  /** Tickets not to take again in this run of the script (state "error"). */
+  skipped = /* @__PURE__ */ new Set();
+  /** Tickets to take again only after this time (states "aborted", "vmCrashed"). */
+  retryAfter = /* @__PURE__ */ new Map();
+  /** Tickets this script paused because the VM was taken; the VM is not shut down while they wait (t123 Q.3). */
+  waitingForVm = /* @__PURE__ */ new Set();
+  /** Runs of a source wait until this time (state "paused", usage limit; t107 Q.30: per source). */
+  pausedUntil = /* @__PURE__ */ new Map();
+  /** Tickets resumed after a usage limit that have not answered since (t168): no second try right away. */
+  limitTried = /* @__PURE__ */ new Set();
+  /** Tickets that wait because they cross a run, with that run's ticket (t130); said once in the terminal. */
+  crossing = /* @__PURE__ */ new Map();
+  active = /* @__PURE__ */ new Map();
+  /** Runs including what follows their end (the VM is tidied up); longer than `active` (t173). */
+  unfinished = /* @__PURE__ */ new Set();
+  onStatus = () => {
+  };
+  /** The runs that are on right now. */
+  runs() {
+    return [...this.active.values()].map((a) => a.info);
+  }
+  /** The status line of the terminal: one line per run that is on (t107 Q.37 C). */
+  statusLines() {
+    const now = this.deps.now();
+    return [...this.active.values()].map(({ info: info2, lastStep }) => runStatusLine({
+      ticket: info2.ticket,
+      since: info2.since,
+      // 📖 The same number the run's row gets at the end.
+      output: this.board.sessionRecord(info2.ticket, { id: info2.sessionId, run: info2.since }, NOTES.running).output,
+      lastStep
+    }, now));
+  }
+  /** Ends every run that is on (the sessions stay; state "abgebrochen", resumed later). */
+  stopRuns() {
+    for (const run2 of this.active.values()) run2.handle?.stop();
+  }
+  /** t168: ends runs that still wait although the time of the usage limit is over; their sessions are resumed. */
+  endHungRuns() {
+    const now = this.deps.now().getTime();
+    for (const { info: info2, limit, handle } of this.active.values()) {
+      if (!limit.wait || limit.hang || now < Math.max(limit.wait.until, limit.wait.since) + LIMIT_GRACE_MS) continue;
+      limit.hang = new Date(limit.wait.until);
+      this.deps.log(`${info2.ticket}: Nutzungslimit war bis ${hhmm(limit.hang)}, Claude Code wartet immer noch: Lauf wird beendet und die Session fortgesetzt`);
+      handle?.stop();
+    }
+  }
+  /** t168: until when the source is held by the usage limit, by an ended run or by one that is waiting now. Null: free. */
+  limitOf(source) {
+    const now = this.deps.now().getTime();
+    const waiting = [...this.active.values()].flatMap((a) => a.info.source === source && a.limit.wait ? [a.limit.wait.until] : []);
+    const ended = this.pausedUntil.get(source);
+    if (ended !== void 0 && now < ended) waiting.push(ended);
+    return waiting.length ? Math.max(...waiting) : null;
+  }
+  /**
+   * t168: a time that is already over allows one try at once. When that try gets no answer either, the reported
+   * time is worth nothing and the next one comes after FALLBACK_PAUSE_MINUTES, not in an endless loop of restarts.
+   */
+  planLimitWait(id, outcome) {
+    const now = this.deps.now().getTime();
+    if (!outcome.waitUntil) return;
+    if (outcome.waitUntil.getTime() > now) {
+      this.limitTried.delete(id);
+      return;
+    }
+    if (this.limitTried.has(id)) {
+      outcome.waitUntil = new Date(now + FALLBACK_PAUSE_MINUTES * 6e4);
+      outcome.note = pausedNote(outcome.waitUntil);
+    }
+    this.limitTried.add(id);
+  }
+  runningOf(source) {
+    return [...this.active.values()].filter((a) => a.info.source === source).length;
+  }
+  freeSlot(source) {
+    const used = new Set([...this.active.values()].filter((a) => a.info.source === source).map((a) => a.slot));
+    let slot = 1;
+    while (used.has(slot)) slot++;
+    return slot;
+  }
+  /** PID file without a live process → "abgebrochen"; the ticket is resumed later. Returns tickets with a live run. */
+  async recoverAborted() {
+    const live = new Set(this.active.keys());
+    for (const file of this.registry.all()) {
+      if (this.active.has(file.ticket)) continue;
+      if (this.deps.isClaudeAlive(file.pid)) {
+        live.add(file.ticket);
+        continue;
+      }
+      const rows = parseSessions(this.board.readTask(file.ticket)?.sessions).filter((r) => r.id === file.sessionId);
+      const latest = rows[rows.length - 1];
+      const key = { id: file.sessionId, run: latest && !latest.run ? void 0 : file.started };
+      await this.board.noteSession(file.ticket, key, NOTES.aborted);
+      const lastMessage = this.progress.read(file.ticket).filter((line) => line.kind === "message").pop()?.text;
+      await this.board.addComment(file.ticket, `Lauf ${NOTES.aborted}, wird fortgesetzt.${lastMessage ? ` Letzte Meldung der KI: ${lastMessage}` : ""}`);
+      this.progress.remove(file.ticket);
+      this.registry.remove(file.ticket);
+      this.vm?.endOfRun(file.ticket);
+      this.deps.log(`${file.ticket}: letzter Lauf wurde abgebrochen (Prozess ${file.pid} l\xE4uft nicht mehr), wird fortgesetzt`);
+    }
+    return live;
+  }
+  /** What follows a state, from the table: skip, retry later, the source waits, wait for the VM. */
+  follow(id, outcome, source) {
+    const again = STATES[outcome.kind].again;
+    this.waitingForVm.delete(id);
+    if (again === "afterRestart") this.skipped.add(id);
+    if (again === "afterPoll") this.retryAfter.set(id, this.deps.now().getTime() + this.settings.pollSeconds * 1e3);
+    if (again === "afterWait" && outcome.waitUntil) this.pausedUntil.set(source, Math.max(outcome.waitUntil.getTime(), this.pausedUntil.get(source) ?? 0));
+    if (again === "afterVmFree") this.waitingForVm.add(id);
+  }
+  /** Block 4 between the passes: frees a VM left over, checks the owner's VM, shuts an unused VM down. */
+  async vmTick() {
+    await this.vm?.tick(new Set(this.active.keys()), (ticket) => this.active.get(ticket)?.handle?.stop(), this.finishedCheck(), this.pausedCheck());
+  }
+  /** t123, t159: folders and branches of tickets in Done and archived ones. True when a ticket was moved meanwhile. */
+  async cleanFolders(tasks) {
+    let moved = false;
+    await this.folders.cleanup(tasks.filter((t) => !this.active.has(t.id)), (c2) => this.board.roleOf(c2), {
+      unchanged: (task) => {
+        const now = this.board.readTask(task.id);
+        return !!now && !this.active.has(task.id) && now.status === task.status && now.archived === task.archived;
+      },
+      giveBack: async (id, missing) => {
+        moved = true;
+        await this.board.giveBack(id, missing);
+      },
+      comment: (id, text) => this.board.addComment(id, text)
+    });
+    return moved;
+  }
+  /** Tickets with a run on, also one a crashed script left behind: their files in the VM stay. */
+  isRunning(ticket) {
+    return this.active.has(ticket) || this.registry.all().some((file) => file.ticket === ticket && this.deps.isClaudeAlive(file.pid));
+  }
+  /** t159: the tickets whose build folders may go when the VM is short of space: known on the board, no run on. */
+  pausedCheck() {
+    const known = new Set(this.board.readTasks().map((t) => t.id));
+    return (id) => known.has(id) && !this.isRunning(id);
+  }
+  /** t123: is this ticket through? The board is read once, at the first question. */
+  finishedCheck() {
+    let tasks = null;
+    return (id) => {
+      tasks ??= new Map(this.board.readTasks().map((t) => [t.id, t]));
+      const task = tasks.get(id);
+      return !!task && !this.active.has(id) && this.folders.isFinished(task, (c2) => this.board.roleOf(c2));
+    };
+  }
+  /** t123 Q.3: the script ends; no ticket gets the VM any more, so nobody is waited for. */
+  async stopVmAtExit() {
+    if (!this.vm) return;
+    await this.cleanFolders(this.board.readTasks());
+    await this.vm.tidyAndClose(this.finishedCheck(), this.pausedCheck());
+  }
+  /** t123 Q.3: tidies the VM of this name up and shuts it down, unless a ticket waits for one. */
+  async closeVm(name) {
+    if (!this.vm || this.waitingForVm.size > 0) return;
+    await this.cleanFolders(this.board.readTasks());
+    await this.vm.tidyAndClose(this.finishedCheck(), this.pausedCheck(), name);
+  }
+  /** Prepares and starts the run of a ticket; the promise resolves with its state at the end. */
+  async launch(task, column, stopAt, usedBefore, source, slot) {
+    const config = this.board.config();
+    const model = task.model ?? this.settings.model;
+    const effort = task.effort ?? this.settings.effort;
+    const eurPerUsd = config.agent?.eurPerUsd;
+    const merge = this.board.roleOf(column) === "review";
+    const active = merge || this.board.roleOf(column) === "active";
+    const mergeWhenComplete = !merge && active && config.board.columns.some((c2) => this.board.roleOf(c2) === "review" && config.board.columnMeta?.[c2]?.aiWorks === true);
+    const sessions2 = parseSessions(task.sessions);
+    const latest = sessions2[sessions2.length - 1];
+    const check2 = this.board.roleOf(column) === "backlog";
+    const resume = !!latest && (check2 || !isBacklogCheckNote(latest.note));
+    const sessionId = resume ? latest.id : this.deps.newSessionId();
+    let folders;
+    try {
+      folders = merge ? this.folders.prepareWorktrees(task, false) : this.folders.prepare(task, active, slot);
+    } catch (e) {
+      const outcome = { kind: "error", note: `abgebrochen: ${e.message}` };
+      await this.board.applyState(task.id, outcome, latest ?? null, active);
+      this.follow(task.id, outcome, source);
+      this.deps.log(`${task.id}: ${outcome.note}`);
+      return { kind: "done", outcome };
+    }
+    const since = this.deps.now().toISOString();
+    await this.board.markRunning(task.id, { id: sessionId, run: since });
+    const prompt = buildPrompt2({
+      id: task.id,
+      column,
+      instructions: config.board.columnMeta?.[column]?.instructions,
+      resume,
+      folders,
+      extra: check2 ? void 0 : this.vm?.promptLines(folders, task.id),
+      merge,
+      openItems: merge && !isChecklistComplete(task.checklist),
+      mergeWhenComplete,
+      backlogCheck: check2,
+      afterBacklogCheck: active && !merge && !resume && task.backlogChecked,
+      projectRoot: this.projectRoot
+    });
+    const mcpConfig = writeMcpConfig({
+      projectRoot: this.projectRoot,
+      kandownDir: this.kandownDir,
+      stateDir: this.settings.stateDir,
+      serverName: this.settings.mcpServer,
+      fileKey: `${claudeProjectKey(this.projectRoot)}-${task.id}`,
+      replace: this.vm ? { [this.vm.server]: { ...this.vm.brokerEntry({ ticket: task.id, sessionId, kandownDir: this.kandownDir }) } } : void 0,
+      remove: this.vm?.vms.map((v) => v.vm.server)
+    });
+    const cwdLabel = folders[0]?.path ?? this.settings.worktreeRoot;
+    this.deps.log(`${task.id}: ${resume ? "setze Session fort" : "starte neue Session"} ${sessionId.slice(0, 8)}\u2026 in ${cwdLabel} (Modus ${this.mode}, ${model}, ${effort}, bisher ${usedBefore.toFixed(2)} \u20AC von ${(stopAt / 2).toFixed(2)} \u20AC)`);
+    this.progress.start(task.id, prompt, this.deps.now());
+    this.deps.log(`${task.id}: Protokoll mit Auftrag und Befehlen: ${this.progress.logPath(task.id)}`);
+    const limit = { wait: null };
+    const started = startRun({
+      ticket: task.id,
+      prompt,
+      mode: this.mode,
+      resume,
+      sessionId,
+      folders,
+      fallbackCwd: this.settings.worktreeRoot,
+      mcpConfig,
+      usedBefore,
+      stopAt,
+      eurPerUsd,
+      spentFromLog: (id) => {
+        const row = readSessionRecord(this.settings.claudeProjectsDir, id, { eurPerUsd });
+        return row ? usedEur([...sessions2.filter((s) => s.id !== id), row], eurPerUsd) : null;
+      },
+      model,
+      effort
+    }, {
+      onUsagePause: (current, until) => {
+        if (limit.wait?.until !== until.getTime()) limit.wait = { until: until.getTime(), since: this.deps.now().getTime() };
+        if (until.getTime() > this.deps.now().getTime()) this.limitTried.delete(task.id);
+        this.deps.log(`${task.id}: Nutzungslimit, Claude Code wartet bis ${hhmm(until)}`);
+        return this.board.noteSession(task.id, { id: current, run: since }, pausedNote(until));
+      },
+      onUsageResume: (current) => this.board.noteSession(task.id, { id: current, run: since }, NOTES.running),
+      onOffline: (current) => {
+        this.deps.log(`${task.id}: keine Verbindung zum API-Server, Claude Code versucht es weiter`);
+        return this.board.noteSession(task.id, { id: current, run: since }, NOTES.offline);
+      },
+      onOnline: (current) => {
+        this.deps.log(`${task.id}: Verbindung wieder da`);
+        return this.board.noteSession(task.id, { id: current, run: since }, NOTES.running);
+      },
+      onAnswer: () => {
+        limit.wait = null;
+        this.limitTried.delete(task.id);
+      },
+      onProgress: (line) => {
+        this.progress.add(task.id, { ...line, at: this.deps.now().toISOString() });
+        const entry2 = this.active.get(task.id);
+        if (entry2 && line.kind === "step") entry2.lastStep = line.text;
+      }
+    }, this.deps);
+    this.registry.write({ pid: started.handle.pid, ticket: task.id, sessionId, kandownDir: this.kandownDir, started: since });
+    const entry = {
+      info: { ticket: task.id, sessionId, since, source },
+      slot,
+      merge,
+      handle: started.handle,
+      limit,
+      done: Promise.resolve(null)
+    };
+    this.active.set(task.id, entry);
+    entry.done = (async () => {
+      let hadVm = null;
+      let ended = null;
+      try {
+        const end = await started.end;
+        hadVm = this.vm?.nameFor(task.id) ?? null;
+        const vmEnd = this.vm?.endOfRun(task.id) ?? null;
+        const after = this.board.readTask(task.id);
+        const statusAfter = after?.status ?? task.status;
+        const outcome = endState({ ...end, vm: vmEnd, limitHang: limit.hang }, task.status, statusAfter, (c2) => this.board.roleOf(c2), this.deps.now());
+        if (outcome.kind === "paused") this.planLimitWait(task.id, outcome);
+        if (merge && outcome.kind === "questions") outcome.note = NOTES.notMerged;
+        if (merge && outcome.kind === "noMove" && after?.openForHuman && !readyInReview(after)) Object.assign(outcome, { kind: "review", note: NOTES.waitsForHuman });
+        if (check2 && outcome.kind === "noMove") Object.assign(outcome, { kind: "checked", note: NOTES.checked });
+        if (check2 && outcome.kind === "questions") outcome.note = NOTES.checkedQuestions;
+        const finished = this.board.roleOf(statusAfter) === "terminal";
+        if ((merge || finished) && outcome.kind === "limit") outcome.kind = "limitReview";
+        if (end.sessionId !== sessionId) await this.board.renameSession(task.id, sessionId, end.sessionId);
+        await this.board.applyState(task.id, outcome, this.board.sessionRecord(task.id, { id: end.sessionId, run: since }, outcome.note), active);
+        if (check2 && ["checked", "questions", "review", "moved"].includes(outcome.kind)) await this.board.markBacklogChecked(task.id);
+        this.progress.remove(task.id);
+        if (end.lastAssistantText && (outcome.kind === "noMove" || outcome.kind === "aborted" || outcome.kind === "error")) {
+          await this.board.addComment(task.id, `${outcome.note}. Letzte Meldung der KI: ${end.lastAssistantText}`);
+        }
+        if ((merge || finished) && STATES[outcome.kind].colour === "green") {
+          const problems = this.folders.updateMain(task);
+          for (const problem of problems) this.deps.log(`${task.id}: ${problem}`);
+          if (problems.length) await this.board.addComment(task.id, problems.join("\n"));
+        }
+        this.registry.remove(task.id);
+        this.follow(task.id, outcome, source);
+        this.deps.log(`${task.id}: ${outcome.note}`);
+        ended = outcome;
+        return outcome;
+      } finally {
+        this.active.delete(task.id);
+        this.emitStatus();
+        if (hadVm && ended && STATES[ended.kind].colour === "green") await this.closeVm(hadVm);
+      }
+    })();
+    const settled = entry.done.catch(() => void 0).then(() => this.unfinished.delete(settled));
+    this.unfinished.add(settled);
+    this.emitStatus();
+    return { kind: "started", ticket: task.id, done: entry.done };
+  }
+  /** Fills one free place of a source: pick, check, start. */
+  async startNext(source) {
+    const now = this.deps.now().getTime();
+    if (this.limitOf(source) !== null) return { kind: "paused" };
+    this.pausedUntil.delete(source);
+    const live = await this.recoverAborted();
+    if (live.size >= this.maxParallel) return { kind: "idle" };
+    let tasks = this.board.readTasks();
+    if (await this.cleanFolders(tasks)) tasks = this.board.readTasks();
+    const merging = [...this.active.values()].some((a) => a.merge);
+    const inReview = new Set(tasks.filter((t) => this.board.roleOf(t.status) === "review").map((t) => t.id));
+    const eurPerUsd = this.board.config().agent?.eurPerUsd;
+    const blocked = new Set(tasks.filter((t) => inReview.has(t.id) && isMoney(t.assignee) && !checkStart(t, this.settings.eurLimit, eurPerUsd).ok).map((t) => t.id));
+    const config = this.board.config();
+    const since = this.settings.backlogSince ?? DEFAULT_BACKLOG_SINCE;
+    const notForCheck = new Set(tasks.filter((t) => this.board.roleOf(t.status) === "backlog" && !readyForBacklogCheck(t, since, now)).map((t) => t.id));
+    const forVm = new Set(tasks.filter((t) => isVmWaitNote(parseSessions(t.sessions).pop()?.note)).map((t) => t.id));
+    const crossed = /* @__PURE__ */ new Map();
+    const next = () => pickNext(tasks, config, (id) => live.has(id) || crossed.has(id) || merging && inReview.has(id) || blocked.has(id) || notForCheck.has(id) || this.skipped.has(id) || (this.retryAfter.get(id) ?? 0) > now || forVm.has(id) && !!this.vm?.busyFor(id));
+    let pick = next();
+    while (pick.task) {
+      const other = crossingRun(pick.task.id, live, tasks, config);
+      if (!other) break;
+      crossed.set(pick.task.id, other);
+      if (this.crossing.get(pick.task.id) !== other) this.deps.log(`${pick.task.id}: wartet, bis der Lauf von ${other} fertig ist (die Tickets oder ihre Abh\xE4ngigkeiten kreuzen sich)`);
+      pick = next();
+    }
+    this.crossing.clear();
+    for (const [id, other] of crossed) this.crossing.set(id, other);
+    if (!pick.task || !pick.column) return { kind: "idle" };
+    const task = pick.task;
+    const check2 = checkStart(task, this.settings.eurLimit, eurPerUsd);
+    if (!check2.ok) {
+      const review = inReview.has(task.id);
+      if (review) check2.outcome.kind = "limitReview";
+      const sessions2 = parseSessions(task.sessions);
+      await this.board.applyState(task.id, check2.outcome, sessions2[sessions2.length - 1] ?? null, true);
+      this.follow(task.id, check2.outcome, source);
+      this.deps.log(`${task.id}: \u20AC-Grenze \xFCberschritten (${check2.used.toFixed(2)} \u20AC von ${check2.limit.toFixed(2)} \u20AC) \u2192 ${review ? "bleibt in Review, Money" : "Todo"}`);
+      return { kind: "done", outcome: check2.outcome };
+    }
+    return this.launch(task, pick.column, check2.stopAt, check2.used, source, this.freeSlot(source));
+  }
+  /** One ticket from start to end (the first source with a free place). Returns what it did, for the tests. */
+  async step() {
+    await this.vmTick();
+    const source = Object.entries(this.sources).find(([name, count]) => this.runningOf(name) < count)?.[0];
+    if (!source) return "idle";
+    const start2 = await this.startNext(source);
+    if (start2.kind === "started") return (await start2.done).kind;
+    if (start2.kind === "done") return start2.outcome.kind;
+    return start2.kind;
+  }
+  emitStatus(waiting) {
+    const runs = this.runs();
+    this.onStatus(runs.length ? { activity: "l\xE4uft", runs } : { activity: waiting ?? "wartet: nichts zu tun" });
+  }
+  /**
+   * Fills the free places of every source until stopped; on stop the runs on are awaited.
+   * Returns the newer version to go on with (t173), or null when it was stopped.
+   */
+  async run(shouldStop = () => false) {
+    let loggedPause = null;
+    let announced = null;
+    while (!shouldStop()) {
+      await this.backup?.tick();
+      if (shouldStop()) break;
+      await this.vmTick();
+      this.endHungRuns();
+      let newer = this.upgrade?.pending() ?? null;
+      if (!newer) this.fullTests?.tick();
+      const limited = Object.keys(this.sources).some((source) => (this.pausedUntil.get(source) ?? 0) > this.deps.now().getTime());
+      if (newer && this.unfinished.size === 0 && !this.fullTests?.running && !limited) {
+        newer = this.upgrade?.pending(true) ?? null;
+        if (newer) return newer;
+      }
+      if (newer && this.active.size > 0 && announced !== newer) {
+        announced = newer;
+        this.deps.log(`Neue Version ${newer} liegt bereit: kein neues Ticket mehr, Neustart nach ${[...this.active.keys()].join(" und ")}`);
+      }
+      let pausedTill = null;
+      for (const [source, count] of Object.entries(this.sources)) {
+        if (newer && this.limitOf(source) === null) continue;
+        while (!shouldStop() && this.runningOf(source) < count) {
+          const start2 = await this.startNext(source);
+          if (start2.kind === "started" || start2.kind === "done") continue;
+          if (start2.kind === "paused") {
+            const till = this.limitOf(source) ?? this.deps.now().getTime();
+            pausedTill = pausedTill === null ? till : Math.min(pausedTill, till);
+          }
+          break;
+        }
+      }
+      if (shouldStop()) break;
+      const now = this.deps.now().getTime();
+      let wait = this.settings.pollSeconds * 1e3;
+      if (pausedTill !== null) {
+        if (loggedPause !== pausedTill) this.deps.log(`Nutzungslimit: warte bis ${hhmm(new Date(pausedTill))}`);
+        loggedPause = pausedTill;
+        this.emitStatus(`wartet: Nutzungslimit bis ${hhmm(new Date(pausedTill))}`);
+        if (pausedTill > now) wait = Math.min(wait, Math.max(1e3, pausedTill - now));
+      } else {
+        this.emitStatus();
+      }
+      if (this.vm) wait = Math.min(wait, this.vm.checkSeconds * 1e3);
+      await Promise.race([...[...this.active.values()].map((a) => a.done.catch((e) => this.deps.log(`${a.info.ticket}: Fehler am Ende des Laufs: ${e.message}`))), this.deps.sleep(wait)]);
+    }
+    await this.fullTests?.stop();
+    await Promise.all([...this.active.values()].map((a) => a.done.catch(() => void 0)));
+    return null;
+  }
+};
+
+// src/cli/commands/ki.ts
+init_updater();
+
+// src/cli/lib/ki/upgrade.ts
+init_updater();
+import { spawnSync as spawnSync5 } from "child_process";
+var Upgrade = class {
+  constructor(deps) {
+    this.deps = deps;
+  }
+  deps;
+  /** Version whose program has started in the probe. */
+  tested = null;
+  /** Version already reported as not startable; said once, tried again on every pass. */
+  refused = null;
+  /** The newer version to go on with, or null. `again` repeats the probe, for the moment right before the restart. */
+  pending(again = false) {
+    const target = this.deps.installed();
+    if (!target || semverGt(target, this.deps.running) <= 0) return null;
+    if (!again && this.tested === target) return target;
+    const problem = !this.deps.canRestart ? "diese Node-Version kann das Skript nicht selbst neu starten, bitte von Hand neu starten" : this.deps.probe() !== target ? "sie l\xE4sst sich nicht starten" : null;
+    this.tested = problem ? null : target;
+    if (problem && this.refused !== target) {
+      this.refused = target;
+      this.deps.log(`Neue Version ${target} liegt bereit, aber ${problem}. Das Skript arbeitet mit ${this.deps.running} weiter.`);
+    }
+    return this.tested;
+  }
+};
+function restartArgs(args) {
+  const kept = args.filter((arg, i) => !/^--ersetzen(=|$)/.test(arg) && !(arg === "true" && args[i - 1] === "--ersetzen"));
+  return kept.includes("--no-update-check") ? kept : ["--no-update-check", ...kept];
+}
+var execve = () => process.execve;
+function canReplaceProcess() {
+  return typeof execve() === "function" && process.platform !== "win32";
+}
+function replaceProcess() {
+  execve()?.call(process, process.execPath, [process.execPath, ...process.execArgv, process.argv[1], ...restartArgs(process.argv.slice(2))], process.env);
+}
+function realUpgradeDeps(log2) {
+  return {
+    running: getCurrentVersion(),
+    installed: getInstalledVersion,
+    probe() {
+      const r = spawnSync5(process.execPath, [process.argv[1], "--version"], {
+        encoding: "utf8",
+        timeout: 15e3,
+        env: { ...process.env, KANDOWN_NO_UPDATE: "1" }
+      });
+      return r.status === 0 ? (r.stdout ?? "").trim() : null;
+    },
+    canRestart: canReplaceProcess(),
+    log: log2
+  };
+}
+
+// src/cli/commands/ki.ts
+var STATUS_LINE_MS = 5e3;
+var sleepers = /* @__PURE__ */ new Set();
+function sleep(ms) {
+  return new Promise((done) => {
+    const finish = () => {
+      clearTimeout(timer);
+      sleepers.delete(finish);
+      done();
+    };
+    const timer = setTimeout(finish, ms);
+    sleepers.add(finish);
+  });
+}
+function wakeAll() {
+  for (const finish of [...sleepers]) finish();
+}
+function claudeVersion(bin) {
+  const r = spawnSync6(bin, ["--version"], { encoding: "utf8", timeout: 15e3 });
+  return r.status === 0 ? (r.stdout ?? "").trim() : "";
+}
+function realKiDeps(claudeBin, terminal = new StatusLine(process.stderr)) {
+  return {
+    now: () => /* @__PURE__ */ new Date(),
+    sleep,
+    spawnClaude(args, cwd, env, onLine) {
+      if (!existsSync38(claudeBin)) claudeBin = findClaudeBin(resolveBinPath("claude"), void 0, claudeVersion) ?? claudeBin;
+      const child = spawn12(claudeBin, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+      createInterface({ input: child.stdout }).on("line", onLine);
+      createInterface({ input: child.stderr }).on("line", (line) => terminal.print(() => console.error(line)));
+      const done = new Promise((resolveDone) => {
+        child.on("error", () => resolveDone(null));
+        child.on("close", (code) => resolveDone(code));
+      });
+      return { pid: child.pid ?? -1, stop: () => {
+        child.kill("SIGTERM");
+      }, done };
+    },
+    git(args, cwd) {
+      const r = spawnSync6("git", args, { cwd, encoding: "utf8" });
+      return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? String(r.error ?? "") };
+    },
+    gitRemote: spawnGit,
+    lastName: userLastName(),
+    isClaudeAlive(pid) {
+      if (pid <= 0) return false;
+      const r = spawnSync6("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8" });
+      return r.status === 0 && /claude/i.test(r.stdout ?? "");
+    },
+    newSessionId: () => randomUUID3(),
+    log: (message, kind) => terminal.print(() => {
+      if (!kind) {
+        console.error(`${c.blue}ki${c.reset} ${(/* @__PURE__ */ new Date()).toLocaleTimeString("de-DE")}  ${message}`);
+        return;
+      }
+      const time = (/* @__PURE__ */ new Date()).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+      console.error(kind === "message" ? `${c.bold}${c.cyan}${time} ${message}${c.reset}` : `${c.dim}${time}   ${message}${c.reset}`);
+    })
+  };
+}
+async function spawnMcpClient(entry, timeoutMs) {
+  const child = spawn12(entry.command, entry.args ?? [], { env: { ...process.env, ...entry.env ?? {} }, stdio: ["pipe", "pipe", "ignore"] });
+  let ended = false;
+  let nextId = 1;
+  const pending = /* @__PURE__ */ new Map();
+  const failAll = (why) => {
+    for (const p of pending.values()) p.fail(new Error(why));
+    pending.clear();
+  };
+  child.on("error", () => {
+    ended = true;
+    failAll("Server nicht gestartet");
+  });
+  child.on("close", () => {
+    ended = true;
+    failAll("Server beendet");
+  });
+  child.stdin.on("error", () => {
+  });
+  createInterface({ input: child.stdout }).on("line", (line) => {
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (typeof message.id !== "number") return;
+    const waiting = pending.get(message.id);
+    if (!waiting) return;
+    pending.delete(message.id);
+    if (message.error) waiting.fail(new Error(message.error.message ?? "Fehler"));
+    else waiting.ok(message.result);
+  });
+  const client = {
+    request(method, params, ms = 3e4) {
+      if (ended) return Promise.reject(new Error("Server beendet"));
+      const id = nextId++;
+      return new Promise((ok, fail2) => {
+        const timer = setTimeout(() => {
+          pending.delete(id);
+          fail2(new Error(`keine Antwort auf ${method}`));
+        }, ms);
+        pending.set(id, { ok: (v) => {
+          clearTimeout(timer);
+          ok(v);
+        }, fail: (e) => {
+          clearTimeout(timer);
+          fail2(e);
+        } });
+        child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params: params ?? {} }) + "\n");
+      });
+    },
+    notify(method, params) {
+      if (!ended) child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method, params: params ?? {} }) + "\n");
+    },
+    close() {
+      if (!ended) child.kill("SIGTERM");
+    },
+    alive: () => !ended
+  };
+  try {
+    await client.request("initialize", {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "kandown-ki", version: "1" }
+    }, timeoutMs);
+    client.notify("notifications/initialized");
+    return client;
+  } catch {
+    client.close();
+    return null;
+  }
+}
+function tartRunArgs(name, dirs) {
+  return ["run", name, "--no-audio", "--no-graphics", ...dirs.map((d) => `--dir=${d}`)];
+}
+function realVmDeps(log2) {
+  const tart = resolveBinPath("tart") ?? "/opt/homebrew/bin/tart";
+  const runningVms = () => {
+    const r = spawnSync6(tart, ["list", "--format", "json"], { encoding: "utf8", timeout: 2e4 });
+    try {
+      const list = JSON.parse(r.stdout ?? "[]");
+      return list.filter((vm) => String(vm.State).toLowerCase() === "running").map((vm) => String(vm.Name));
+    } catch {
+      return [];
+    }
+  };
+  return {
+    now: () => /* @__PURE__ */ new Date(),
+    log: log2,
+    startVm(name, dirs) {
+      const child = spawn12(tart, tartRunArgs(name, dirs), { detached: true, stdio: "ignore" });
+      child.on("error", (e) => log2(`VM ${name} nicht gestartet: ${e.message}`));
+      child.unref();
+    },
+    stopVm(name) {
+      spawnSync6(tart, ["stop", name], { encoding: "utf8", timeout: 9e4 });
+    },
+    isVmRunning: (name) => runningVms().includes(name),
+    runningCount: () => runningVms().length,
+    connect: spawnMcpClient,
+    isProcessAlive(pid) {
+      if (pid <= 0) return false;
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch (e) {
+        return e.code === "EPERM";
+      }
+    },
+    sleep: (ms) => new Promise((done) => setTimeout(done, ms))
+  };
+}
+async function cmdBroker(rawArgs) {
+  const args = parseArgs(rawArgs);
+  const kandownDir = resolve16(typeof args.flags.path === "string" ? args.flags.path : ".kandown");
+  const settings = loadKiSettings(kandownDir);
+  const ticket = typeof args.flags.ticket === "string" ? args.flags.ticket : "";
+  const sessionId = typeof args.flags.session === "string" ? args.flags.session : "";
+  const projectRoot = resolve16(kandownDir, "..");
+  const names = typeof args.flags.vms === "string" ? args.flags.vms.split(",") : null;
+  const vms = usableVms(settings, projectRoot).filter((vm) => names ? names.includes(vm.name) : vm === settings.vm);
+  if (!vms.length || !ticket) {
+    process.stderr.write("kandown ki vermittler: keine VM in .kandown/ki.json oder kein Ticket\n");
+    process.exit(1);
+  }
+  const log2 = (message) => {
+    process.stderr.write(`ki-vm ${message}
+`);
+  };
+  const send = (message) => {
+    process.stdout.write(JSON.stringify(message) + "\n");
+  };
+  const broker = new VmBroker(vms, settings.stateDir, {
+    ticket,
+    sessionId,
+    projectRoot,
+    worktreeRoot: settings.worktreeRoot,
+    pid: process.pid
+  }, realVmDeps(log2), send);
+  const lines = createInterface({ input: process.stdin });
+  const open2 = /* @__PURE__ */ new Set();
+  lines.on("line", (line) => {
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      return;
+    }
+    const job = broker.handle(message).then((reply) => {
+      if (reply) send(reply);
+    }).catch((e) => log2(String(e)));
+    open2.add(job);
+    void job.finally(() => open2.delete(job));
+  });
+  await new Promise((done) => lines.on("close", () => done()));
+  await Promise.all(open2);
+  broker.close();
+}
+function realInstanceDeps() {
+  return {
+    pid: process.pid,
+    now: () => /* @__PURE__ */ new Date(),
+    isScriptAlive(pid) {
+      if (pid <= 0) return false;
+      const r = spawnSync6("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8" });
+      return r.status === 0 && /\bki\b/.test(r.stdout ?? "");
+    },
+    sendStop(pid) {
+      try {
+        process.kill(pid, "SIGTERM");
+      } catch {
+      }
+    },
+    sleep: (ms) => new Promise((done) => setTimeout(done, ms))
+  };
+}
+async function cmdKi(rawArgs) {
+  if (rawArgs[0] === "vermittler") return cmdBroker(rawArgs.slice(1));
+  const { kandownDir } = ensureKandownDir(rawArgs);
+  const args = parseArgs(rawArgs);
+  const mode = typeof args.flags.modus === "string" ? args.flags.modus : "";
+  if (!(mode in PERMISSION_MODE)) {
+    err("Bitte den Modus angeben: kandown ki --modus vorsichtig | auto | alles");
+    err("  vorsichtig: Dateien \xE4ndern ohne R\xFCckfrage, andere Befehle nur, wenn in den Einstellungen erlaubt");
+    err("  auto:       eine Pr\xFCfung l\xE4sst gew\xF6hnliche Befehle durch, ungew\xF6hnliche nicht");
+    err("  alles:      alles ohne R\xFCckfrage (innerhalb der Sandbox)");
+    process.exit(1);
+  }
+  const claudeBin = findClaudeBin(resolveBinPath("claude"), void 0, claudeVersion);
+  if (!claudeBin) {
+    err("Claude Code nicht gefunden: weder der Befehl \u201Eclaude\u201C noch ~/.local/bin/claude, ~/.claude/local/claude oder die VS-Code-Erweiterung (~/.vscode/extensions/anthropic.claude-code-\u2026).");
+    process.exit(1);
+  }
+  const settings = loadKiSettings(kandownDir);
+  const instance = new Instance(settings.stateDir, resolve16(kandownDir, ".."), realInstanceDeps());
+  const replace = args.flags.ersetzen === true || args.flags.ersetzen === "true";
+  if (replace) info("Beende die laufende Instanz (ihr Lauf wird angehalten und sp\xE4ter fortgesetzt) \u2026");
+  const lock = replace ? await instance.replace(mode) : instance.acquire(mode);
+  if (!lock.ok) {
+    for (const line of describeInstance(lock.other, mode)) err(line);
+    if (replace) err("Die laufende Instanz hat sich nicht beendet.");
+    process.exit(1);
+  }
+  for (const name of settings.unknownSources ?? []) {
+    err(`Quelle \u201E${name}\u201C aus ki.json kann das Skript noch nicht starten; sie wird \xFCbergangen.`);
+  }
+  const vms = usableVms(settings, resolve16(kandownDir, ".."));
+  for (const vm of [...settings.vm ? [settings.vm] : [], ...settings.moreVms ?? []]) {
+    if (!vms.includes(vm)) err(`VM: Server \u201E${vm.server}\u201C steht nicht in der .mcp.json des Projekts; ${vms.length ? `die VM ${vm.name} wird nicht genutzt` : "die L\xE4ufe bekommen keine VM"}.`);
+  }
+  if (vms.length) info(`VMs: ${vms.map((vm) => vm.name).join(", ")} (ki.json "vm")`);
+  settings.vm = vms[0];
+  settings.moreVms = vms.slice(1);
+  info(`\u20AC-Grenze je Ticket: ${settings.eurLimit.toFixed(2)} \u20AC (ki.json "euroGrenze"), Modell ${settings.model}, Aufwand ${settings.effort}; ein Ticket kann eigene Werte haben.`);
+  if (loadConfig(kandownDir).agent?.eurPerUsd === void 0) {
+    info("\u201EEuro per US dollar\u201C fehlt in den Settings: 1 $ z\xE4hlt als 1 \u20AC.");
+  }
+  const terminal = new StatusLine(process.stderr);
+  const kiDeps = realKiDeps(claudeBin, terminal);
+  const backup = settings.backup ? new DailyBackup(resolve16(kandownDir, ".."), settings, settings.backup, realBackupDeps(kiDeps.now, kiDeps.log, rewriteTicketText)) : void 0;
+  info(settings.backup ? `T\xE4gliche Sicherung der Tickets: ${String(settings.backup.hour).padStart(2, "0")}:${String(settings.backup.minute).padStart(2, "0")} Uhr oder beim n\xE4chsten Start danach.` : "T\xE4gliche Sicherung der Tickets: aus (\u201Esicherung\u201C mit name, email und tokenDatei fehlt in ki.json).");
+  info(settings.fullTests ? `Volle Tests von ${settings.fullTests.repo.key}: ${String(settings.fullTests.hour).padStart(2, "0")}:${String(settings.fullTests.minute).padStart(2, "0")} Uhr oder beim n\xE4chsten Start danach, nur bei ge\xE4ndertem Code; release-candidate samstags 09:00 Uhr.` : "Volle Tests: aus (\u201Evolltests\u201C mit befehl oder die VM fehlt in ki.json).");
+  const runner = new KiRunner(kandownDir, mode, settings, kiDeps, vms.length ? realVmDeps(kiDeps.log) : void 0, backup, new Upgrade(realUpgradeDeps(kiDeps.log)));
+  const showStatus = () => {
+    if (!process.stderr.isTTY) return;
+    try {
+      terminal.update(runner.statusLines());
+    } catch {
+    }
+  };
+  runner.onStatus = (status) => {
+    instance.update(status);
+    showStatus();
+  };
+  const places = Object.entries(runner.sources).map(([name, count]) => `${count} \xD7 ${name}`).join(", ") || "keine";
+  info(`kandown ki l\xE4uft im Modus \u201E${mode}\u201C (L\xE4ufe gleichzeitig: h\xF6chstens ${runner.maxParallel}, ki.json "max_parallel_sessions"; Quellen: ${places}). Beenden mit Ctrl+C. Ordner der KI: ${settings.worktreeRoot}`);
+  info(`Claude Code: ${claudeBin} (${claudeVersion(claudeBin) || "Version unbekannt"})`);
+  let stop = false;
+  let replaced = false;
+  process.on("SIGINT", () => {
+    if (stop) {
+      terminal.update([]);
+      instance.release();
+      process.exit(130);
+    }
+    stop = true;
+    wakeAll();
+    terminal.print(() => info("Wird beendet, sobald die laufenden L\xE4ufe fertig sind (nochmal Ctrl+C: sofort)."));
+  });
+  process.on("SIGTERM", () => {
+    stop = true;
+    replaced = true;
+    runner.stopRuns();
+    wakeAll();
+    terminal.print(() => info("Wird von einer neuen Instanz ersetzt."));
+  });
+  const statusTimer = setInterval(showStatus, STATUS_LINE_MS);
+  try {
+    const newer = await runner.run(() => stop);
+    if (newer && !stop) {
+      clearInterval(statusTimer);
+      terminal.update([]);
+      kiDeps.log(`Neue Version ${newer} (bisher ${getCurrentVersion()}): Das Skript startet sich neu.`);
+      replaceProcess();
+    }
+    if (!replaced) await runner.stopVmAtExit();
+  } finally {
+    clearInterval(statusTimer);
+    terminal.update([]);
+    instance.release();
+  }
+}
+
 // src/cli/lib/plugin-cli.ts
-import { spawn as spawn10 } from "child_process";
-import { existsSync as existsSync31, readFileSync as readFileSync27 } from "fs";
-import { basename as basename15, join as join40 } from "path";
+import { spawn as spawn13 } from "child_process";
+import { existsSync as existsSync43, readFileSync as readFileSync39 } from "fs";
+import { basename as basename21, join as join51 } from "path";
 
 // src/lib/extensions/agent-brief.ts
 var EXTENSION_AGENT_BRIEF = "# Kandown plugin brief (for coding agents)\n\n<!-- Generated by scripts/build-extension-brief.js from src/lib/extensions/types.ts.\n     Do not edit by hand: run `pnpm extension-brief`. -->\n\nYou are writing a **kandown plugin**. This document is the complete contract.\nEverything below is extracted from the shipped type definitions, so it matches\nthe runtime you will be loaded into. Read it once, write the code, then run the\nloop at the bottom until it is green.\n\n## 1. What a plugin is\n\nA directory under `.kandown/extensions/<id>/` containing:\n\n| File | Required | Purpose |\n|---|---|---|\n| `manifest.json` | yes | identity, permissions, display hints |\n| `index.ts` | yes | the Node entry, loaded with jiti (no build step in dev) |\n| `index.js` | to ship | bundled entry, the only thing the browser can execute |\n| `web.tsx` / `web.js` | panels only | the panel module, bundled the same way |\n| `README.md` | no | human documentation |\n\n`index.ts` default-exports a factory. It is called once at load, it registers\ncontributions, and it must not do slow or throwing work at module scope.\n\n```typescript\nimport type { KandownExtensionAPI } from 'kandown';\n\nexport default function (kd: KandownExtensionAPI) {\n  // register here\n}\n```\n\n## 2. The API you are handed\n\n```typescript\nexport interface KandownExtensionAPI {\n  readonly id: string;\n  contributeField(def: FieldContribution): void;\n  contributeWebPanel(def: WebPanelContribution): void;\n  contributeCommand(name: string, def: CommandContribution): void;\n  contributeGate(def: GateContribution): void;\n  contributeSync(def: SyncContribution): void;\n  on(event: 'task:afterCreate' | 'task:afterMove' | 'task:afterArchive' | 'board:load', handler: LifecycleHandler): void;\n}\n```\n\nContribution shapes, verbatim:\n\n```typescript\nexport interface FieldContribution {\n  key: string;\n  label: string;\n  type: FieldType;\n  options?: { value: string; label: string }[];\n  badge?: (value: unknown, task: TaskLike) => string | null;\n  editorComponentId?: string;\n}\n\nexport interface WebPanelContribution {\n  id: string;\n  title: string;\n  entry: string;\n  icon?: string;\n}\n\nexport interface CommandContribution {\n  name: string;\n  description?: string;\n  handler: (args: string, ctx: ExtensionCommandContext) => void | Promise<void>;\n}\n\nexport interface GateContribution {\n  id?: string;\n  on: 'task:beforeMove' | 'task:beforeCreate' | 'task:beforeArchive' | 'task:beforeDelete';\n  to?: string;\n  handler: (event: GateEvent, ctx: ExtensionContext) => void | Promise<void | GateVerdict>;\n}\n\nexport interface SyncContribution {\n  id?: string;\n  on: 'task:afterMove' | 'task:afterCreate' | 'task:afterArchive';\n  to?: string;\n  handler: (event: TaskEvent, ctx: ExtensionContext) => void | Promise<void>;\n}\n\nexport interface GateVerdict {\n  block?: boolean;\n  reason?: string;\n}\n```\n\n## 3. The context handlers receive\n\n```typescript\nexport interface ExtensionContext {\n  extId: string;\n  signal?: AbortSignal;\n  board: {\n    readAll(): Promise<TaskLike[]>;\n    read(taskId: string): Promise<TaskLike | null>;\n  };\n  setField(taskId: string, key: string, value: unknown): Promise<void>;\n  log: {\n    info(msg: string): void;\n    warn(msg: string): void;\n    error(msg: string): void;\n  };\n  fetch?: typeof fetch;\n}\n\nexport interface TaskLike {\n  id: string;\n  frontmatter: Record<string, unknown>;\n  plugins?: Record<string, unknown>;\n}\n```\n\n`ctx.fetch` is present **only** when a `net:` permission is declared. `ctx.board`\nthrows without `read:tasks`. `ctx.setField` throws without\n`write:field:plugins.<id>.<key>` (a trailing `*` covers every key).\n\n## 4. Events\n\n| Kind | Names | Semantics |\n|---|---|---|\n| Gates (`contributeGate`) | `task:beforeMove`, `task:beforeCreate`, `task:beforeArchive`, `task:beforeDelete` | may veto by returning `{ block: true, reason }`; a throw is treated as no objection |\n| Syncs (`contributeSync`) | `task:afterMove`, `task:afterCreate`, `task:afterArchive` | fire and forget, after the file is written |\n| Lifecycle (`kd.on`) | `task:afterCreate`, `task:afterMove`, `task:afterArchive`, `board:load` | observation only, never blocks |\n\nBoth gates and syncs accept an optional `to` to restrict them to one target\ncolumn. A move is allowed only when **every** gate abstains or permits.\n\n## 5. Field types\n\n`string`, `number`, `boolean`, `date`, `select`. Scalars are persisted as strings and coerced back on read,\nso a `number` field reads back as a number. A `select` field must declare\n`options: [{ value, label }]`, and a value outside that list is rejected.\n\n## 6. Where your data lives\n\nOnly under `plugins.<id>.*` in the task frontmatter, opaque to the core:\n\n```yaml\n---\ntitle: Ship the thing\nstatus: Done\nplugins:\n  my-plugin:\n    points: 5\n---\n```\n\nRead it from `event.task.plugins`, write it with `ctx.setField(taskId, key, value)`.\n**Never** write a core field (`title`, `status`, `depends_on`, `created`, ...),\nnever write a second file, never call the serializer.\n\n## 7. Permissions\n\n| Declare | Unlocks |\n|---|---|\n| `read:tasks` | `ctx.board.readAll()`, `ctx.board.read(id)` |\n| `write:field:plugins.<id>.*` | `ctx.setField(...)` for your namespace |\n| `net:*` or `net:<url-prefix>` | `ctx.fetch` |\n| `*` | everything, avoid it |\n\nUndeclared calls throw at runtime. Declare exactly what you use, nothing more:\n`kandown plugin check` reports both missing and unused permissions.\n\n## 8. Web panels\n\nDeclare the panel in `index.ts`, implement it in `web.tsx`:\n\n```typescript\nkd.contributeWebPanel({ id: 'chart', title: 'Burndown', entry: './web.js' });\n```\n\n```javascript\nfunction Chart({ task, api, ui }) {\n  const [tasks, setTasks] = ui.useState([]);\n  ui.useEffect(() => { void api.readAllTasks().then(setTasks); }, [api]);\n  return ui.createElement('div', null, tasks.length + ' tasks');\n}\n\nexport const panels = { chart: Chart };\n```\n\nHard rules for panel modules:\n\n- **Never import React.** The host React runtime arrives as the `ui` prop\n  (`ui.createElement`, `ui.useState`, `ui.useEffect`, `ui.Fragment`). A second\n  React copy in the bundle breaks hooks.\n- The module must be self-contained: it is imported through a Blob URL and\n  cannot resolve sibling files. `kandown plugin build` bundles it for you.\n- Props are exactly `{ task, api, ui }` where `api` is\n  `{ readField(key), readAllTasks(), setField(key, value), refresh() }`.\n- Three consecutive render failures quarantine the plugin.\n\n## 9. The build and verify loop\n\n```bash\nkandown plugin build <id>          # index.ts -> index.js, web.tsx -> web.js\nkandown plugin check <id> --json   # structured verdict, exit code 1 on failure\nkandown plugin enable <id>         # trust + enable\nkandown plugin dev <id>            # watch: rebuild, recheck, hot reload the web UI\n```\n\n`check --json` returns `{ ok, id, checks: [{ id, status, message, fix }] }`.\nRead `fix` on any failing check, apply it, run again. Do not stop until `ok`\nis `true`.\n\n## 10. Failure table\n\n| Symptom from `plugin check` | Fix |\n|---|---|\n| `manifest` invalid id | id must match `^[a-z][a-z0-9-]{0,63}$` |\n| `entry` default export is not a function | export the factory as `export default function (kd) {}` |\n| `permissions` missing | add the exact permission string the check names to `manifest.json` |\n| `bundle` missing index.js | run `kandown plugin build <id>` |\n| `panel` module exports nothing | export `panels` (a map) or a `default` component |\n| `panel` imports react | drop the import, use the `ui` prop |\n| `namespace` write outside plugins.\\<id\\> | only `ctx.setField` may write, and only your own keys |\n| `roundtrip` frontmatter drift | store plain JSON values, no class instances, no `undefined` |\n| quarantined | fix the throw, then `kandown plugin enable <id>` clears the counter |\n\n## 11. Style rules for this codebase\n\n- Never use an em dash or an en dash in any string, comment or document you write.\n- Comment the why, not the what, and open explanatory comments with `\u{1F4D6}`.\n- Keep the factory synchronous unless you genuinely need to await something.\n- Handle your own errors: a throw inside a gate is silently fail-open, which\n  hides bugs. Log with `ctx.log.warn` instead of throwing.\n";
 
 // src/cli/lib/plugin-build.ts
-import { existsSync as existsSync27, readdirSync as readdirSync11, readFileSync as readFileSync25 } from "fs";
-import { basename as basename12, extname as extname3, join as join36 } from "path";
+import { existsSync as existsSync39, readdirSync as readdirSync16, readFileSync as readFileSync37 } from "fs";
+import { basename as basename18, extname as extname3, join as join47 } from "path";
 var SOURCE_EXTENSIONS = [".ts", ".tsx", ".jsx", ".mts"];
 function findSource(dir, stem) {
   for (const extension of SOURCE_EXTENSIONS) {
-    const candidate = join36(dir, `${stem}${extension}`);
-    if (existsSync27(candidate)) return candidate;
+    const candidate = join47(dir, `${stem}${extension}`);
+    if (existsSync39(candidate)) return candidate;
   }
   return null;
 }
@@ -13849,17 +19584,17 @@ function discoverEntries(dir) {
   if (index) entries.push({ stem: "index", source: index });
   let names = [];
   try {
-    names = readdirSync11(dir);
+    names = readdirSync16(dir);
   } catch {
     return entries;
   }
   for (const name of names.sort()) {
     const extension = extname3(name);
     if (!SOURCE_EXTENSIONS.includes(extension)) continue;
-    const stem = basename12(name, extension);
+    const stem = basename18(name, extension);
     if (!stem.startsWith("web")) continue;
     if (entries.some((entry) => entry.stem === stem)) continue;
-    entries.push({ stem, source: join36(dir, name) });
+    entries.push({ stem, source: join47(dir, name) });
   }
   return entries;
 }
@@ -13885,7 +19620,7 @@ async function buildPlugin(dir) {
     };
   }
   for (const entry of entries) {
-    const out = join36(dir, `${entry.stem}.js`);
+    const out = join47(dir, `${entry.stem}.js`);
     try {
       const built = await esbuild.build({
         entryPoints: [entry.source],
@@ -13903,7 +19638,7 @@ async function buildPlugin(dir) {
         write: true
       });
       for (const warning of built.warnings) result.warnings.push(`${entry.stem}: ${warning.text}`);
-      const source = readFileSync25(out, "utf8");
+      const source = readFileSync37(out, "utf8");
       if (/from\s*["']react(?:-dom|\/jsx-runtime)?["']/.test(source)) {
         result.errors.push(
           `${entry.stem}: bundle imports react; panels must use the "ui" prop instead of importing React`
@@ -13921,8 +19656,8 @@ async function buildPlugin(dir) {
 }
 
 // src/cli/lib/plugin-check.ts
-import { existsSync as existsSync28, readFileSync as readFileSync26, statSync as statSync9 } from "fs";
-import { basename as basename13, extname as extname4, join as join37 } from "path";
+import { existsSync as existsSync40, readFileSync as readFileSync38, statSync as statSync14 } from "fs";
+import { basename as basename19, extname as extname4, join as join48 } from "path";
 init_parser();
 init_serializer();
 init_updater();
@@ -13976,7 +19711,7 @@ function newestMtime(paths) {
   let newest = 0;
   for (const path of paths) {
     try {
-      newest = Math.max(newest, statSync9(path).mtimeMs);
+      newest = Math.max(newest, statSync14(path).mtimeMs);
     } catch {
     }
   }
@@ -13994,7 +19729,7 @@ function scanPermissionUsage(source) {
 async function checkPlugin(kandownDir, projectDir, id) {
   const checks = [];
   const discovered = discoverExtensions(projectDir);
-  const found = discovered.find((entry) => entry.manifestResult.ok ? entry.manifestResult.manifest.id === id : basename13(entry.dir) === id);
+  const found = discovered.find((entry) => entry.manifestResult.ok ? entry.manifestResult.manifest.id === id : basename19(entry.dir) === id);
   if (!found) {
     return {
       ok: false,
@@ -14024,17 +19759,17 @@ async function checkPlugin(kandownDir, projectDir, id) {
   }
   const manifest = found.manifestResult.manifest;
   checks.push(check("manifest", "pass", `manifest.json is valid (v${manifest.version}, apiVersion ${manifest.apiVersion})`));
-  if (basename13(dir) !== manifest.id) {
+  if (basename19(dir) !== manifest.id) {
     checks.push(check(
       "manifest-dir",
       "warn",
-      `directory is "${basename13(dir)}" but the manifest id is "${manifest.id}"`,
+      `directory is "${basename19(dir)}" but the manifest id is "${manifest.id}"`,
       `Rename the directory to "${manifest.id}" so install and purge target the same namespace.`
     ));
   }
   const tasks = syntheticTasks();
   const writes = [];
-  const logs = [];
+  const logs2 = [];
   const env = {
     projectDir,
     kandownVersion: getCurrentVersion(),
@@ -14046,9 +19781,9 @@ async function checkPlugin(kandownDir, projectDir, id) {
       writes.push({ taskId, key, value });
     },
     log: {
-      info: (message) => logs.push(message),
-      warn: (message) => logs.push(`[warn] ${message}`),
-      error: (message) => logs.push(`[error] ${message}`)
+      info: (message) => logs2.push(message),
+      warn: (message) => logs2.push(`[warn] ${message}`),
+      error: (message) => logs2.push(`[error] ${message}`)
     }
   };
   const host = new ExtensionHost(env);
@@ -14087,8 +19822,8 @@ async function checkPlugin(kandownDir, projectDir, id) {
       `${counts.fields} field(s), ${counts.panels} panel(s), ${counts.commands} command(s), ${counts.gates} gate(s), ${counts.syncs} sync(s)`
     ));
   }
-  const sources = ["index.ts", "index.tsx", "index.js", "index.mjs"].map((name) => join37(dir, name)).filter((path) => existsSync28(path));
-  const sourceText = sources.map((path) => readFileSync26(path, "utf8")).join("\n");
+  const sources = ["index.ts", "index.tsx", "index.js", "index.mjs"].map((name) => join48(dir, name)).filter((path) => existsSync40(path));
+  const sourceText = sources.map((path) => readFileSync38(path, "utf8")).join("\n");
   const declared = manifest.permissions ?? [];
   const usage = scanPermissionUsage(sourceText);
   const missing = [];
@@ -14132,22 +19867,22 @@ async function checkPlugin(kandownDir, projectDir, id) {
   }
   const bundleTargets = [{ stem: "index", sources: sources.filter((path) => extname4(path) === ".ts" || extname4(path) === ".tsx") }];
   for (const panel of summary?.panels ?? []) {
-    const stem = basename13(panel.entry.replace(/^\.\//, ""), ".js");
+    const stem = basename19(panel.entry.replace(/^\.\//, ""), ".js");
     if (bundleTargets.some((target) => target.stem === stem)) continue;
     bundleTargets.push({
       stem,
-      sources: [".tsx", ".ts", ".jsx"].map((extension) => join37(dir, `${stem}${extension}`)).filter((path) => existsSync28(path))
+      sources: [".tsx", ".ts", ".jsx"].map((extension) => join48(dir, `${stem}${extension}`)).filter((path) => existsSync40(path))
     });
   }
   const staleBundles = [];
   const missingBundles = [];
   for (const target of bundleTargets) {
-    const out = join37(dir, `${target.stem}.js`);
-    if (!existsSync28(out)) {
+    const out = join48(dir, `${target.stem}.js`);
+    if (!existsSync40(out)) {
       if (target.sources.length > 0 || target.stem !== "index") missingBundles.push(`${target.stem}.js`);
       continue;
     }
-    if (target.sources.length > 0 && statSync9(out).mtimeMs < newestMtime(target.sources)) {
+    if (target.sources.length > 0 && statSync14(out).mtimeMs < newestMtime(target.sources)) {
       staleBundles.push(`${target.stem}.js`);
     }
   }
@@ -14173,8 +19908,8 @@ async function checkPlugin(kandownDir, projectDir, id) {
   } else {
     for (const panel of summary?.panels ?? []) {
       const entry = panel.entry.replace(/^\.\//, "");
-      const out = join37(dir, entry);
-      if (!existsSync28(out)) {
+      const out = join48(dir, entry);
+      if (!existsSync40(out)) {
         checks.push(check(
           `panel:${panel.id}`,
           "fail",
@@ -14183,7 +19918,7 @@ async function checkPlugin(kandownDir, projectDir, id) {
         ));
         continue;
       }
-      const source = readFileSync26(out, "utf8");
+      const source = readFileSync38(out, "utf8");
       if (/from\s*["']react["']/.test(source)) {
         checks.push(check(
           `panel:${panel.id}`,
@@ -14247,7 +19982,7 @@ async function checkPlugin(kandownDir, projectDir, id) {
         commandErrors.push(`${name}: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
-    await new Promise((resolve12) => setTimeout(resolve12, 25));
+    await new Promise((resolve18) => setTimeout(resolve18, 25));
     const after = host.get(manifest.id);
     const newFailures = (after?.failures ?? 0) - failuresBefore;
     if (commandErrors.length > 0) {
@@ -14327,14 +20062,14 @@ function formatCheckReport(report) {
 }
 
 // src/cli/lib/plugin-dev.ts
-import { existsSync as existsSync29 } from "fs";
-import { basename as basename14, dirname as dirname8, extname as extname5, join as join38, sep as sep3 } from "path";
+import { existsSync as existsSync41 } from "fs";
+import { basename as basename20, dirname as dirname9, extname as extname5, join as join49, sep as sep4 } from "path";
 init_cli_shared();
 function isGeneratedBundle(dir, path) {
-  if (path.includes(`${sep3}node_modules${sep3}`) || basename14(path).startsWith(".")) return true;
+  if (path.includes(`${sep4}node_modules${sep4}`) || basename20(path).startsWith(".")) return true;
   if (extname5(path) !== ".js") return false;
-  const stem = basename14(path, ".js");
-  return [".ts", ".tsx", ".jsx", ".mts"].some((extension) => existsSync29(join38(dirname8(path) || dir, `${stem}${extension}`)));
+  const stem = basename20(path, ".js");
+  return [".ts", ".tsx", ".jsx", ".mts"].some((extension) => existsSync41(join49(dirname9(path) || dir, `${stem}${extension}`)));
 }
 async function requestDaemonReload(kandownDir) {
   try {
@@ -14382,20 +20117,20 @@ async function runPluginDev(kandownDir, projectDir, id, dir) {
   });
   log("");
   log(`${c.dim}watching ${dir}, press Ctrl+C to stop${c.reset}`);
-  let running = false;
+  let running2 = false;
   let queued = false;
   const trigger = async () => {
-    if (running) {
+    if (running2) {
       queued = true;
       return;
     }
-    running = true;
+    running2 = true;
     try {
       log("");
       log(`${c.dim}${(/* @__PURE__ */ new Date()).toLocaleTimeString()} rebuilding${c.reset}`);
       await cycle(kandownDir, projectDir, id, dir, true);
     } finally {
-      running = false;
+      running2 = false;
       if (queued) {
         queued = false;
         void trigger();
@@ -14405,9 +20140,9 @@ async function runPluginDev(kandownDir, projectDir, id, dir) {
   watcher.on("all", () => {
     void trigger();
   });
-  await new Promise((resolve12) => {
+  await new Promise((resolve18) => {
     const stop = () => {
-      void watcher.close().then(() => resolve12());
+      void watcher.close().then(() => resolve18());
     };
     process.once("SIGINT", stop);
     process.once("SIGTERM", stop);
@@ -14415,8 +20150,8 @@ async function runPluginDev(kandownDir, projectDir, id, dir) {
 }
 
 // src/cli/lib/plugin-scaffold.ts
-import { existsSync as existsSync30, mkdirSync as mkdirSync14, writeFileSync as writeFileSync9 } from "fs";
-import { join as join39 } from "path";
+import { existsSync as existsSync42, mkdirSync as mkdirSync23, writeFileSync as writeFileSync17 } from "fs";
+import { join as join50 } from "path";
 var PLUGIN_KINDS = ["field", "panel", "gate", "sync", "command", "full"];
 function isValidPluginId(id) {
   return /^[a-z][a-z0-9-]{0,63}$/.test(id);
@@ -14657,10 +20392,10 @@ function scaffoldPlugin(projectDir, id, kind) {
   if (!isValidPluginId(id)) {
     throw new Error("plugin id must be kebab-case (lowercase letters, digits, hyphens)");
   }
-  const dir = join39(projectDir, ".kandown", "extensions", id);
-  if (existsSync30(dir)) throw new Error(`already exists: ${dir}`);
+  const dir = join50(projectDir, ".kandown", "extensions", id);
+  if (existsSync42(dir)) throw new Error(`already exists: ${dir}`);
   const parts = partsFor(kind, id);
-  mkdirSync14(dir, { recursive: true });
+  mkdirSync23(dir, { recursive: true });
   const manifest = {
     id,
     name: title(id),
@@ -14676,7 +20411,7 @@ function scaffoldPlugin(projectDir, id, kind) {
   };
   const files = [];
   const write = (name, content) => {
-    writeFileSync9(join39(dir, name), content, "utf8");
+    writeFileSync17(join50(dir, name), content, "utf8");
     files.push(name);
   };
   write("manifest.json", `${JSON.stringify(manifest, null, 2)}
@@ -14705,7 +20440,7 @@ var USAGE = `${c.cyan}kandown plugin${c.reset} ${c.dim}<create|build|check|dev|b
   ${c.bold}brief${c.reset}                  print the full authoring contract
   ${c.bold}publish${c.reset} <id>           verify, then print the store entry`;
 function resolvePluginDir(projectDir, id) {
-  const found = discoverExtensions(projectDir).find((entry) => entry.manifestResult.ok ? entry.manifestResult.manifest.id === id : basename15(entry.dir) === id);
+  const found = discoverExtensions(projectDir).find((entry) => entry.manifestResult.ok ? entry.manifestResult.manifest.id === id : basename21(entry.dir) === id);
   return found?.dir ?? null;
 }
 function buildAgentPrompt(id, dir, kind, description) {
@@ -14755,13 +20490,13 @@ async function delegateToAgent(kandownDir, id, dir, kind, description, requested
     taskId: id
   });
   success(`Handing "${id}" to ${agent.name}`);
-  await new Promise((resolve12) => {
-    const child = spawn10(binary, args, { stdio: "inherit", env: process.env });
+  await new Promise((resolve18) => {
+    const child = spawn13(binary, args, { stdio: "inherit", env: process.env });
     child.on("error", (error) => {
       err(`Could not launch ${agent.name}: ${error.message}`);
-      resolve12();
+      resolve18();
     });
-    child.on("close", () => resolve12());
+    child.on("close", () => resolve18());
   });
 }
 async function cmdPlugin(rawArgs) {
@@ -14819,7 +20554,7 @@ async function cmdPlugin(rawArgs) {
         for (const file of created.files) log(`  ${c.dim}+${c.reset} ${file}`);
         log("");
         log(`${c.bold}Next${c.reset}`);
-        log(`  1. edit ${join40(created.dir, "index.ts")}`);
+        log(`  1. edit ${join51(created.dir, "index.ts")}`);
         log(`  2. ${c.cyan}kandown plugin build ${id}${c.reset}`);
         log(`  3. ${c.cyan}kandown plugin check ${id} --json${c.reset}   ${c.dim}fix every "fail", repeat${c.reset}`);
         log(`  4. ${c.cyan}kandown plugin dev ${id}${c.reset}            ${c.dim}watch and hot reload the board${c.reset}`);
@@ -14850,7 +20585,7 @@ async function cmdPlugin(rawArgs) {
       } else {
         for (const warning of result.warnings) info(warning);
         for (const output of result.outputs) {
-          success(`${basename15(output.out)} ${c.dim}${(output.bytes / 1024).toFixed(1)}kb${c.reset}`);
+          success(`${basename21(output.out)} ${c.dim}${(output.bytes / 1024).toFixed(1)}kb${c.reset}`);
         }
         for (const error of result.errors) err(error);
       }
@@ -14907,8 +20642,8 @@ async function cmdPlugin(rawArgs) {
         process.exitCode = 1;
         return;
       }
-      const manifestPath = join40(dir, "manifest.json");
-      const manifest = existsSync31(manifestPath) ? JSON.parse(readFileSync27(manifestPath, "utf8")) : {};
+      const manifestPath = join51(dir, "manifest.json");
+      const manifest = existsSync43(manifestPath) ? JSON.parse(readFileSync39(manifestPath, "utf8")) : {};
       const entry = {
         id: manifest.id ?? id,
         name: manifest.name ?? id,
@@ -14941,8 +20676,8 @@ async function cmdPlugin(rawArgs) {
 }
 
 // src/cli/lib/themes-cli.ts
-import { existsSync as existsSync32, mkdirSync as mkdirSync15, readFileSync as readFileSync28, readdirSync as readdirSync12, writeFileSync as writeFileSync10 } from "fs";
-import { join as join41, resolve as resolve11 } from "path";
+import { existsSync as existsSync44, mkdirSync as mkdirSync24, readFileSync as readFileSync40, readdirSync as readdirSync17, writeFileSync as writeFileSync18 } from "fs";
+import { join as join52, resolve as resolve17 } from "path";
 init_board_reader();
 init_cli_shared();
 
@@ -15021,26 +20756,26 @@ async function cmdTheme(rawArgs) {
   }
 }
 async function installFromTarget(projectDir, target) {
-  const src = resolve11(target);
-  if (existsSync32(src) && src.endsWith(".json")) {
-    const text = readFileSync28(src, "utf8");
+  const src = resolve17(target);
+  if (existsSync44(src) && src.endsWith(".json")) {
+    const text = readFileSync40(src, "utf8");
     const parsed = JSON.parse(text);
     if (!parsed.id) return { ok: false, error: "theme JSON is missing id" };
-    const destDir = join41(projectDir, ".kandown", "themes");
-    mkdirSync15(destDir, { recursive: true });
-    writeFileSync10(join41(destDir, `${parsed.id}.json`), text, "utf8");
+    const destDir = join52(projectDir, ".kandown", "themes");
+    mkdirSync24(destDir, { recursive: true });
+    writeFileSync18(join52(destDir, `${parsed.id}.json`), text, "utf8");
     return { ok: true, id: parsed.id };
   }
   return installTheme(projectDir, { url: target });
 }
 function listInstalledThemesForCli(projectDir) {
-  const dir = join41(projectDir, ".kandown", "themes");
-  if (!existsSync32(dir)) return [];
+  const dir = join52(projectDir, ".kandown", "themes");
+  if (!existsSync44(dir)) return [];
   const out = [];
-  for (const file of readdirSync12(dir)) {
+  for (const file of readdirSync17(dir)) {
     if (!file.endsWith(".json")) continue;
     try {
-      const raw = readFileSync28(join41(dir, file), "utf8");
+      const raw = readFileSync40(join52(dir, file), "utf8");
       const parsed = JSON.parse(raw);
       if (parsed.id) out.push({ id: parsed.id, name: parsed.name ?? parsed.id, author: parsed.author, description: parsed.description, version: parsed.version });
     } catch {
@@ -15049,10 +20784,10 @@ function listInstalledThemesForCli(projectDir) {
   return out;
 }
 function scaffoldTheme(projectDir, name) {
-  const destDir = join41(projectDir, ".kandown", "themes");
-  mkdirSync15(destDir, { recursive: true });
-  const dest = join41(destDir, `${name}.json`);
-  if (existsSync32(dest)) {
+  const destDir = join52(projectDir, ".kandown", "themes");
+  mkdirSync24(destDir, { recursive: true });
+  const dest = join52(destDir, `${name}.json`);
+  if (existsSync44(dest)) {
     err(`Already exists: ${dest}`);
     process.exit(1);
   }
@@ -15129,16 +20864,16 @@ function scaffoldTheme(projectDir, name) {
     version: "0.1.0",
     created: today
   };
-  writeFileSync10(dest, `${JSON.stringify(starter, null, 2)}
+  writeFileSync18(dest, `${JSON.stringify(starter, null, 2)}
 `, "utf8");
 }
 function publishTheme(file, githubUser) {
-  const resolved = resolve11(file);
-  if (!existsSync32(resolved)) {
+  const resolved = resolve17(file);
+  if (!existsSync44(resolved)) {
     err(`Theme file not found: ${file}`);
     process.exit(1);
   }
-  const raw = readFileSync28(resolved, "utf8");
+  const raw = readFileSync40(resolved, "utf8");
   let theme;
   try {
     theme = JSON.parse(raw);
@@ -15156,12 +20891,12 @@ function publishTheme(file, githubUser) {
       updated.author = githubUser;
       const updatedRaw = `${JSON.stringify(updated, null, 2)}
 `;
-      writeFileSync10(resolved, updatedRaw, "utf8");
+      writeFileSync18(resolved, updatedRaw, "utf8");
       info(`Set author to @${githubUser} in ${file}.`);
     } catch {
     }
   }
-  const json = existsSync32(resolved) ? readFileSync28(resolved, "utf8") : raw;
+  const json = existsSync44(resolved) ? readFileSync40(resolved, "utf8") : raw;
   const url = buildProposeUrl({
     githubOwner: KANDOWN_THEME_REPO_OWNER,
     githubRepo: KANDOWN_THEME_REPO_NAME,
@@ -15245,6 +20980,9 @@ async function main() {
     case "undo":
       cmdUndo(rest);
       break;
+    case "rank":
+      cmdRank(rest);
+      break;
     case "assign":
       cmdAssign(rest);
       break;
@@ -15256,6 +20994,9 @@ async function main() {
       break;
     case "agents":
       cmdAgents(rest);
+      break;
+    case "ki":
+      await cmdKi(rest);
       break;
     case "extension":
     case "extensions":
@@ -15301,13 +21042,13 @@ async function main() {
     case void 0: {
       const parsed = parseArgs(rest);
       const kandownDir = resolveKandownDir(parsed.path, process.cwd());
-      if (existsSync33(join42(kandownDir, "kandown.json"))) {
+      if (existsSync45(join53(kandownDir, "kandown.json"))) {
         let status = await getDaemonStatus(kandownDir);
         if (!status.running) {
           status = await startProjectDaemon(kandownDir);
         }
         if (!parsed.flags["no-open"]) {
-          const urlToOpen = status.metadata?.url || join42(kandownDir, "kandown.html");
+          const urlToOpen = status.metadata?.url || join53(kandownDir, "kandown.html");
           openBrowser(urlToOpen);
         }
       } else if (!process.stdin.isTTY) {
@@ -15324,7 +21065,7 @@ async function main() {
       }
       const parsed = parseArgs(rest);
       const kandownDir = resolveKandownDir(parsed.path, process.cwd());
-      if (existsSync33(join42(kandownDir, "kandown.json"))) {
+      if (existsSync45(join53(kandownDir, "kandown.json"))) {
         const positional = rest.filter((a) => !a.startsWith("-") && !a.startsWith("--path"));
         const ran = await dispatchContributedCommand(kandownDir, cmd, positional.join(" "));
         if (ran) break;

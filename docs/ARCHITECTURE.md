@@ -200,6 +200,10 @@ Committed, because they ship — but never edited by hand:
 | `src/lib/version.ts` | `package.json` | `scripts/inject-version.js` |
 | `CODEMAP.md`, `CODEMAP.json` | every JSDoc `@description` | `scripts/build-codemap.js` |
 
+In the fork they are committed only on the main branch, together with the version
+number: `scripts/generated-files.mjs` keeps them out of ticket branches (`t<number>`)
+and creates them after a merge. The steps are in `AGENTS.md`, rule 1.
+
 `CODEMAP.md` marks each of these inline, so the warning is in front of you at the
 moment you are looking for the file rather than buried in a document you might not
 have read.

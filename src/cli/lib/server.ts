@@ -6,11 +6,16 @@
  */
 
 import { createServer, IncomingMessage, ServerResponse } from 'node:http';
-import { existsSync, readFileSync, copyFileSync, unlinkSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, copyFileSync, unlinkSync, mkdirSync, readdirSync, statSync, createReadStream } from 'node:fs';
 import { basename, join } from 'node:path';
 import { homedir } from 'node:os';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
+import { attachmentFile, cleanupAttachments, contentTypeFor, isRunnableFile, latestDownload, openAttachment, storeAttachment } from './attachments-server';
+import { liveRun } from './ki/live-run';
+import { loadKiSettings } from './ki/settings';
+import { openTicketProject, ticketProjects } from './ki/workspace';
+import { attachmentPath } from '../../lib/attachments';
 import { getProjectRoot, getTasksDir, findTaskPath, listTaskFilenames, newTaskFilePath, readTask, listTaskIds, writeTaskContent } from './board-reader';
 import { resolveTaskFilename } from '../../lib/task-filename';
 import { parseTaskFile } from '../../lib/parser';
@@ -61,6 +66,7 @@ import {
 } from './workflows-cli';
 import { compileProjectKandownWork } from './kandown-work';
 import { getRunnerRegistry } from './runner';
+import { readKiLive } from './ki/live';
 import { listHarnessModels } from './agent/model-catalog';
 import { applyWorkflowUpdate, fetchWorkflowRegistry, installStoreWorkflow, previewWorkflowUpdate, type WorkflowRegistryEntry } from './workflows-store';
 import { buildSkillSessionPrompt, findSessionSkill, listWorkflowSkills } from './skills';
@@ -617,6 +623,15 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, ka
     }
   }
 
+  // 📖 t126: the general € limit per ticket, for "used / limit" on the cards.
+  if (path === '/api/ki/limit' && method === 'GET') {
+    try {
+      return writeJson(res, 200, { eur: loadKiSettings(kandownDir).eurLimit });
+    } catch (error) {
+      return writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
   if (path === '/api/instructions') {
     const instructionsPath = join(kandownDir, 'kandown_work.md');
     if (method === 'GET') return writeText(res, 200, existsSync(instructionsPath) ? readFileSync(instructionsPath, 'utf8') : '');
@@ -1065,7 +1080,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, ka
 
   // 📖 Live-edit presence snapshot (t322). Read-only view of the tracker's
   // active (session, task) pairs so a freshly loaded board can restore
-  // border-beam and blobatar presence at once instead of waiting for the
+  // glow and blobatar presence at once instead of waiting for the
   // next agent_edit_started on the SSE stream (the stream never replays
   // history). Deliberately does NOT call getAgentEditRuntime: building the
   // runtime starts a file watcher, and a project that never spawned a
@@ -1077,6 +1092,15 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, ka
       ? agentEditRuntime.tracker.pendingPairs()
       : [];
     return writeJson(res, 200, { edits });
+  }
+
+  // 📖 t129: which `kandown ki` runs have a living process (glow of a card).
+  if (path === '/api/agent/ki-live' && method === 'GET') {
+    try {
+      return writeJson(res, 200, readKiLive(kandownDir));
+    } catch (error) {
+      return writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) });
+    }
   }
 
   // 📖 Live-edit approvals (t309). The UI lists a session's pending permission
@@ -1342,6 +1366,40 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, ka
     }
   }
 
+  // 📖 t124: the ticket's project files ("Open in Xcode"). GET lists them,
+  // POST { key } opens one on this computer (src/cli/lib/ki/workspace.ts).
+  const projectRoute = path.match(/^\/api\/tasks\/([a-zA-Z0-9_-]+)\/projects$/);
+  if (projectRoute && (method === 'GET' || method === 'POST')) {
+    try {
+      const projects = ticketProjects(kandownDir, projectRoute[1]);
+      if (method === 'GET') {
+        return writeJson(res, 200, { projects: projects.map(({ key, name, testBoard }) => ({ key, name, ...(testBoard ? { testBoard } : {}) })) });
+      }
+      let input: { key?: unknown } | null;
+      try {
+        input = JSON.parse(await readRequestBody(req)) as { key?: unknown } | null;
+      } catch {
+        return writeJson(res, 400, { ok: false, error: 'Invalid JSON' });
+      }
+      const project = projects.find(entry => entry.key === input?.key);
+      if (!project) return writeJson(res, 404, { ok: false, error: 'No project to open' });
+      await openTicketProject(project);
+      return writeJson(res, 200, { ok: true });
+    } catch (error) {
+      return writeJson(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  // 📖 t128: the live run of `kandown ki` for the open ticket, null when none is on.
+  const runRoute = path.match(/^\/api\/tasks\/([a-zA-Z0-9_-]+)\/run$/);
+  if (runRoute && method === 'GET') {
+    try {
+      return writeJson(res, 200, { run: liveRun(kandownDir, runRoute[1]) });
+    } catch (error) {
+      return writeJson(res, 500, { run: null, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
   // 📖 POST /api/tasks/<id>/agent — forward the full task to the agent hook.
   // The web app and the TUI surface a "Send to Agent" action when
   // KANDOWN_AGENT_HOOK_URL is set on the daemon process; this endpoint is the
@@ -1392,6 +1450,73 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, ka
     } catch (error) {
       return writeJson(res, 502, { ok: false, error: `Agent hook unreachable: ${error instanceof Error ? error.message : String(error)}` });
     }
+  }
+
+  // 📖 Attachments (src/lib/attachments.ts, attachments-server.ts): upload
+  // into tasks/attachments, serve a file back, delete files no task uses.
+  if (path === '/api/attachments' && method === 'POST') {
+    const name = url.searchParams.get('name') ?? '';
+    if (!name.trim()) return writeJson(res, 400, { ok: false, error: 'name is required' });
+    try {
+      const stored = await storeAttachment(getTasksDir(kandownDir), name, req);
+      return writeJson(res, 200, { ok: true, path: stored });
+    } catch (error) {
+      return writeJson(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  if (path === '/api/attachments/cleanup' && method === 'POST') {
+    let input: { paths?: unknown };
+    try {
+      input = JSON.parse(await readRequestBody(req)) as { paths?: unknown };
+    } catch {
+      return writeJson(res, 400, { ok: false, error: 'Invalid JSON' });
+    }
+    const paths = Array.isArray(input.paths) ? input.paths : [];
+    const deleted = cleanupAttachments(getTasksDir(kandownDir), paths);
+    return writeJson(res, 200, { ok: true, deleted });
+  }
+  if (path === '/api/attachments/from-downloads' && method === 'POST') {
+    const file = latestDownload(process.env.KANDOWN_DOWNLOADS_DIR || undefined);
+    if (!file) return writeJson(res, 404, { ok: false, error: 'No file in Downloads' });
+    try {
+      const stored = await storeAttachment(getTasksDir(kandownDir), basename(file), createReadStream(file));
+      return writeJson(res, 200, { ok: true, path: stored, source: basename(file) });
+    } catch (error) {
+      return writeJson(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  if (path === '/api/attachments/open' && method === 'POST') {
+    let input: { path?: unknown };
+    try {
+      input = JSON.parse(await readRequestBody(req)) as { path?: unknown };
+    } catch {
+      return writeJson(res, 400, { ok: false, error: 'Invalid JSON' });
+    }
+    const file = typeof input.path === 'string' ? attachmentFile(getTasksDir(kandownDir), input.path) : null;
+    if (!file) return writeJson(res, 404, { ok: false, error: 'Attachment not found' });
+    // 📖 KANDOWN_NO_OPEN: tests check the route without starting programs.
+    if (process.env.KANDOWN_NO_OPEN === '1') return writeJson(res, 200, { ok: true, revealed: isRunnableFile(file), skipped: true });
+    return writeJson(res, 200, { ok: true, ...openAttachment(file) });
+  }
+  if (path.startsWith('/api/attachments/') && method === 'GET') {
+    let name: string;
+    try {
+      name = decodeURIComponent(path.slice('/api/attachments/'.length));
+    } catch {
+      return writeText(res, 400, 'Invalid name');
+    }
+    const file = attachmentFile(getTasksDir(kandownDir), attachmentPath(name));
+    if (!file) return writeText(res, 404, 'Attachment not found');
+    res.writeHead(200, {
+      'Content-Type': contentTypeFor(name),
+      'Content-Length': statSync(file).size,
+      'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(name)}`,
+      // 📖 No scripts from attachments (HTML/SVG) with the board's rights.
+      'Content-Security-Policy': 'sandbox',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    createReadStream(file).pipe(res);
+    return;
   }
 
   if (path.startsWith('/api/tasks/')) {
@@ -1462,7 +1587,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, ka
               : result.kind === 'write'
                 ? 500
                 : 409;
-        if (result.ok) broadcastSseEvent({ type: 'task', id: taskId });
+        if (result.ok || result.returnedTo) broadcastSseEvent({ type: 'task', id: taskId });
         return writeJson(res, status, result);
       } catch (error) {
         return writeJson(res, 500, {

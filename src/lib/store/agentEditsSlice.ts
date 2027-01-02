@@ -1,7 +1,7 @@
 /**
  * @file Zustand store slice: live agent edit presence (t309)
  * @description Makes agent edits visible on the board: tracks which task each
- * agent session is currently editing (border beam + blobatar), keeps the
+ * agent session is currently editing (red glow + blobatar), keeps the
  * latest before/after diff per task (live diff panel in the editor shells) and
  * queues harness permission requests (fixed bottom-right approval stack).
  *

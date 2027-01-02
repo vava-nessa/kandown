@@ -19,6 +19,8 @@ import {
   serverMoveTask,
 } from '../filesystem';
 import { resolveTransition, resolveDependencyStatus } from '../dependencies';
+import { doneDateOnWrite, isDoneColumn, withDoneDate } from '../done-date';
+import { resolveDodGate, returnedFrontmatter } from '../dod-gate';
 import { DiskFullError } from '../errors';
 import { withRetry } from '../retry';
 import { parseQuickAddInput } from '../quick-add-parser';
@@ -204,6 +206,27 @@ export const createBoardSlice: StateCreator<State, [], [], BoardSlice> = (set, g
         get().toast(`Cannot move ${taskId} to ${toCol}: blocked by ${list}`, 'error');
         return;
       }
+      // 📖 t126: only tested tickets reach Done; without DODs the ticket goes back to Todo.
+      const dodVerdict = resolveDodGate(
+        { id: taskId, status: fromCol, progress: movingTask.progress, sessions: movingTask.frontmatter.sessions },
+        toCol,
+        config,
+      );
+      if (!dodVerdict.allowed) {
+        if (dodVerdict.kind === 'no-dods') {
+          const handle = get().tasksDirHandle;
+          try {
+            const { frontmatter, body } = await fsReadTaskFile(handle, taskId);
+            await fsWriteTaskFile(handle, taskId, returnedFrontmatter(frontmatter, taskId, dodVerdict), body);
+          } catch (e) {
+            get().toast('Failed to save: ' + (e as Error).message, 'error');
+            return;
+          }
+          await get().reloadBoard();
+        }
+        get().toast(dodVerdict.message, 'error', 8000);
+        return;
+      }
     }
 
     const newColumns = columns.map(c => ({ ...c, tasks: [...c.tasks] }));
@@ -214,7 +237,9 @@ export const createBoardSlice: StateCreator<State, [], [], BoardSlice> = (set, g
     // 📖 Clone the task object too. Mutating the shared object made a rollback
     // restore the old columns while keeping the optimistic checked value.
     const task = { ...removedTask, checked: /done|termin|closed|complet/i.test(toCol) };
-    if (toIndex !== undefined) newTo.tasks.splice(toIndex, 0, task);
+    // 📖 t135: Done is sorted by date: a finished task goes on top, wherever it was dropped.
+    if (fromCol !== toCol && isDoneColumn(toCol, config)) newTo.tasks.unshift(task);
+    else if (toIndex !== undefined) newTo.tasks.splice(toIndex, 0, task);
     else newTo.tasks.push(task);
 
     set({ columns: newColumns });
@@ -224,6 +249,7 @@ export const createBoardSlice: StateCreator<State, [], [], BoardSlice> = (set, g
         if (!result.ok) {
           get().toast(result.reason, 'error', 8000);
           set({ columns, taskContents, searchMatches });
+          if (result.returnedTo) await get().reloadBoard();
           return;
         }
         if (result.failedIds.length > 0) {
@@ -242,7 +268,7 @@ export const createBoardSlice: StateCreator<State, [], [], BoardSlice> = (set, g
         ? newColumns.filter(c => c.name === toCol)
         : newColumns.filter(c => c.name === fromCol || c.name === toCol);
       const { failedIds } = await withRetry(
-        () => persistColumnOrder(tasksDirHandle, affected, config.board.columns),
+        () => persistColumnOrder(tasksDirHandle, affected, config),
         { maxAttempts: 3 },
       );
 
@@ -278,7 +304,7 @@ export const createBoardSlice: StateCreator<State, [], [], BoardSlice> = (set, g
       const isServer = isServerMode();
       if (!tasksDirHandle && !isServer) return;
       const { failedIds } = await withRetry(
-        () => persistColumnOrder(tasksDirHandle ?? null, [col], config.board.columns),
+        () => persistColumnOrder(tasksDirHandle ?? null, [col], config),
         { maxAttempts: 3 },
       );
       if (failedIds.length > 0) {
@@ -334,12 +360,13 @@ export const createBoardSlice: StateCreator<State, [], [], BoardSlice> = (set, g
         // column rename (t116).
         const settled = await Promise.allSettled(targetColumn.tasks.map(async (task, index) => {
           const { frontmatter, body } = await fsReadTaskFile(tasksDirHandle, task.id);
-          await fsWriteTaskFile(tasksDirHandle, task.id, {
+          const wasDone = isDoneColumn(oldName, config);
+          await fsWriteTaskFile(tasksDirHandle, task.id, doneDateOnWrite({
             ...frontmatter,
             id: task.id,
             status: cleanName,
             order: index,
-          }, body);
+          }, wasDone, wasDone), body);
         }));
         const failed = settled.filter(r => r.status === 'rejected').length;
         if (failed > 0) {
@@ -455,9 +482,12 @@ export const createBoardSlice: StateCreator<State, [], [], BoardSlice> = (set, g
     const cleanTitle = parsedTitle.cleanTitle || parsed?.title || '';
     const task: BoardTask = {
       id,
+      rank: null,
       title: cleanTitle,
       checked: false,
       category,
+      element: null,
+      elements: [],
       // 📖 Optimistic card for a task being created right now, so its age is
       // "just now" until the write lands and the real `updated:` is parsed back.
       updatedAt: Date.now(),
@@ -467,6 +497,7 @@ export const createBoardSlice: StateCreator<State, [], [], BoardSlice> = (set, g
       priority: (parsed?.priority as BoardTask['priority']) || (config.fields.priority ? (config.board.defaultPriority as BoardTask['priority']) : null),
       ownerType: config.fields.ownerType ? config.board.defaultOwnerType : '',
       progress: null,
+      questions: null,
       frontmatter: {},
     };
     const newColumns = columns.map(c =>
@@ -494,7 +525,7 @@ export const createBoardSlice: StateCreator<State, [], [], BoardSlice> = (set, g
     set({ columns: newColumns, taskContents: newContents });
     try {
       const handle = tasksDirHandle || null;
-      await withRetry(() => fsWriteTaskFile(handle, id, fm, body), { maxAttempts: 3 });
+      await withRetry(() => fsWriteTaskFile(handle, id, withDoneDate(fm, undefined, config), body), { maxAttempts: 3 });
       get().toast(`Created ${id.replace(/^t/, '')}`);
 
       // Auto-open drawer for the newly created task

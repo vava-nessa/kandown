@@ -4,6 +4,7 @@ title: Chat UX : rounds 8 a 14 (blobatar thinking, hover apercu, merges, tokens 
 status: Done
 created: 2026-09-06
 updated: 2026-09-06T16:00:00Z
+rank: b09
 ---
 
 ## Context

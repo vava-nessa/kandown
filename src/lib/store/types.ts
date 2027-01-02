@@ -6,6 +6,7 @@
  */
 
 import type { Column, Filters, BoardTask, Density, ViewMode, Subtask, TaskFrontmatter, KandownConfig, TaskContent, SearchMatch, SessionIndexEntryPayload, DetectedHarness, PermissionMode } from '../types';
+import type { TaskSearchText } from '../text-filter';
 import type { RecentProject, ServerAgentHook, SkillPayload } from '../filesystem';
 import type { ConflictType, AgentEditsBoardEvent, AgentAutopilotEvent } from '../watcher';
 import type { AgentChatEvent, ChatFoldState } from '../agent-chat-events';
@@ -349,6 +350,8 @@ export interface State {
 
   // Content search cache (loaded lazily when >10 tasks, eagerly otherwise)
   taskContents: Map<string, TaskContent>;
+  /** 📖 t136: searchable text of every task for the text filter (src/lib/text-filter.ts), refilled on every board load. */
+  taskTexts: Map<string, TaskSearchText>;
   searchMatches: Map<string, SearchMatch[]>;
 
   // UI state
@@ -456,6 +459,12 @@ export interface State {
   updateDrawerData: (updater: (data: NonNullable<State['drawerData']>) => NonNullable<State['drawerData']>) => void;
   saveDrawer: () => Promise<void>;
   saveDrawerMetadata: () => Promise<void>;
+  /** 📖 t153: true when a comment is being written that leaving the task would save. */
+  hasCommentDrafts: () => boolean;
+  /** 📖 t153: saves comments being written in the open task. Every way out of a
+   *  task that does not go through saveDrawer calls it first. False when they
+   *  could not be saved: then the task stays open. */
+  saveCommentDrafts: () => Promise<boolean>;
   /** 📖 Opens the existing conflict flow for a 409 write (round 4): parses the
    *  file text the server returned and fills conflictState (type 'full', so
    *  the modal shows) with the drawer's loaded snapshot as the local side. */

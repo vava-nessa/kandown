@@ -1,0 +1,6 @@
+bin/kandown.js
+bin/tui.js
+src/lib/version.ts
+CODEMAP.md
+CODEMAP.json
+CHANGELOG.md

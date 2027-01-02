@@ -7,7 +7,7 @@
  * archive, delete — each behind a small popover picker.
  *
  * 📖 The bar is the single home for bulk actions. Per-row hover buttons were
- * removed from the list/card rows in favour of the Linear checkbox model, so
+ * removed from the list/card rows; tasks are selected with Cmd/Shift+click (src/lib/multi-select.ts), so
  * this component is what surfaces those operations once a selection exists.
  * 📖 Metadata actions (priority / assignee / due / tags) keep the selection
  * alive so the user can chain several edits; destructive actions (move /

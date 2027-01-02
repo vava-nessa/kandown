@@ -7,6 +7,7 @@ tags: [ui, agent]
 assignee: zcode
 created: 2026-09-08
 updated: 2026-09-08T16:23:10Z
+rank: b0I
 ---
 
 # [AGENTIC] Agent full page view with conversation rail

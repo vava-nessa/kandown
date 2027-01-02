@@ -9,6 +9,7 @@ created: 2026-07-25
 order: 1
 updated: 2026-09-05T09:40:10Z
 category: QUALITY
+rank: a2
 ---
 
 # Add a CI quality gate on pull requests
