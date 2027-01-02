@@ -2947,7 +2947,7 @@
     },
     {
       "path": "src/components/QuestionCard.tsx",
-      "lines": 186,
+      "lines": 198,
       "title": "One question with its answer options (t149)",
       "summary": "Card in the Questions section: the fixed question text, an explanation, attached files, the lettered options as a single choice, and \"Other\" with an own text in the same frame.",
       "functions": [
@@ -4515,6 +4515,12 @@
       "lines": 94,
       "title": "The link \"Open in Xcode\" in the open task (t124)",
       "summary": "→ stands under \"Attachments and links\", a click sends only the repo key → is absent when the daemon names no project"
+    },
+    {
+      "path": "src/lib/__tests__/question-frame-t219.spec.ts",
+      "lines": 62,
+      "title": "An answered question is framed as a whole (t219)",
+      "summary": "→ answered (option, own answer, older question without a choice): blue frame around the card → open, text without a chosen option, cleared answer: grey frame"
     },
     {
       "path": "src/lib/__tests__/question-time-t162.spec.ts",

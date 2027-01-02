@@ -276,7 +276,7 @@ source to edit instead.
 - **`MinimizedTaskBar.tsx`** · 203 lines — One-line bar at the bottom of the board frame with the tasks that were minimized from the open-task view.
 - **`OnboardingTour.tsx`** · 293 lines — Centered dialog that introduces Kandown the first time a user opens a project, then disappears for good on that project.
 - **`PropertyPicker.tsx`** · 176 lines — Closed: the current value (or a dashed "+ Category" / "+ Element").
-- **`QuestionCard.tsx`** · 186 lines — Card in the Questions section: the fixed question text, an explanation, attached files, the lettered options as a single choice, and "Other" with an own text in the same frame.
+- **`QuestionCard.tsx`** · 198 lines — Card in the Questions section: the fixed question text, an explanation, attached files, the lettered options as a single choice, and "Other" with an own text in the same frame.
 - **`SessionsSection.tsx`** · 227 lines — The section between attachments and report: one row per run of a KI session (oldest first, t107 Q.38 B), all twelve columns side by side (t102 Q.11 B), and a sum row.
 - **`SettingsPage.tsx`** · 412 lines — Dense settings workspace with an iOS-style sidebar, global option search, section navigation, and compact controls for kandown.json.
 - **`SideNav.tsx`** · 377 lines — Collapsed-by-default icon rail that expands to a full sidebar on click.
@@ -535,6 +535,7 @@ source to edit instead.
 - **`parser-serializer.spec.ts`** · 174 lines — Vitest suite locking the `parseSimpleYaml` / `parseTaskFile` ↔ `serializeTaskFile` round-trip.
 - **`plain-text-editor.spec.ts`** · 275 lines — Setting "Text fields in a task" (config.ui.textEditor): 'plain' replaces the BlockNote editor (menus at the line start, toolbar on selection) with a plain text field that shows and saves the markdown as stored.
 - **`project-link-t124.spec.ts`** · 94 lines — → stands under "Attachments and links", a click sends only the repo key → is absent when the daemon names no project
+- **`question-frame-t219.spec.ts`** · 62 lines — → answered (option, own answer, older question without a choice): blue frame around the card → open, text without a chosen option, cleared answer: grey frame
 - **`question-time-t162.spec.ts`** · 80 lines — → file: `[ASKED]` line, written for new questions and follow-ups, kept on every change → older questions without a time stay byte for byte as they are → card: time in the same format as a comment, nothing for older questions
 - **`questions-comments-t149.spec.ts`** · 344 lines — → file format: choice, assignee, comments, follow-up numbers, byte for byte → question card: single choice, "Other" with its own text, clear, delete with a question back → comments: author Human, only the own newest one can be edited →…
 - **`questions-t101.spec.ts`** · 193 lines — → own section "Questions" above the DOD (R2 A), rows "Q.1: …" (R1 B) → in the file `## Questions` with `- [ ] Q.1: …` and `[DESC]` lines, before `## Subtasks` → answering, adding and clearing: questions-comments-t149.spec.ts → numbers:…
@@ -632,6 +633,6 @@ source to edit instead.
 
 ## Coverage
 
-494 of 494 eligible files carry an `@description` header.
+495 of 495 eligible files carry an `@description` header.
 
 Every eligible file is documented. `scripts/build-codemap.js --check` keeps it that way.
